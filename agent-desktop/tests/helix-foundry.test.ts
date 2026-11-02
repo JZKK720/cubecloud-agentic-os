@@ -288,6 +288,19 @@ describe("compose lifecycle — operator-driven, never destructive", () => {
     expect(outcome.error).toBe("compose-up-failed");
   });
 
+  it("gives compose a budget large enough for a cold pull", async () => {
+    // A warm start measured ~36-46 s and a cold pull takes minutes. The
+    // 8 s fast-query timeout killed `up --wait` and reported a timeout as a
+    // failed start — measured 2026-11-02.
+    const seen: Array<number | undefined> = [];
+    const runner: DockerRunner = async (_args, _env, timeoutMs) => {
+      seen.push(timeoutMs);
+      return "";
+    };
+    await startFoundry({ runner, port: 3001, composeFile: "C:/fake/compose.yaml" });
+    expect(seen[0]).toBeGreaterThanOrEqual(5 * 60_000);
+  });
+
   it("refuses honestly when no compose file can be found", async () => {
     const runner: DockerRunner = async () => "";
     // Discovery (no explicit override) is what has to fail. Point cwd at a

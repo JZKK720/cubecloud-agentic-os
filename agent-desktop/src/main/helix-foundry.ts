@@ -38,7 +38,15 @@ import { join } from "path";
 
 const WINDOWS_DOCKER_PATH =
   "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe";
+/** Fast queries (`docker ps`). */
 const DOCKER_TIMEOUT_MS = 8_000;
+/**
+ * Lifecycle verbs. `compose up --wait` blocks until every healthcheck passes,
+ * and a first start also pulls several GB — 8 s is not enough and a timeout
+ * here looks exactly like a failed start. Measured 2026-11-02: a warm start
+ * takes ~36 s; a cold pull can take minutes.
+ */
+const COMPOSE_TIMEOUT_MS = 15 * 60_000;
 
 /** The compose project name in `resources/foundry/compose.yaml`. */
 export const FOUNDRY_COMPOSE_PROJECT = "cubecloud-foundry";
@@ -114,6 +122,7 @@ function runDockerCommand(
   args: string[],
   binary: string,
   env?: Record<string, string>,
+  timeoutMs: number = DOCKER_TIMEOUT_MS,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
@@ -121,7 +130,7 @@ function runDockerCommand(
       args,
       {
         maxBuffer: 8 * 1024 * 1024,
-        timeout: DOCKER_TIMEOUT_MS,
+        timeout: timeoutMs,
         windowsHide: true,
         env: env ? { ...process.env, ...env } : process.env,
       },
@@ -144,6 +153,7 @@ function runDockerCommand(
 async function runDocker(
   args: string[],
   env?: Record<string, string>,
+  timeoutMs?: number,
 ): Promise<string> {
   const candidates =
     process.platform === "win32" ? ["docker", WINDOWS_DOCKER_PATH] : ["docker"];
@@ -151,7 +161,7 @@ async function runDocker(
 
   for (const candidate of candidates) {
     try {
-      return await runDockerCommand(args, candidate, env);
+      return await runDockerCommand(args, candidate, env, timeoutMs);
     } catch (error) {
       lastError = error;
       if (!isMissingBinaryError(error)) break;
@@ -197,6 +207,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 export type DockerRunner = (
   args: string[],
   env?: Record<string, string>,
+  timeoutMs?: number,
 ) => Promise<string>;/**
  * Ask Docker for our compose project's containers.
  *
@@ -426,6 +437,7 @@ export async function startFoundry(
         "--wait",
       ],
       { FOUNDRY_PORT: String(port) },
+      COMPOSE_TIMEOUT_MS,
     );
   } catch (error) {
     const err = error as Error & { stderr?: string };
