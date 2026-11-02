@@ -22,6 +22,11 @@ import {
   inspectFoundry,
   startFoundry,
   stopFoundry,
+  readSiteToken,
+  foundryGet,
+  foundryWhoami,
+  foundryListOntologies,
+  foundryConnectorKinds,
   FOUNDRY_COMPOSE_PROJECT,
   FOUNDRY_SITE_IMAGE,
   type DockerRunner,
@@ -372,5 +377,89 @@ describe("port selection", () => {
     } finally {
       await new Promise<void>((r) => held.close(() => r()));
     }
+  });
+});
+
+describe("data access — the REST read path", () => {
+  const TOKEN = "x".repeat(64);
+
+  const fakeFetch = (status: number, body: unknown) =>
+    (async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+
+  it("refuses a token shorter than the 32-byte minimum", async () => {
+    const runner: DockerRunner = async () => "short\n";
+    expect(await readSiteToken(runner)).toBeNull();
+  });
+
+  it("returns the token when the site container yields one", async () => {
+    const runner: DockerRunner = async (args) => {
+      // It must read the site container's own mount, not a new volume.
+      expect(args).toContain("cubecloud-foundry-site-1");
+      expect(args).toContain("/secrets/site-token");
+      return `${TOKEN}\n`;
+    };
+    expect(await readSiteToken(runner)).toBe(TOKEN);
+  });
+
+  it("never throws when the container cannot be read", async () => {
+    const runner: DockerRunner = async () => {
+      throw new Error("no such container");
+    };
+    expect(await readSiteToken(runner)).toBeNull();
+  });
+
+  it("maps a 401 to `unauthenticated`, not a generic failure", async () => {
+    const res = await foundryGet<unknown>("/v1/whoami", {
+      token: TOKEN,
+      fetchImpl: fakeFetch(401, {}),
+    });
+    expect(res).toEqual({ ok: false, error: "unauthenticated" });
+  });
+
+  it("maps a transport failure to `unreachable`", async () => {
+    const res = await foundryGet<unknown>("/v1/whoami", {
+      token: TOKEN,
+      fetchImpl: (async () => {
+        throw new TypeError("fetch failed");
+      }) as unknown as typeof fetch,
+    });
+    expect(res).toEqual({ ok: false, error: "unreachable" });
+  });
+
+  it("parses whoami into the owner and their workspaces", async () => {
+    const res = await foundryWhoami(TOKEN, {
+      fetchImpl: fakeFetch(200, {
+        user: { email: "owner@localhost" },
+        workspaces: [{ workspaceId: "ws-1", role: "WORKSPACE_ROLE_OWNER" }],
+      }),
+    });
+    expect(res).toEqual({
+      ok: true,
+      owner: "owner@localhost",
+      workspaces: [{ workspaceId: "ws-1", role: "WORKSPACE_ROLE_OWNER" }],
+    });
+  });
+
+  it("treats an empty ontology list as a valid answer, not an error", async () => {
+    const res = await foundryListOntologies(TOKEN, "ws-1", {
+      fetchImpl: fakeFetch(200, { ontologies: [], nextPageToken: "" }),
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.ontologies).toEqual([]);
+  });
+
+  it("encodes the workspace id into the path", async () => {
+    let seen = "";
+    const impl = (async (url: string) => {
+      seen = String(url);
+      return new Response(JSON.stringify({ kinds: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await foundryConnectorKinds(TOKEN, "ws/../evil", { fetchImpl: impl });
+    expect(seen).toContain(encodeURIComponent("ws/../evil"));
+    expect(seen).not.toContain("ws/../evil/");
   });
 });

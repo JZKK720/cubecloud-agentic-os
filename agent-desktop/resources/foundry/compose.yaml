@@ -3,8 +3,10 @@
 # the six containers the desktop needs. Nothing here runs until the operator
 # starts it, and nothing here is reachable from off this machine: the site
 # publishes 127.0.0.1:${FOUNDRY_PORT} (default 3000) and refuses any other Host,
-# the SeaweedFS S3 API publishes 127.0.0.1:8333, and foundry, its health port,
-# the ontology agent and HelixDB listen only inside the `pod` network namespace.
+# the S3 store publishes 127.0.0.1:8333, Foundry's REST API publishes
+# 127.0.0.1:${FOUNDRY_API_PORT} (default 18081) so the desktop can read the
+# ontology, and the ontology agent and HelixDB listen only inside the `pod`
+# network namespace.
 #
 # FOUNDRY_PORT exists because 3000 is heavily contended on a developer
 # machine: a foreign app holding it makes the site unbindable, and the
@@ -81,7 +83,22 @@ services:
   # Owns the shared network namespace; restarting the others leaves it be.
   pod:
     image: registry.k8s.io/pause:3.10 # unpinned pending follow-up
-    ports: ["127.0.0.1:8333:8333"]
+    ports:
+      - "127.0.0.1:8333:8333"
+      # Foundry's REST listener, published so the desktop can actually read
+      # the ontology. It lives in this namespace because `foundry` uses
+      # `network_mode: service:pod` and cannot publish ports of its own.
+      #
+      # 18081 rather than 8081 on purpose: the host side of a published port
+      # is a contended resource (measured 2026-11-02: `ironclawai-survey` holds
+      # 0.0.0.0:8081 on this machine and the bind fails outright). The default
+      # is fixed, not probed, so a restart reattaches to the same URL; set
+      # FOUNDRY_API_PORT to move it.
+      #
+      # Loopback-only, and the API requires the site token as a bearer for
+      # every call (`backend/local/auth.go`), so opening the port does not open
+      # the data: a local process without the token gets Unauthenticated.
+      - "127.0.0.1:${FOUNDRY_API_PORT:-18081}:8081"
     # Connectors reach a database on this machine as host.docker.internal,
     # on Linux as on Docker Desktop.
     #

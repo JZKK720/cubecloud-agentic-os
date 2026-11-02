@@ -217,8 +217,7 @@ export type DockerRunner = (
  */
 export async function inspectFoundry(
   runner: DockerRunner = runDocker,
-): Promise<FoundryDiscovery> {
-  const scannedAt = new Date().toISOString();
+): Promise<FoundryDiscovery> {  const scannedAt = new Date().toISOString();
   const empty = (state: FoundryDiscoveryState, detail: string, error: string | null) => ({
     state,
     project: FOUNDRY_COMPOSE_PROJECT,
@@ -490,4 +489,135 @@ export async function stopFoundry(
     const message = (err.stderr || err.message || String(error)).trim();
     return { ok: false, error: "compose-stop-failed", detail: message.slice(-1200) };
   }
+}
+
+// ─── Data access (Phase 3 read path) ────────────────────────────────────
+//
+// Publishing the REST port was necessary but not sufficient: every call needs
+// the site token as a bearer, and that token lives in the `secrets` volume,
+// owned by foundry's uid. A host process cannot read it.
+//
+// Rather than mount the secrets volume into a third container, read it through
+// the `site` container, which already mounts it read-only for exactly this
+// purpose (`FOUNDRY_LOCAL_TOKEN_FILE`). One `docker exec cat`, no new container,
+// no new mount.
+//
+// The token never leaves this module: it is not logged, not put in an error
+// message, and not returned in any shape the renderer sees.
+
+/** The REST port the compose file publishes for the desktop. */
+export const FOUNDRY_API_PORT = 18_081;
+const FOUNDRY_API_HOST = "127.0.0.1";
+const API_TIMEOUT_MS = 10_000;
+
+export interface FoundryWorkspaceSummary {
+  workspaceId: string;
+  role: string;
+}
+
+/** The owner's token, read out of the site container. Never cached to disk. */
+export async function readSiteToken(
+  runner: DockerRunner = runDocker,
+): Promise<string | null> {
+  try {
+    const out = await runner([
+      "exec",
+      "cubecloud-foundry-site-1",
+      "cat",
+      "/secrets/site-token",
+    ]);
+    const token = out.trim();
+    return token.length >= 32 ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One authenticated GET against Foundry's REST API. Returns a discriminated
+ * result rather than throwing: "not running", "no token" and "refused" are all
+ * states the UI must be able to name separately.
+ */
+export async function foundryGet<T>(
+  path: string,
+  options: {
+    token: string;
+    port?: number;
+    fetchImpl?: typeof fetch;
+  },
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const port = options.port ?? FOUNDRY_API_PORT;
+  const doFetch = options.fetchImpl ?? fetch;
+  try {
+    const res = await doFetch(`http://${FOUNDRY_API_HOST}:${port}${path}`, {
+      headers: { Authorization: `Bearer ${options.token}` },
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+    if (res.status === 401) return { ok: false, error: "unauthenticated" };
+    if (!res.ok) return { ok: false, error: `http-${res.status}` };
+    return { ok: true, data: (await res.json()) as T };
+  } catch (error) {
+    // AbortSignal.timeout surfaces as a TimeoutError; everything else is a
+    // transport failure (site not published, pod down, daemon gone).
+    const name = (error as { name?: string } | null)?.name ?? "";
+    return {
+      ok: false,
+      error: name === "TimeoutError" ? "timeout" : "unreachable",
+    };
+  }
+}
+
+/** The owner and their workspaces — the first call that proves auth works. */
+export async function foundryWhoami(
+  token: string,
+  options: { port?: number; fetchImpl?: typeof fetch } = {},
+): Promise<{ ok: true; workspaces: FoundryWorkspaceSummary[]; owner: string } | { ok: false; error: string }> {
+  const res = await foundryGet<{
+    user?: { email?: string };
+    workspaces?: Array<{ workspaceId: string; role: string }>;
+  }>("/v1/whoami", { token, ...options });
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    owner: res.data.user?.email ?? "owner",
+    workspaces: (res.data.workspaces ?? []).map((w) => ({
+      workspaceId: w.workspaceId,
+      role: w.role,
+    })),
+  };
+}
+
+/** The workspace's ontologies. Empty is a valid, honest answer. */
+export async function foundryListOntologies(
+  token: string,
+  workspaceId: string,
+  options: { port?: number; fetchImpl?: typeof fetch } = {},
+): Promise<
+  | { ok: true; ontologies: unknown[]; nextPageToken: string }
+  | { ok: false; error: string }
+> {
+  const res = await foundryGet<{ ontologies?: unknown[]; nextPageToken?: string }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/foundry/ontologies`,
+    { token, ...options },
+  );
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    ontologies: res.data.ontologies ?? [],
+    nextPageToken: res.data.nextPageToken ?? "",
+  };
+}
+
+/** What Foundry can connect to. Useful before anything is configured. */
+export async function foundryConnectorKinds(
+  token: string,
+  workspaceId: string,
+  options: { port?: number; fetchImpl?: typeof fetch } = {},
+): Promise<{ ok: true; kinds: string[] } | { ok: false; error: string }> {
+  const res = await foundryGet<{ kinds?: Array<{ kind: string }> }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/foundry/connector-kinds`,
+    { token, ...options },
+  );
+  if (!res.ok) return res;
+  return { ok: true, kinds: (res.data.kinds ?? []).map((k) => k.kind) };
 }

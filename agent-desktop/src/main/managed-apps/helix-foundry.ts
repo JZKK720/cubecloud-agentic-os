@@ -16,6 +16,10 @@
 
 import {
   inspectFoundry,
+  readSiteToken,
+  foundryWhoami,
+  foundryListOntologies,
+  foundryConnectorKinds,
   type DockerRunner,
   type FoundryDiscovery,
 } from "../helix-foundry";
@@ -82,13 +86,57 @@ export function createHelixFoundryApp(
     async inventory(): Promise<ManagedAppInventory> {
       const found = await inspect();
       const ok = found.state === "running" && found.imagePinned;
+      if (!ok) {
+        return { ok, data: found, error: (found.error ?? found.state) };
+      }
+
+      // Running is not the same as readable. The token lives in the site
+      // container; without it the API answers 401 to every call, and the UI
+      // must say "unauthenticated", not "0 ontologies".
+      const token = await readSiteToken(runner);
+      if (!token) {
+        return {
+          ok: false,
+          data: { ...found, dataAccess: "no-token" },
+          error: "no-token",
+        };
+      }
+
+      const who = await foundryWhoami(token);
+      if (!who.ok) {
+        return {
+          ok: false,
+          data: { ...found, dataAccess: who.error },
+          error: who.error,
+        };
+      }
+
+      const workspaceId = who.workspaces[0]?.workspaceId;
+      if (!workspaceId) {
+        return {
+          ok: false,
+          data: { ...found, dataAccess: "no-workspace", owner: who.owner },
+          error: "no-workspace",
+        };
+      }
+
+      const [ontologies, kinds] = await Promise.all([
+        foundryListOntologies(token, workspaceId),
+        foundryConnectorKinds(token, workspaceId),
+      ]);
+
       return {
-        ok,
-        data: found,
-        // An absent stack is a legitimate state, but "inventory failed" must
-        // always carry a reason or the UI cannot tell a refusal from an
-        // empty read.
-        error: ok ? null : (found.error ?? found.state),
+        ok: ontologies.ok,
+        data: {
+          ...found,
+          dataAccess: "ok",
+          owner: who.owner,
+          workspaceId,
+          ontologyCount: ontologies.ok ? ontologies.ontologies.length : null,
+          connectorKinds: kinds.ok ? kinds.kinds : [],
+          dataError: ontologies.ok ? null : ontologies.error,
+        },
+        error: ontologies.ok ? null : ontologies.error,
       };
     },
 
