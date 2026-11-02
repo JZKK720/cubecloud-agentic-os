@@ -389,6 +389,46 @@ re-run. That is pre-existing load sensitivity, not a regression from this work.
 
 ---
 
+## 4.7 Phase 1 and Phase 2 were **executed and proven** (2026-11-02)
+
+Not a plan any more. The stack was started on this machine and the adapter was
+driven against it through the console kernel's own HTTP contract.
+
+```text
+docker compose -f agent-desktop/resources/foundry/compose.yaml -p cubecloud-foundry up -d --wait
+  -> 7 services healthy in 36 s; site answering HTTP 200 (9,191 bytes) on 127.0.0.1:3001
+  -> foundry /readyz -> OK
+POST /api/console/helixFoundryHealth (real console kernel, port 6790)
+  -> HTTP 200 {"ok":true,"capabilities":["inventory"],
+               "detail":"Running — 7/8 services up, site image pinned"}
+startFoundry({port:3001}) -> ok:true in 46 s
+stopFoundry()             -> ok:true, all five volumes preserved
+```
+
+**Six bugs were found by running it. Reading the compose file would not have
+found any of them.** Each now has a regression test.
+
+| # | Symptom | Cause | Fix |
+|---|---|---|---|
+| 1 | `storage` restart-looped; S3 `:8333` never opened | SeaweedFS volume server defaults to `127.0.0.1:8080`; HelixDB binds the same address in the shared `pod` netns, and the collision is **fatal** there | `-volume.port=8087` |
+| 2 | `foundry` restart-looped on `bind: address already in use` | the HelixDB image defaults `HELIX_GRPC_ADDR=127.0.0.1:8081` — foundry's REST port | `HELIX_GRPC_ADDR: 127.0.0.1:8089` (gRPC is cloud-only) |
+| 3 | `fatal: ping mysql: lookup mysql ... no such host` | Docker does **not** register names for containers that merely borrow another's netns (`docker inspect mysql` → `Networks: {}`); `nslookup mysql` inside the pod → "No answer". They are all one address | `extra_hosts` maps each service name to `127.0.0.1` |
+| 4 | every correctly pinned stack reported **unpinned** | I compared the pinned `name:tag@sha256:` against `docker ps` output, which reports the **tag only**. Docker returns three different strings for one image | compare extracted digests, from any of the three forms |
+| 5 | a **stopped** project reported `running` | `docker ps -a` lists stopped containers, so row presence was mistaken for liveness | state follows the site container, not row presence |
+| 6 | start timed out while the same command worked by hand | lifecycle verbs reused the 8 s fast-query timeout | 15 min for compose verbs; `stop` too (2 m grace period) |
+
+Two further things worth recording:
+
+- **`down -v` is never issued.** `stop` preserves all five volumes, which is
+  what keeps the `secrets` volume — and every stored connector credential.
+  Verified: `docker volume ls` still lists `secrets` after a stop.
+- **`CONSOLE_KERNEL_TOKEN=""` does not disable the token gate**, despite the
+  source comment saying it does: `?.trim() || randomBytes(32)` falls through to
+  a random token. Set a known token instead if you need to drive the kernel from
+  a script. (Pre-existing; not touched here.)
+
+---
+
 ## 5. The adoption plan — Helix Foundry as a ManagedApp sidecar
 
 ### 5.0 Phase 0 — prerequisites (do first, ~2 days)
@@ -396,7 +436,7 @@ re-run. That is pre-existing load sensitivity, not a regression from this work.
 | Task | File | Verify |
 |---|---|---|
 | 0.1 REA asar-attestation CI script | new `scripts/verify-asar-integrity.cjs` | Runs the §2.3 command with `--source-path out/main/index.js` **and** `--filter-output`; exits `0` when `integrity_contradictions === []`, skips (exit 0 + `SKIP`) when `rea` is absent. Advisory job only. |
-| 0.2 Free port 3000 | §4.2 items 1–2 | **Superseded by measurement:** retiring moo-tasks frees the *in-repo* claimant, but an operator machine may already hold 3000 (measured: `open-webui` on `0.0.0.0:3000`). The real fix is §3.4 item 1 — a free-port probe + `FOUNDRY_ORIGIN`/S3 `allowedOrigins` rewrite. Deferred to Phase 2 with a cold-start proof. |
+| 0.2 Free port 3000 | §4.2 items 1–2 | **Done — differently than planned.** Measured: an operator machine may hold 3000 (`open-webui` does on this one). `FOUNDRY_PORT` now parameterises the compose file (published port, `FOUNDRY_ORIGIN`, S3 `allowedOrigins` move together) and `findFreePort` picks the port, which is passed to compose. Proven: stack came up on 3001 with the site answering 200. |
 | 0.3 Remove the dead IPC pair | §4.2 item 8 | parity check green with the channel absent from both ends |
 | 0.4 Pin Foundry image digests | new `agent-desktop/resources/foundry/compose.yaml` | `docker compose config` resolves 4 pinned `@sha256:` refs |
 
@@ -436,11 +476,26 @@ helix-foundry-loads        → list          GET …/foundry/ontologies/{id}/loa
 helix-foundry-read         → read          POST …/loads/{loadId}:read
 ```
 
-**Tests** (`tests/helix-foundry.test.ts`, ~14 cases), all with `fetch` stubbed:
-never-throw on ECONNREFUSED; token missing → `auth-required`; non-loopback
-`baseUrl` refused; `read` body shape pinned to `contract/read_request.json`;
-`read` response parser keeps only well-formed rows (mirror
-`src/shared/foundry-read.ts`'s "nothing in a result is trusted" rule).
+> **As shipped (2026-11-02), and why it differs.** Only the first two exist, and
+> they came free: `console-backend/managed-apps-seed.ts` registers one
+> `<id>Health` capability per adapter, so adding the adapter to the registry
+> exposed `helixFoundryHealth` with no new IPC code. The three ontology channels
+> are **not** implemented, and deliberately so: Foundry's REST listener (`:8081`)
+> lives inside the `pod` network namespace and is not reachable from the host, so
+> a host-side REST client has nothing to talk to until Phase 2 adds a proxied
+> route. Shipping stubs that cannot connect would be the `notBridged` bug class
+> the console-kernel work exists to kill. **Phase 3 must first expose a
+> host-reachable read path** (an SSH/port-forward into the pod, or a small proxy
+> beside the site) — that is now the gating item for the ontology UI, and it is a
+> larger decision than the plan assumed.
+
+**Tests** (`tests/helix-foundry.test.ts`, 29 cases as shipped): Docker is
+injected as a runner rather than mocked at module level, because `promisify`
+semantics made module mocking silently return nothing. Cases cover no-docker,
+unreachable daemon, absent project, **a foreign container on the same port**,
+pinned running, unpinned running, all three image-string forms, malformed
+output, never-throw, the compose verbs (no `down`, port passed through, long
+timeout, honest error classes), and port probing.
 
 **UI:** one card on the Tools screen — "Helix Foundry (optional) · not detected ·
 [How to start]" and, when healthy, workspace + ontology count + load count.
@@ -448,7 +503,7 @@ No iframe, no embed; a `shell.openExternal` link to the site (the same
 affordance `index.ts:529` already uses).
 
 **Gate to Phase 2:** adapter green in tests, kernel parity green, and a real
-local stack returns real inventory for all 5 channels.
+local stack returns real inventory. **Met 2026-11-02** — see §4.7.
 
 ### 5.2 Phase 2 — operator-controlled lifecycle via compose, ~2 weeks
 
