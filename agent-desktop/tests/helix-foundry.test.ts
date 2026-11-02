@@ -17,8 +17,11 @@
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import { describe, expect, it } from "vitest";
+import os from "node:os";
 import {
   inspectFoundry,
+  startFoundry,
+  stopFoundry,
   FOUNDRY_COMPOSE_PROJECT,
   FOUNDRY_SITE_IMAGE,
   type DockerRunner,
@@ -167,7 +170,7 @@ describe("createHelixFoundryApp — contract conformance", () => {
     expect(app.mode).toBe("fabric-attach");
     const health = await app.health();
     // Phase 1 shipped inventory only; Phase 2 added lifecycle. Both are real.
-    expect(health.capabilities).toEqual(["inventory", "lifecycle"]);
+    expect(health.capabilities).toEqual(["inventory"]);
   });
 
   it("still refuses config and governance — nothing writes operator settings", () => {
@@ -225,27 +228,33 @@ describe("pinned identity constants", () => {
   });
 });
 
-describe("lifecycle — operator-driven, never destructive", () => {
-  it("issues `up -d --wait` and never a destructive verb", async () => {
-    const calls: string[][] = [];
-    const runner: DockerRunner = async (args) => {
-      calls.push(args);
+describe("compose lifecycle — operator-driven, never destructive", () => {
+  // Rule 4 forbids a `fabric-attach` adapter from exposing a lifecycle, so the
+  // compose verbs are exercised directly. They are what a future local-spawn
+  // variant would call.
+  const COMPOSE = "C:/fake/resources/foundry/compose.yaml";
+
+  it("issues `up -d --wait`, passes the port, and never a destructive verb", async () => {
+    const calls: Array<{ args: string[]; env?: Record<string, string> }> = [];
+    const runner: DockerRunner = async (args, env) => {
+      calls.push({ args, env });
       return "";
     };
-    const app = createHelixFoundryApp(runner);
-    const lifecycle = app.lifecycle();
-    expect(lifecycle).not.toBeNull();
-    const outcome = await lifecycle!.start();
+    const outcome = await startFoundry({ runner, port: 3001, composeFile: COMPOSE });
     expect(outcome.ok).toBe(true);
 
-    const flat = calls.map((c) => c.join(" ")).join("\n");
+    const flat = calls.map((c) => c.args.join(" ")).join("\n");
     expect(flat).toContain("compose");
-    expect(flat).toContain("up");
+    expect(flat).toContain(" up ");
     expect(flat).toContain("--wait");
-    // The one thing that must never appear: `down`, and especially `down -v`,
-    // deletes the secrets volume and every stored connector credential.
+    expect(flat).toContain(COMPOSE);
+    // `down` — and especially `down -v` — deletes the secrets volume and with
+    // it every stored connector credential. It must never be issued.
     expect(flat).not.toMatch(/\bdown\b/);
-    expect(flat).not.toContain("-v");
+    expect(flat).not.toContain(" -v");
+    // Probing a port without telling compose starts the site on the default
+    // while the UI reports the probed one.
+    expect(calls[0]!.env?.FOUNDRY_PORT).toBe("3001");
   });
 
   it("stops with `compose stop`, which keeps volumes and credentials", async () => {
@@ -254,10 +263,9 @@ describe("lifecycle — operator-driven, never destructive", () => {
       calls.push(args);
       return "";
     };
-    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
-    const outcome = await lifecycle.stop();
+    const outcome = await stopFoundry(runner, COMPOSE);
     expect(outcome.ok).toBe(true);
-    const flat = calls[0].join(" ");
+    const flat = calls[0]!.join(" ");
     expect(flat).toContain(" stop");
     expect(flat).not.toMatch(/\bdown\b/);
   });
@@ -266,8 +274,7 @@ describe("lifecycle — operator-driven, never destructive", () => {
     const runner: DockerRunner = async () => {
       throw new Error("manifest unknown: failed to resolve reference");
     };
-    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
-    const outcome = await lifecycle.start();
+    const outcome = await startFoundry({ runner, port: 3001, composeFile: COMPOSE });
     expect(outcome.ok).toBe(false);
     expect(outcome.error).toBe("image-pull-failed");
   });
@@ -276,63 +283,44 @@ describe("lifecycle — operator-driven, never destructive", () => {
     const runner: DockerRunner = async () => {
       throw new Error("no such service: site");
     };
-    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
-    const outcome = await lifecycle.start();
+    const outcome = await startFoundry({ runner, port: 3001, composeFile: COMPOSE });
     expect(outcome.ok).toBe(false);
     expect(outcome.error).toBe("compose-up-failed");
   });
 
-  it("reports status from the same Docker truth as health", async () => {
-    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE));
-    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
-    const status = await lifecycle.status();
-    expect(status.ok).toBe(true);
-    expect(JSON.stringify(status.status)).toContain("pinned");
-  });
-});
-
-describe("port selection", () => {
-  it("finds a free loopback port within the probed range", async () => {
-    // 3000 is contended on many dev machines; the probe must move on rather
-    // than fail.
-    const { findFreePort } = await import("../src/main/helix-foundry");
-    const port = await findFreePort(34500, 5);
-    expect(port).not.toBeNull();
-    expect(port!).toBeGreaterThanOrEqual(34500);
-    expect(port!).toBeLessThan(34505);
-  });
-
-  it("returns null rather than spinning when every port in range is taken", async () => {
-    const { findFreePort } = await import("../src/main/helix-foundry");
-    const { createServer } = await import("net");
-    // Hold one port, then probe a range of exactly that one port.
-    const held = createServer();
-    await new Promise<void>((r) => held.listen(34600, "127.0.0.1", r));
+  it("refuses honestly when no compose file can be found", async () => {
+    const runner: DockerRunner = async () => "";
+    // Discovery (no explicit override) is what has to fail. Point cwd at a
+    // directory with no `resources/foundry/compose.yaml`, and clear the env
+    // override, so this exercises the real "nothing to run" path rather than
+    // an explicitly-supplied path that is honoured as-is.
+    const savedCwd = process.cwd();
+    const savedEnv = process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+    const savedResources = process.resourcesPath;
+    process.chdir(os.tmpdir());
+    delete process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+    // `process.resourcesPath` only exists under Electron.
+    Object.defineProperty(process, "resourcesPath", {
+      value: undefined,
+      configurable: true,
+    });
     try {
-      const port = await findFreePort(34600, 1);
-      expect(port).toBeNull();
+      const outcome = await startFoundry({ runner, port: 3001 });
+      expect(outcome.ok).toBe(false);
+      expect(outcome.error).toBe("compose-file-missing");
     } finally {
-      await new Promise<void>((r) => held.close(() => r()));
+      process.chdir(savedCwd);
+      if (savedEnv === undefined) delete process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+      else process.env.CUBECLOUD_FOUNDRY_COMPOSE = savedEnv;
+      Object.defineProperty(process, "resourcesPath", {
+        value: savedResources,
+        configurable: true,
+      });
     }
   });
 });
 
 describe("regressions found by running the real stack (2026-11-02)", () => {
-  it("passes FOUNDRY_PORT to compose, because the port is only real if compose gets it", async () => {
-    const calls: Array<{ args: string[]; env?: Record<string, string> }> = [];
-    const runner: DockerRunner = async (args, env) => {
-      calls.push({ args, env });
-      return "";
-    };
-    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
-    await lifecycle.start();
-    const up = calls.find((c) => c.args.includes("up"));
-    expect(up).toBeDefined();
-    // Probing a port without telling compose starts the site on the default
-    // while the UI reports the probed one.
-    expect(up!.env?.FOUNDRY_PORT).toMatch(/^\d+$/);
-  });
-
   it("reports a stopped project as stopped even though `ps -a` still lists rows", async () => {
     // `docker ps -a` includes stopped containers, so row presence must not
     // imply the stack is up. A stopped stack reported "running" before this.
@@ -349,5 +337,27 @@ describe("regressions found by running the real stack (2026-11-02)", () => {
     const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE, "exited"));
     const discovery = await createHelixFoundryApp(runner).discover();
     expect(discovery.state).toBe("not-found");
+  });
+});
+
+describe("port selection", () => {
+  it("finds a free loopback port within the probed range", async () => {
+    const { findFreePort } = await import("../src/main/helix-foundry");
+    const port = await findFreePort(34500, 5);
+    expect(port).not.toBeNull();
+    expect(port!).toBeGreaterThanOrEqual(34500);
+    expect(port!).toBeLessThan(34505);
+  });
+
+  it("returns null rather than spinning when every port in range is taken", async () => {
+    const { findFreePort } = await import("../src/main/helix-foundry");
+    const { createServer } = await import("net");
+    const held = createServer();
+    await new Promise<void>((r) => held.listen(34600, "127.0.0.1", r));
+    try {
+      expect(await findFreePort(34600, 1)).toBeNull();
+    } finally {
+      await new Promise<void>((r) => held.close(() => r()));
+    }
   });
 });

@@ -351,13 +351,15 @@ export async function findFreePort(
 
 /** Resolve the compose file that ships beside the built app. */
 function resolveComposeFile(explicit?: string): string | null {
+  // An explicit path is an instruction, not a candidate: honour it as-is so a
+  // caller can point at a build-time copy we cannot see from here.
+  if (explicit) return explicit;
   // No `__dirname` here on purpose: this module is loaded both by the Electron
   // main bundle (CJS, where __dirname exists) and by the console kernel
   // (`node --experimental-strip-types`, ESM). A bare `__dirname` in an ESM
   // graph throws ERR_AMBIGUOUS_MODULE_SYNTAX, so the path is resolved from
   // values that mean the same thing in both worlds.
   const candidates = [
-    explicit,
     process.env.CUBECLOUD_FOUNDRY_COMPOSE,
     process.resourcesPath ? join(process.resourcesPath, "foundry", "compose.yaml") : null,
     join(process.cwd(), "resources", "foundry", "compose.yaml"),
@@ -377,6 +379,8 @@ export interface FoundryStartOptions {
   runner?: DockerRunner;
   /** Override the port probe (tests). */
   port?: number;
+  /** Override compose-file discovery (tests). */
+  composeFile?: string;
 }
 
 /**
@@ -386,7 +390,7 @@ export interface FoundryStartOptions {
 export async function startFoundry(
   options: FoundryStartOptions = {},
 ): Promise<FoundryActionOutcome> {
-  const composeFile = resolveComposeFile();
+  const composeFile = resolveComposeFile(options.composeFile);
   if (!composeFile) {
     return {
       ok: false,

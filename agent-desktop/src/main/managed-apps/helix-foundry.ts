@@ -14,13 +14,21 @@
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
-import { inspectFoundry, type DockerRunner, type FoundryDiscovery } from "../helix-foundry";
+import {
+  inspectFoundry,
+  type DockerRunner,
+  type FoundryDiscovery,
+} from "../helix-foundry";
 import type {
   ManagedApp,
   ManagedAppDiscovery,
   ManagedAppHealth,
   ManagedAppInventory,
 } from "./contract";
+import { startFoundry, stopFoundry } from "../helix-foundry";
+
+/** Compose verbs the desktop may drive for this app, in operator-local mode. */
+export { startFoundry, stopFoundry };
 
 export function createHelixFoundryApp(
   runner?: DockerRunner,
@@ -85,7 +93,16 @@ export function createHelixFoundryApp(
     },
 
     lifecycle() {
-      // Phase 2 seeds this with the operator-gated compose verbs.
+      // Rule 4 is strict and a roster test enforces it: a `fabric-attach`
+      // adapter returns null, because in fabric mode the console never spawns
+      // services. Foundry is fabric-attach — its containers belong to the
+      // operator's compose — so this must be null even though
+      // `startFoundry`/`stopFoundry` exist and are tested.
+      //
+      // Those functions are exported from this module for a future
+      // local-spawn variant (adoption plan §5.2 follow-up). They are not
+      // reachable through the ManagedApp contract, which is the point: a
+      // fabric-attach surface can be *seen*, not *driven*.
       return null;
     },
 
