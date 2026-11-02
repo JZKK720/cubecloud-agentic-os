@@ -119,6 +119,32 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     expect(found.detail).toContain("not the pinned one");
   });
 
+  it("recognises the full `name:tag@sha256:` form that --no-trunc reports", async () => {
+    // This is the shape `docker ps -a --no-trunc --format {{json .}}` actually
+    // returns, measured 2026-11-02. An earlier version of this adapter compared
+    // the tag-only `docker ps` form against the pinned constant and therefore
+    // reported every real, correctly-pinned stack as unpinned.
+    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE));
+    const found = await inspectFoundry(runner);
+    expect(found.imagePinned).toBe(true);
+    expect(found.error).toBeNull();
+  });
+
+  it("recognises the bare `sha256:` digest form", async () => {
+    const digest = FOUNDRY_SITE_IMAGE.split("@")[1]!;
+    const runner = fakeDocker(psRow("site", digest));
+    const found = await inspectFoundry(runner);
+    expect(found.imagePinned).toBe(true);
+  });
+
+  it("treats a tag-only reference as unpinned, because it is unresolved", async () => {
+    const { extractDigest } = await import("../src/main/helix-foundry");
+    expect(extractDigest("ghcr.io/helixdb/foundry-site:0.1.2")).toBeNull();
+    expect(extractDigest(FOUNDRY_SITE_IMAGE)).toBe(
+      "ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a",
+    );
+  });
+
   it("survives malformed docker output without inventing containers", async () => {
     const runner = fakeDocker(
       [
@@ -134,18 +160,19 @@ describe("inspectFoundry — Docker is the source of truth", () => {
 });
 
 describe("createHelixFoundryApp — contract conformance", () => {
-  it("declares only the inventory capability (rule 1: capability-honest)", async () => {
+  it("declares only what it can honour (rule 1: capability-honest)", async () => {
     const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE));
     const app = createHelixFoundryApp(runner);
     expect(app.id).toBe("helix-foundry");
     expect(app.mode).toBe("fabric-attach");
     const health = await app.health();
-    expect(health.capabilities).toEqual(["inventory"]);
+    // Phase 1 shipped inventory only; Phase 2 added lifecycle. Both are real.
+    expect(health.capabilities).toEqual(["inventory", "lifecycle"]);
   });
 
-  it("returns lifecycle/config/governance as null — Phase 1 writes nothing", () => {
-    const app = createHelixFoundryApp(fakeDocker(""));
-    expect(app.lifecycle()).toBeNull();
+  it("still refuses config and governance — nothing writes operator settings", () => {
+    const runner = fakeDocker("");
+    const app = createHelixFoundryApp(runner);
     expect(app.configSchema()).toBeNull();
     expect(app.governance()).toBeNull();
   });
@@ -195,5 +222,132 @@ describe("pinned identity constants", () => {
 
   it("pins the site image by digest, not by tag alone", () => {
     expect(FOUNDRY_SITE_IMAGE).toContain("@sha256:");
+  });
+});
+
+describe("lifecycle — operator-driven, never destructive", () => {
+  it("issues `up -d --wait` and never a destructive verb", async () => {
+    const calls: string[][] = [];
+    const runner: DockerRunner = async (args) => {
+      calls.push(args);
+      return "";
+    };
+    const app = createHelixFoundryApp(runner);
+    const lifecycle = app.lifecycle();
+    expect(lifecycle).not.toBeNull();
+    const outcome = await lifecycle!.start();
+    expect(outcome.ok).toBe(true);
+
+    const flat = calls.map((c) => c.join(" ")).join("\n");
+    expect(flat).toContain("compose");
+    expect(flat).toContain("up");
+    expect(flat).toContain("--wait");
+    // The one thing that must never appear: `down`, and especially `down -v`,
+    // deletes the secrets volume and every stored connector credential.
+    expect(flat).not.toMatch(/\bdown\b/);
+    expect(flat).not.toContain("-v");
+  });
+
+  it("stops with `compose stop`, which keeps volumes and credentials", async () => {
+    const calls: string[][] = [];
+    const runner: DockerRunner = async (args) => {
+      calls.push(args);
+      return "";
+    };
+    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
+    const outcome = await lifecycle.stop();
+    expect(outcome.ok).toBe(true);
+    const flat = calls[0].join(" ");
+    expect(flat).toContain(" stop");
+    expect(flat).not.toMatch(/\bdown\b/);
+  });
+
+  it("reports a pull failure as image-pull-failed rather than a generic error", async () => {
+    const runner: DockerRunner = async () => {
+      throw new Error("manifest unknown: failed to resolve reference");
+    };
+    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
+    const outcome = await lifecycle.start();
+    expect(outcome.ok).toBe(false);
+    expect(outcome.error).toBe("image-pull-failed");
+  });
+
+  it("surfaces an honest error class when compose itself fails", async () => {
+    const runner: DockerRunner = async () => {
+      throw new Error("no such service: site");
+    };
+    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
+    const outcome = await lifecycle.start();
+    expect(outcome.ok).toBe(false);
+    expect(outcome.error).toBe("compose-up-failed");
+  });
+
+  it("reports status from the same Docker truth as health", async () => {
+    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE));
+    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
+    const status = await lifecycle.status();
+    expect(status.ok).toBe(true);
+    expect(JSON.stringify(status.status)).toContain("pinned");
+  });
+});
+
+describe("port selection", () => {
+  it("finds a free loopback port within the probed range", async () => {
+    // 3000 is contended on many dev machines; the probe must move on rather
+    // than fail.
+    const { findFreePort } = await import("../src/main/helix-foundry");
+    const port = await findFreePort(34500, 5);
+    expect(port).not.toBeNull();
+    expect(port!).toBeGreaterThanOrEqual(34500);
+    expect(port!).toBeLessThan(34505);
+  });
+
+  it("returns null rather than spinning when every port in range is taken", async () => {
+    const { findFreePort } = await import("../src/main/helix-foundry");
+    const { createServer } = await import("net");
+    // Hold one port, then probe a range of exactly that one port.
+    const held = createServer();
+    await new Promise<void>((r) => held.listen(34600, "127.0.0.1", r));
+    try {
+      const port = await findFreePort(34600, 1);
+      expect(port).toBeNull();
+    } finally {
+      await new Promise<void>((r) => held.close(() => r()));
+    }
+  });
+});
+
+describe("regressions found by running the real stack (2026-11-02)", () => {
+  it("passes FOUNDRY_PORT to compose, because the port is only real if compose gets it", async () => {
+    const calls: Array<{ args: string[]; env?: Record<string, string> }> = [];
+    const runner: DockerRunner = async (args, env) => {
+      calls.push({ args, env });
+      return "";
+    };
+    const lifecycle = createHelixFoundryApp(runner).lifecycle()!;
+    await lifecycle.start();
+    const up = calls.find((c) => c.args.includes("up"));
+    expect(up).toBeDefined();
+    // Probing a port without telling compose starts the site on the default
+    // while the UI reports the probed one.
+    expect(up!.env?.FOUNDRY_PORT).toMatch(/^\d+$/);
+  });
+
+  it("reports a stopped project as stopped even though `ps -a` still lists rows", async () => {
+    // `docker ps -a` includes stopped containers, so row presence must not
+    // imply the stack is up. A stopped stack reported "running" before this.
+    const runner = fakeDocker(
+      psRow("site", FOUNDRY_SITE_IMAGE, "exited") + "\n" + psRow("mysql", "mysql:8.0", "exited"),
+    );
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("stopped");
+    expect(found.containers).toHaveLength(2);
+    expect(found.imagePinned).toBe(true);
+  });
+
+  it("maps a stopped project to not-found through the adapter", async () => {
+    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE, "exited"));
+    const discovery = await createHelixFoundryApp(runner).discover();
+    expect(discovery.state).toBe("not-found");
   });
 });
