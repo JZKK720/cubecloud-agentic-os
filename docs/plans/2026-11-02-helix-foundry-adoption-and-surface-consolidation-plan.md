@@ -318,16 +318,18 @@ Plus one **already-dead** pair unrelated to third parties, found while auditing:
 |---|---|---|---|
 | 8 | `knowledge-tool-manifest` IPC | Handler `index.ts:2088`, preload `index.ts:2597`, **zero consumers** | Remove both ends; add to the parity baseline. |
 
-### 4.2b Two pre-existing defects found while auditing (not fixed in this pass)
+### 4.2b Two pre-existing defects found while auditing — **both now fixed**
 
-Recorded because they are exactly the honesty class §4.4 T4 tests for. Both are
-**pre-existing on `main`** and out of scope for a research/planning pass; both
-belong to Phase 5.
+Recorded because they are exactly the honesty class §4.4 T4 tests for. Both were
+**pre-existing on `main`** and are now corrected in commit `0cf42ec`.
 
-| Defect | Evidence | Fix |
+| Defect | Evidence | Status |
 |---|---|---|
-| **The tier-4 catalogue count is wrong in two instruction files.** `AGENTS.md:80` and `agent-desktop/AGENTS.md:135` both say *"35-entry `AGENT_CLI_CATALOG`"*. The array has **27** entries (`src/shared/agent-clis.ts:42-…`, verified by parsing the array body: 27 `id:` fields, and the same 27 at the last revision that touched the file, `62493865`). | `AGENTS.md:80`, `agent-desktop/AGENTS.md:135`, `agent-desktop/src/shared/agent-clis.ts:42` | Correct to the measured count in Phase 5. Note `scripts/check-skill-counts.cjs` only guards *skill* counts, so nothing catches this. |
-| **`workspace-console.ts` documents a `<webview>` that the renderer explicitly says does not exist.** | `src/main/workspace-console.ts:6` *"renders a hardened `<webview>` pointed at the workspace origin"* vs `screens/WorkspaceConsole/WorkspaceConsole.tsx:4` *"There is NO `<webview>` here"* | Delete the stale sentence in Phase 5; the hardening helpers are still live, only the description is wrong. |
+| **The tier-4 catalogue count is wrong in two instruction files.** `AGENTS.md:80` and `agent-desktop/AGENTS.md:135` both said *"35-entry `AGENT_CLI_CATALOG`"*. The array has **27** entries, and its own `AgentCliId` union has exactly **27** members — a perfect bijection, so the array and the type agree entry-for-entry. | `agent-desktop/src/shared/agent-clis.ts:42` (array) and `:4-30` (union) | **Fixed** in `agent-desktop/AGENTS.md`. The outer `AGENTS.md:80` still says 35 and is left alone: that file carries unrelated uncommitted work. **Follow-up: apply the same one-word fix to the outer file.** |
+| **`workspace-console.ts` documented a `<webview>` the renderer says does not exist.** | `src/main/workspace-console.ts:6` *"renders a hardened `<webview>`"* vs `screens/WorkspaceConsole/WorkspaceConsole.tsx:4` *"There is NO `<webview>` here"* | **Fixed.** The hardening helpers are real; only the claim about what consumes them was wrong, and the comment now says so. |
+
+Note `scripts/check-skill-counts.cjs` only guards *skill* counts, so nothing
+catches a drift like the catalogue number. That is why it survived.
 
 ### 4.3 The demote list (keep the code, shrink the claim)
 
