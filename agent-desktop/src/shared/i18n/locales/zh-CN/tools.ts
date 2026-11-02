@@ -41,18 +41,6 @@ export default {
       notInstalled:
         'GBrain 未安装。使用 <code>bun install -g github:garrytan/gbrain</code> 安装，然后用 <code>gbrain init --pglite --no-embedding</code> 初始化。',
     },
-    wigolo: {
-      title: "Wigolo（本地网络智能）",
-      subtitle:
-        "本地优先的网络智能 — 搜索、抓取、爬虫、提取和研究。10 个 MCP 工具，核心工具无需 API 密钥。Firecrawl（付费）的免费本地替代品。可在 MCP 屏幕中作为 MCP 服务器添加。",
-      hint: '通过 MCP 屏幕添加：搜索 "wigolo"。无需安装 — npx 首次运行时自动获取。',
-    },
-    watchSkill: {
-      title: "Watch-Skill（视频智能）",
-      subtitle:
-        "面向代理的视频智能 — 观察、记忆、验证。23 个 MCP 工具，用于视频分析、转录、OCR 和 THE LOOP（浏览器/UI 验证）。可在 MCP 屏幕中作为 MCP 服务器添加。",
-      hint: '通过 MCP 屏幕添加：搜索 "watch-skill"。使用 <code>uv tool install watch-skill</code> 安装（Python 3.13+）。',
-    },
     browserHarness: {
       title: "Browser Harness + Browser Use",
       subtitle:

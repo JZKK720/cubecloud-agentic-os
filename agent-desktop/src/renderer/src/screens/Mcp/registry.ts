@@ -448,19 +448,6 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     hint: "No install needed — npx fetches on first run. Pairs with the loopy skill for loop content authoring.",
   },
 
-  // ── Browser automation (browser-use) ─────────────────
-  {
-    name: "browser-use",
-    title: "Browser Use",
-    description:
-      "Control a real Chrome browser to complete any task — fill forms, extract data, book flights, QA test. LLM-driven browser agent via CDP. Pairs with browser-harness for the thin CDP connector. #1 on the Odysseys leaderboard (87.4%).",
-    category: "browser",
-    transport: "stdio",
-    detail: "uvx browser-use --cli-mcp",
-    envKeys: ["BROWSER_USE_API_KEY", "BU_CDP_URL", "BU_CDP_WS"],
-    hint: "Install with: uv add browser-use (Python 3.11+). Set BU_CDP_URL to connect to your Chrome via CDP, or use Browser Use Cloud. Enable BH_DOMAIN_SKILLS for site-specific skills.",
-  },
-
   // ── Office document automation (OfficeCLI) ──────────
   {
     name: "officecli",

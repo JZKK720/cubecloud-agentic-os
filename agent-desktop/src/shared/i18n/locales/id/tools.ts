@@ -85,18 +85,6 @@ export default {
       notInstalled:
         'GBrain belum terpasang. Pasang dengan: <code>bun install -g github:garrytan/gbrain</code> lalu inisialisasi dengan <code>gbrain init --pglite --no-embedding</code>.',
     },
-    wigolo: {
-      title: "Wigolo (Intelijensi Web Lokal)",
-      subtitle:
-        'Intelijensi web local-first — cari, ambil, crawl, ekstrak, dan riset. 10 alat MCP, tanpa kunci API untuk alat inti. Pelengkap lokal gratis untuk Firecrawl (berbayar). Tersedia sebagai server MCP di layar MCP.',
-      hint: 'Tambahkan via layar MCP: cari "wigolo". Tidak perlu pemasangan — npx mengunduh saat pertama dijalankan.',
-    },
-    watchSkill: {
-      title: "Watch-Skill (Intelijensi Video)",
-      subtitle:
-        "Intelijensi video untuk agen — tonton, ingat, verifikasi. 23 alat MCP untuk analisis video, transkripsi, OCR, dan THE LOOP (verifikasi browser/UI). Tersedia sebagai server MCP di layar MCP.",
-      hint: 'Tambahkan via layar MCP: cari "watch-skill". Pasang dengan: <code>uv tool install watch-skill</code> (Python 3.13+).',
-    },
     browserHarness: {
       title: "Browser Harness + Browser Use",
       subtitle:

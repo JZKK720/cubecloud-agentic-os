@@ -81,18 +81,6 @@ export default {
       notInstalled:
         'GBrainがインストールされていません。<code>bun install -g github:garrytan/gbrain</code>でインストールし、<code>gbrain init --pglite --no-embedding</code>で初期化してください。',
     },
-    wigolo: {
-      title: "Wigolo（ローカルWebインテリジェンス）",
-      subtitle:
-        'ローカルファーストのWebインテリジェンス — 検索、取得、クロール、抽出、調査。10個のMCPツール、コアツールにAPIキー不要。Firecrawl（有料）の無料ローカル代替。MCP画面でMCPサーバーとして利用可能。',
-      hint: 'MCP画面から追加: 「wigolo」を検索。インストール不要 — npxが初回実行時に取得します。',
-    },
-    watchSkill: {
-      title: "Watch-Skill（動画インテリジェンス）",
-      subtitle:
-        "エージェント向け動画インテリジェンス — 見る、記憶する、検証する。動画分析、文字起こし、OCR、THE LOOP（ブラウザ/UI検証）用の23個のMCPツール。MCP画面でMCPサーバーとして利用可能。",
-      hint: 'MCP画面から追加: 「watch-skill」を検索。<code>uv tool install watch-skill</code>（Python 3.13+）でインストール。',
-    },
     browserHarness: {
       title: "Browser Harness + Browser Use",
       subtitle:

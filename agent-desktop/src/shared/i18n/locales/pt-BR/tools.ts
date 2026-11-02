@@ -85,18 +85,6 @@ export default {
       notInstalled:
         'GBrain não está instalado. Instale com: <code>bun install -g github:garrytan/gbrain</code> depois inicialize com <code>gbrain init --pglite --no-embedding</code>.',
     },
-    wigolo: {
-      title: "Wigolo (Inteligência Web Local)",
-      subtitle:
-        'Inteligência web local-first — buscar, obter, rastrear, extrair e pesquisar. 10 ferramentas MCP, sem chaves de API para ferramentas principais. Uma alternativa local gratuita ao Firecrawl (pago). Disponível como servidor MCP na tela MCP.',
-      hint: 'Adicione via tela MCP: procure por "wigolo". Não precisa instalação — npx busca na primeira execução.',
-    },
-    watchSkill: {
-      title: "Watch-Skill (Inteligência de Vídeo)",
-      subtitle:
-        "Inteligência de vídeo para agentes — assistir, lembrar, verificar. 23 ferramentas MCP para análise de vídeo, transcrição, OCR e THE LOOP (verificação de navegador/UI). Disponível como servidor MCP na tela MCP.",
-      hint: 'Adicione via tela MCP: procure por "watch-skill". Instale com: <code>uv tool install watch-skill</code> (Python 3.13+).',
-    },
     browserHarness: {
       title: "Browser Harness + Browser Use",
       subtitle:

@@ -816,7 +816,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         ) : null}
       </div>
 
-      {/* Wigolo local-first web intelligence */}
+      {/* Laya decision engine (DM0, decision-core replan §D3.3) */}
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
@@ -929,7 +929,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         </div>
       </div>
 
-      {/* Wigolo local-first web intelligence */}
+      {/* OpenViking context database (optional tool surface) */}
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
@@ -962,46 +962,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         </div>
       </div>
 
-      {/* Wigolo local-first web intelligence */}
-      <div className="tools-section-divider" />
-      <div className="tools-agent-reach">
-        <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
-            {t("tools.panels.wigolo.title")}
-          </h3>
-        </div>
-        <p className="tools-agent-reach-subtitle">
-          {t("tools.panels.wigolo.subtitle")}
-        </p>
-        <div className="tools-agent-reach-status">
-          <span className="tools-agent-reach-subtitle">
-            {t("tools.panels.wigolo.hint")}
-          </span>
-        </div>
-      </div>
-
-      {/* Watch-Skill video intelligence */}
-      <div className="tools-section-divider" />
-      <div className="tools-agent-reach">
-        <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
-            {t("tools.panels.watchSkill.title")}
-          </h3>
-        </div>
-        <p className="tools-agent-reach-subtitle">
-          {t("tools.panels.watchSkill.subtitle")}
-        </p>
-        <div className="tools-agent-reach-status">
-          <span
-            className="tools-agent-reach-subtitle"
-            dangerouslySetInnerHTML={{
-              __html: t("tools.panels.watchSkill.hint"),
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Browser Harness + Browser Use */}
+      {/* Browser Harness */}
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
