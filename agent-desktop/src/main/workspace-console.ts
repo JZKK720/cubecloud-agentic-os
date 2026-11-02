@@ -3,11 +3,12 @@
 // `docs/plans/2026-10-06-workspace-agentic-os-coordination-matrix.md`).
 //
 // The renderer screen (`screens/WorkspaceConsole/WorkspaceConsole.tsx`)
-// renders a hardened `<webview>` pointed at the workspace origin; this
-// module owns the allow-list + preference hardening utilities so the main
-// process can gate the embed (the existing `isAllowedWebviewUrl` /
-// `hardenWebviewPreferences` in `security.ts` are the primitives this
-// module adapts with the console's own loopback-origin rules).
+// deliberately renders no `<webview>`: the console manages the workspace
+// through its HTTP API, not by embedding its UI. This module keeps the
+// allow-list + preference-hardening utilities that a future embed would
+// need, and that the existing `isAllowedWebviewUrl` /
+// `hardenWebviewPreferences` in `security.ts` provide the primitives for,
+// so the console's own loopback-origin rules are enforced in one place.
 //
 // Design rules (from the plan):
 //   - Loopback http only, ports 1024–65535 (same class as

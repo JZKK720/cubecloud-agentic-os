@@ -132,7 +132,7 @@ the real reason for the pin is the 4.x bug, not a 4.x feature.
 | Raven | 8855 | `agent-desktop/src/shared/runtime-defaults.ts` (`RAVEN_DEFAULT_PORT`). Probe in `hermes.ts` checks `/health` for `"runtime":"raven"` body. Auto-detected on port 8855. |
 
 `RuntimeProviderId` and `TaskOrchestratorId` live in
-`agent-desktop/src/shared/runtime-orchestration.ts`. The 35-entry
+`agent-desktop/src/shared/runtime-orchestration.ts`. The 27-entry
 `AGENT_CLI_CATALOG` (tier 4, PATH-discovered via `discoverAgentClis()`)
 lives in `agent-desktop/src/shared/agent-clis.ts` and is **not** a
 runtime lane.
