@@ -791,6 +791,30 @@ export function setModelConfig(
   invalidateCache(`mc:${profile || "default"}`);
   const { configFile } = profilePaths(profile);
 
+  // Refuse to blank a configured model.
+  //
+  // `upsertBlockChild` writes whatever it is given, so `setModelConfig("", "",
+  // "", …)` overwrote a live `model.default: "hermes-agent"` with an empty
+  // string. That is not hypothetical: a capability probe invoking
+  // set-model-config with no args wiped this machine's model selection on
+  // 2026-11-03, and because the write "succeeded" every later read reported
+  // the empty value as if the user had chosen it. Clearing a model is a real
+  // operation, but it must be explicit, not the default result of an
+  // argument-less call. An empty value is only written when there was nothing
+  // there to destroy.
+  if (!model.trim() && !provider.trim() && !baseUrl.trim()) {
+    // Gate on `model` only: getModelConfig defaults `provider` to "auto", so
+    // provider is never empty and cannot signal "nothing configured".
+    const current = getModelConfig(profile);
+    if (current.model) {
+      throw new Error(
+        "setModelConfig was called with no provider, model or base URL while " +
+          `a model is already configured ("${current.provider}/${current.model}"). ` +
+          "Refusing to erase it. Pass the values you want to write.",
+      );
+    }
+  }
+
   // Bootstrap an empty config.yaml when it's missing — previously this
   // function early-returned, so users on a custom HERMES_HOME where the
   // file hadn't been created (issue #228) had their model selection

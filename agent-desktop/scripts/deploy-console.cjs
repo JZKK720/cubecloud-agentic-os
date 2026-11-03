@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+/**
+ * Build + deploy the console-backend image, and refuse to lie about it.
+ *
+ * WHY THIS EXISTS
+ * ---------------
+ * On 2026-11-03 this sequence happened twice and cost two debugging cycles:
+ *
+ *   1. `docker compose build console-backend` FAILED at `npm ci` (transient
+ *      registry error, "exit code: 1").
+ *   2. The failed build left the PREVIOUS image untouched under `:latest`.
+ *      Docker does not un-tag or invalidate an image when a build fails.
+ *   3. `docker compose up -d` saw `:latest`, recreated the container from the
+ *      stale image, and reported healthy.
+ *   4. The served index.html still pointed at the old bundle, so a "fixed"
+ *      renderer appeared unfixed.
+ *
+ * The build output had been piped through `Select-Object -Last 2`, so the
+ * failure scrolled past and only the success-looking tail was read. The real
+ * defect was never the build cache - it was a silent failure plus a stale tag.
+ *
+ * This script makes all three impossible to miss:
+ *   - build runs with unbuffered plain progress, exit code asserted
+ *   - the bundle hash inside the new image is compared with the old one and
+ *     with the host build, so a no-op build is called out
+ *   - after deploy the bundle hash ACTUALLY SERVED over HTTP is checked
+ *   - anything that does not line up exits non-zero
+ *
+ * Usage (from the repo root or anywhere):
+ *   node agent-desktop/scripts/deploy-console.cjs            # build + deploy
+ *   node agent-desktop/scripts/deploy-console.cjs --no-deploy # build + verify only
+ *   node agent-desktop/scripts/deploy-console.cjs --skip-build # deploy current image
+ */
+
+const { execFileSync, spawnSync } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const IMAGE = process.env.CONSOLE_IMAGE || "cubecloud-console-backend";
+const TAG = process.env.CONSOLE_IMAGE_TAG || "latest";
+const REF = `${IMAGE}:${TAG}`;
+const COMPOSE = path.join(REPO_ROOT, "compose.stack.yaml");
+const SERVICE = "console-backend";
+const CONSOLE_PORT = process.env.CONSOLE_PORT || "6770";
+
+const args = process.argv.slice(2);
+const has = (f) => args.includes(f);
+// Everything except our own flags goes straight to `docker compose`.
+const passthrough = args.filter((a) => !["--no-deploy", "--skip-build", "--help"].includes(a));
+
+function sh(cmd, cmdArgs, opts = {}) {
+  return spawnSync(cmd, cmdArgs, {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    stdio: opts.stdio || "pipe",
+    env: { ...process.env },
+  });
+}
+
+function imageExists(ref) {
+  return sh("docker", ["image", "inspect", ref]).status === 0;
+}
+
+/** Bundle hash baked into an image, or null when it cannot be read. */
+function bundleInImage(ref) {
+  const r = sh("docker", [
+    "run", "--rm", "--entrypoint", "sh", ref,
+    "-c", "grep -o 'index-[A-Za-z0-9_-]*\\.js' /app/out/renderer/index.html | head -1",
+  ]);
+  const out = (r.stdout || "").trim();
+  return out || null;
+}
+
+function imageId(ref) {
+  const r = sh("docker", ["image", "inspect", ref, "--format", "{{.Id}}"]);
+  return (r.stdout || "").trim() || null;
+}
+
+/** The bundle a running console actually serves. */
+async function servedBundle() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${CONSOLE_PORT}/`, { signal: AbortSignal.timeout(10000) });
+    const html = await res.text();
+    const m = html.match(/index-[A-Za-z0-9_-]+\.js/);
+    return m ? m[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Bundle in the host build output, when one exists. */
+function hostBundle() {
+  const p = path.join(REPO_ROOT, "agent-desktop", "out", "renderer", "index.html");
+  if (!fs.existsSync(p)) return null;
+  const m = fs.readFileSync(p, "utf8").match(/index-[A-Za-z0-9_-]+\.js/);
+  return m ? m[0] : null;
+}
+
+async function main() {
+  if (has("--help")) {
+    console.log("see the header of this file");
+    return 0;
+  }
+
+  const before = imageExists(REF) ? { id: imageId(REF), bundle: bundleInImage(REF) } : null;
+  console.log(`[deploy] image ${REF}`);
+  console.log(`[deploy]   before: id=${before ? before.id.slice(7, 19) : "(none)"} bundle=${before ? before.bundle : "(none)"}`);
+
+  // ── 0. Host build establishes the source-of-truth hash. The Dockerfile
+  // rebuilds the renderer from source, so comparing against a STALE
+  // agent-desktop/out produces false alarms. Build it here first, then the
+  // image bundle must match it exactly. ──
+  if (!has("--skip-build")) {
+    console.log(`[deploy] host build (establishes the expected bundle hash)`);
+    const hostBuild = spawnSync(
+      process.platform === "win32" ? "npm.cmd" : "npm",
+      ["run", "build"],
+      // Windows cannot spawn a .cmd directly (ENOENT / exit null); it needs
+      // the shell. Safe here: fixed argv, no user input.
+      { cwd: path.join(REPO_ROOT, "agent-desktop"), stdio: "inherit", shell: process.platform === "win32", env: { ...process.env } },
+    );
+    if ((hostBuild.status ?? 1) !== 0) {
+      console.error(`[deploy] host build failed (exit ${hostBuild.status}); refusing to build an image from unverified sources`);
+      return hostBuild.status ?? 1;
+    }
+  }
+
+  // ── 1. Build. Errors must be visible; never pipe through a tail. ──
+  let buildStatus = 0;
+  if (!has("--skip-build")) {
+    console.log(`\n[deploy] building ${SERVICE} (full output follows)\n`);
+    const build = sh(
+      "docker",
+      ["compose", "-f", COMPOSE, "build", SERVICE, ...passthrough],
+      { stdio: "inherit" },
+    );
+    buildStatus = build.status ?? 1;
+    if (buildStatus !== 0) {
+      console.error(`\n[deploy] BUILD FAILED (exit ${buildStatus}).`);
+      console.error(`[deploy] ${REF} still points at the PREVIOUS image.`);
+      console.error(`[deploy] Deploying now would serve stale code, so this exits non-zero.`);
+      return buildStatus;
+    }
+  }
+
+  // ── 2. Verify the build actually produced what the sources say. ──
+  if (!imageExists(REF)) {
+    console.error(`[deploy] ${REF} does not exist after build`);
+    return 1;
+  }
+  const after = { id: imageId(REF), bundle: bundleInImage(REF) };
+  console.log(`[deploy]   after : id=${after.id.slice(7, 19)} bundle=${after.bundle}`);
+
+  if (!after.bundle) {
+    console.error(`[deploy] could not read the renderer bundle out of ${REF}`);
+    console.error(`[deploy] the image is unusable; refusing to deploy`);
+    return 1;
+  }
+
+  const host = hostBundle();
+  if (host) {
+    console.log(`[deploy]   host  : bundle=${host}`);
+    if (host !== after.bundle) {
+      console.error(`\n[deploy] HOST/IMAGE BUNDLE MISMATCH`);
+      console.error(`[deploy]   host build produced ${host}`);
+      console.error(`[deploy]   the image contains  ${after.bundle}`);
+      console.error(`[deploy] The Dockerfile rebuilds the renderer itself, so a mismatch means`);
+      console.error(`[deploy] the image was built from different sources than agent-desktop/out.`);
+      console.error(`[deploy] Re-run without --skip-build after a clean build.`);
+      return 1;
+    }
+  }
+
+  if (before && before.id === after.id && !has("--skip-build")) {
+    console.warn(`\n[deploy] WARNING: the image id did not change. Nothing was rebuilt.`);
+    console.warn(`[deploy] If you edited sources, the build did not pick them up.`);
+  }
+  if (before && before.bundle === after.bundle && !has("--skip-build")) {
+    console.warn(`[deploy] WARNING: bundle ${after.bundle} is identical before and after the build.`);
+    console.warn(`[deploy] Comment-only edits do not change minifier output - that is expected.`);
+    console.warn(`[deploy] A behavioural edit that leaves the hash identical is NOT expected.`);
+  }
+
+  if (has("--no-deploy")) {
+    console.log(`\n[deploy] --no-deploy: verified ${REF}, left the stack alone`);
+    return 0;
+  }
+
+  // ── 3. Deploy. --force-recreate so a same-id image still restarts. ──
+  console.log(`\n[deploy] recreating ${SERVICE}`);
+  const up = sh(
+    "docker",
+    ["compose", "-f", COMPOSE, "up", "-d", "--no-deps", "--force-recreate", SERVICE, ...passthrough],
+    { stdio: "inherit" },
+  );
+  if ((up.status ?? 1) !== 0) {
+    console.error(`[deploy] up failed (exit ${up.status})`);
+    return up.status ?? 1;
+  }
+
+  // ── 4. Prove what is actually served, not what we hoped. ──
+  let served = null;
+  for (let i = 0; i < 45; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    served = await servedBundle();
+    if (served) break;
+  }
+  console.log(`\n[deploy] served: ${served ?? "(no response)"}`);
+  if (!served) {
+    console.error(`[deploy] the console is not answering on 127.0.0.1:${CONSOLE_PORT}`);
+    return 1;
+  }
+  if (served !== after.bundle) {
+    console.error(`\n[deploy] SERVED BUNDLE MISMATCH`);
+    console.error(`[deploy]   image contains ${after.bundle}`);
+    console.error(`[deploy]   browser gets   ${served}`);
+    console.error(`[deploy] The old container is probably still up, or another process owns the port.`);
+    return 1;
+  }
+
+  console.log(`\n[deploy] OK - ${REF} is live and serving ${served}`);
+  return 0;
+}
+
+main()
+  .then((code) => process.exit(code))
+  .catch((err) => {
+    console.error("[deploy] fatal:", err);
+    process.exit(2);
+  });
