@@ -1,8 +1,8 @@
 // tool-surface adapters — wraps the probe/sidecar modules for the
 // remaining managed apps: openviking, weknora, gbrain, headroom,
-// codegraph, moo-tasks, agent-reach, graphify, browser-harness, laya.
+// codegraph, agent-reach, graphify, browser-harness, laya.
 //
-// Writes: sidecar lifecycle in local mode only (headroom, moo-tasks);
+// Writes: sidecar lifecycle in local mode only (headroom);
 // everything else read-only (rule 3). Config blocks: "openviking",
 // "weknora", "headroom" (the three blocks in MANAGED_APP_CONFIG_BLOCKS
 // this file touches).
@@ -33,12 +33,6 @@ import {
   stopHeadroomSidecar,
   restartHeadroomSidecar,
 } from "../headroom-sidecar";
-import {
-  getMooTasksSidecarStatus,
-  startMooTasksSidecar,
-  stopMooTasksSidecar,
-  restartMooTasksSidecar,
-} from "../moo-tasks-sidecar";
 import { probeAgentReach } from "../agent-reach";
 import {
   discoverGraphify,
@@ -459,7 +453,7 @@ export function createCodeGraphApp(): ManagedApp {
   };
 }
 
-// ── sidecar adapters (headroom, moo-tasks) — local-spawn lifecycle ──
+// ── sidecar adapters (headroom) — local-spawn lifecycle ──
 
 export function createHeadroomApp(): ManagedApp {
   return {
@@ -539,69 +533,8 @@ export async function saveHeadroomAppConfig(
   return saveHeadroomConfig(HERMES_HOME, patch);
 }
 
-export function createMooTasksApp(): ManagedApp {
-  return {
-    id: "moo-tasks",
-    label: "Moo Tasks",
-    mode: "local-spawn",
-
-    async discover(): Promise<ManagedAppDiscovery> {
-      const status = getMooTasksSidecarStatus();
-      return {
-        state: status.running ? "found" : "not-found",
-        detail: status.running
-          ? `Moo Tasks at ${status.baseUrl}`
-          : (status.reason ?? "Moo Tasks sidecar not running"),
-        scannedAt: new Date().toISOString(),
-      };
-    },
-
-    async health(): Promise<ManagedAppHealth> {
-      const status = getMooTasksSidecarStatus();
-      return {
-        ok: status.running,
-        capabilities: ["inventory", "lifecycle"],
-        detail: status.running
-          ? `sidecar running (pid ${status.pid ?? "?"})`
-          : (status.reason ?? "not running"),
-        raw: status,
-        scannedAt: new Date().toISOString(),
-      };
-    },
-
-    async inventory(): Promise<ManagedAppInventory> {
-      const status = getMooTasksSidecarStatus();
-      return {
-        ok: status.running,
-        data: status,
-        error: status.running ? null : "not running",
-      };
-    },
-
-    lifecycle() {
-      return syncLifecycleFacade(
-        () => getMooTasksSidecarStatus(),
-        () => startMooTasksSidecar(),
-        () => stopMooTasksSidecar(),
-      );
-    },
-
-    configSchema(): ManagedAppConfigSchema | null {
-      return null;
-    },
-
-    governance() {
-      return null;
-    },
-  };
-}
-
 /** Restart passthroughs for the sidecar panels (bypass the crash cap
  *  — operator-correct behavior). */
 export function restartHeadroomSidecarApp(): void {
   restartHeadroomSidecar();
-}
-
-export function restartMooTasksSidecarApp(): void {
-  restartMooTasksSidecar();
 }

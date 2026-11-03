@@ -36,7 +36,7 @@ const readOnly = [
   "agent-reach-probe", "auto-discovery-scan",
   "kanban-list-boards", "kanban-current-board", "kanban-list-tasks", "kanban-get-task",
   "plans-list", "plans-get", "plans-parse",
-  "knowledge-list", "knowledge-get", "knowledge-search", "knowledge-sources", "knowledge-tool-manifest",
+  "knowledge-list", "knowledge-get", "knowledge-search", "knowledge-sources",
   "schemas-infer-type", "synthesis-build",
   "learnings-search", "learnings-stats", "learnings-file-info", "learnings-find-stale", "learnings-read",
   "retro-build-context", "triage-items", "triage-recent-sessions", "handoff-build",
@@ -59,7 +59,7 @@ const readOnly = [
   "approval-list", "approval-has-pending",
   "decision-audit-path",
   "get-swarm-messages", "list-swarm-agents",
-  "laya-probe", "laya-mcp-registration",
+  "laya-probe",
   "openviking-probe", "weknora-probe",
   "workspace-agents-list", "workspace-console-url",
   "workspace-governance-elicitations", "workspace-governance-surfaces",
@@ -83,8 +83,6 @@ const inStaging = [
   "handy-toggle", "handy-cancel",
   "voice-transcribe", "voice-synthesize",
   "skill-install-git",
-  "moo-tasks-sidecar-start", "moo-tasks-sidecar-stop", "moo-tasks-sidecar-restart",
-  "moo-tasks-sidecar-clear-logs", "moo-tasks-sidecar-log-tail", "moo-tasks-sidecar-status",
   "discover-codebase-memory", "discover-last30days", "list-codebase-memory-projects",
   // ── V2.10.80 mutating family (never categorized) ──────────────────
   // Side-effect channels: vault writes, the human approval verdict, the

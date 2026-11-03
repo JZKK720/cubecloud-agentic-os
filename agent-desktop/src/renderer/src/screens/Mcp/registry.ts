@@ -251,16 +251,6 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     detail: "npx -y codebase-memory-mcp",
     hint: "Install via install.sh / install.ps1, Scoop, Winget, or npm. The binary must be on PATH. No API key required — all indexing and queries run locally.",
   },
-  {
-    name: "moo-tasks",
-    title: "Moo Tasks",
-    description:
-      "Agent-native kanban board with 14 MCP tools. Agents discover, accept, update, and complete tasks via MCP. Board-scoped architecture with per-board tokens, task plans, correction tasks, and AI-powered changelog generation.",
-    category: "productivity",
-    transport: "http",
-    detail: "http://127.0.0.1:3000/mcp",
-    hint: "Self-hosted Moo Tasks server. Run via Docker (docker-compose up) or npm. The desktop can manage the sidecar lifecycle from the Plans screen.",
-  },
 
   // ── Reasoning ────────────────────────────────────────
   {

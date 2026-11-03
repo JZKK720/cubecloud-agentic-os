@@ -114,20 +114,6 @@ function installHermesAPI(
         cliOnPath: false,
         version: null,
       }),
-      // Moo Tasks sidecar — probed by the Plans screen on mount
-      mooTasksSidecarStatus: vi.fn().mockResolvedValue({
-        state: "stopped",
-        running: false,
-        pid: null,
-        port: null,
-        baseUrl: "http://127.0.0.1:3000",
-        mcpUrl: "http://127.0.0.1:3000/mcp",
-        lastError: null,
-        crashCount: 0,
-        startedAt: null,
-        uptimeMs: null,
-        reason: null,
-      }),
       // CodeGraph screen probes these on mount
       codegraphCliStatus: vi.fn().mockResolvedValue({
         installed: false,

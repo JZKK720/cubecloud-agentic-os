@@ -19,7 +19,6 @@ import {
   createLayaApp,
   createCodeGraphApp,
   createHeadroomApp,
-  createMooTasksApp,
 } from "./tools";
 import type { ManagedApp } from "./contract";
 
@@ -34,7 +33,6 @@ export function createManagedAppRegistry(): ManagedApp[] {
     createGbrainApp(),
     createHeadroomApp(),
     createCodeGraphApp(),
-    createMooTasksApp(),
     createAgentReachApp(),
     createGraphifyApp(),
     createBrowserHarnessApp(),
@@ -56,7 +54,6 @@ export const EXPECTED_MANAGED_APP_IDS = [
   "gbrain",
   "headroom",
   "codegraph",
-  "moo-tasks",
   "agent-reach",
   "graphify",
   "browser-harness",

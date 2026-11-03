@@ -3,7 +3,7 @@
 // Three suites:
 //   1. Contract conformance — every adapter implements the interface,
 //      never throws, and returns stable shapes (capability-honesty).
-//   2. Roster snapshot — the registry pins the 16-adapter roster.
+//   2. Roster snapshot — the registry pins the 15-adapter roster.
 //   3. CI cross-block-write ban — the B1 bug class is unrepresentable:
 //      writeAppBlock only touches its own block, and no adapter file
 //      writes the gateway connection config keys.
@@ -17,7 +17,7 @@ import { join } from "path";
 
 // Adapter probes reach real external surfaces: CLI spawns (several
 // adapters wrap `execFileSync`/`spawnSync` probes — `probeGbrain`
-// alone blocks 10s) and HTTP. Iterating all 16 adapters × discover/
+// alone blocks 10s) and HTTP. Iterating all 15 adapters × discover/
 // health/inventory with live I/O blows the 20s budget, and the contract
 // tests assert SHAPES, not connectivity. Both I/O layers are stubbed so
 // this is a true unit test of the contract.
