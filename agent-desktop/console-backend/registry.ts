@@ -200,7 +200,11 @@ export function createConsoleServer(
       const raw = Buffer.concat(chunks).toString("utf8");
       const args: unknown[] = raw ? (JSON.parse(raw) as unknown[]) : [];
       const result = await cap.handler(args);
-      res.end(JSON.stringify(result ?? { success: true }));
+      // `null` is a legitimate result (getHermesVersion returns string | null
+      // when Hermes is not installed). Coalescing it into `{ success: true }`
+      // hands the renderer an object where its type says string-or-null, and
+      // `v.match(...)` then throws. Only `undefined` means "no result".
+      res.end(JSON.stringify(result === undefined ? { success: true } : result));
     } catch (err) {
       res.statusCode = 500;
       res.end(

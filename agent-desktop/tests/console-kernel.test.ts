@@ -211,3 +211,69 @@ describe("browser-shell shim — subscription contract", () => {
     expect(js).not.toMatch(/return \{ close:/);
   });
 });
+
+// ── Regression: the four defects measured 2026-11-03 by driving a real
+// browser against the joined stack. Each one either crashed a view or killed
+// the kernel, and each was invisible to `curl /health`.
+describe("kernel contract regressions (measured live, not read)", () => {
+  it("does not turn a null result into an object", () => {
+    // getHermesVersion returns string | null. `result ?? {success:true}`
+    // handed the renderer an object where its type said string-or-null, and
+    // Settings did `v.match(...)` on it -> "v.match is not a function".
+    const src = readFileSync(
+      join(__dirname, "..", "console-backend", "registry.ts"),
+      "utf8",
+    );
+    expect(src).not.toMatch(/result \?\? \{ success: true \}/);
+    expect(src).toMatch(/result === undefined \? \{ success: true \} : result/);
+  });
+
+  it("bridges sync-session-cache and refresh-hermes-version", () => {
+    // Both are kind:"manual". Without a case they fell to the notBridged
+    // stub, so Sessions did `synced.slice(...)` on an object and Settings did
+    // `v.match(...)` on one. Two hard crashes, same root cause.
+    const src = readFileSync(
+      join(__dirname, "..", "console-backend", "generic-bridge.ts"),
+      "utf8",
+    );
+    expect(src).toMatch(/case "refresh-hermes-version":/);
+    expect(src).toMatch(/case "sync-session-cache":/);
+  });
+
+  it("never throws out of the API health probe", () => {
+    // getApiUrl() throws when the config says ssh but no tunnel is live. The
+    // poller awaited it inside setInterval(async), which is an unhandled
+    // rejection -> process exit -> crash loop behind a green healthcheck.
+    const src = readFileSync(join(__dirname, "..", "src", "main", "hermes.ts"), "utf8");
+    const ready = src.slice(src.indexOf("function isApiServerReady"));
+    const body = ready.slice(0, ready.indexOf("const mod = url.startsWith"));
+    expect(body).toMatch(/resolve\(false\)/);
+    expect(body).toMatch(/try\s*\{/);
+  });
+
+  it("wraps every async timer body so a rejection cannot exit the process", () => {
+    const src = readFileSync(join(__dirname, "..", "src", "main", "hermes.ts"), "utf8");
+    const asyncTimers = src.match(/set(?:Interval|Timeout)\(async \(\) => \{[\s\S]{0,600}/g) || [];
+    expect(asyncTimers.length).toBeGreaterThan(0);
+    for (const t of asyncTimers) {
+      expect(t).toMatch(/try\s*\{/);
+    }
+  });
+
+  it("guards the process against stray rejections and throws", () => {
+    const src = readFileSync(
+      join(__dirname, "..", "console-backend", "server.ts"),
+      "utf8",
+    );
+    expect(src).toMatch(/process\.on\("unhandledRejection"/);
+    expect(src).toMatch(/process\.on\("uncaughtException"/);
+  });
+
+  it("requires a real SSH host before treating a connection as SSH", () => {
+    // `conn.mode === "ssh" && conn.ssh` is truthy with host:"", so a
+    // half-written config sent every code path to a nonexistent remote.
+    const app = readFileSync(join(__dirname, "..", "src", "renderer", "src", "App.tsx"), "utf8");
+    expect(app).not.toMatch(/conn\.mode === "ssh" && conn\.ssh\)/);
+    expect(app).toMatch(/conn\.mode === "ssh" && conn\.ssh\?\.host/);
+  });
+});

@@ -580,7 +580,17 @@ interface ChatHandle {
 
 function isApiServerReady(): Promise<boolean> {
   return new Promise((resolve) => {
-    const url = `${getApiUrl()}/health`;
+    let url: string;
+    try {
+      url = `${getApiUrl()}/health`;
+    } catch {
+      // getApiUrl throws when the connection is pinned to SSH but no tunnel is
+      // live (the config says "ssh" with an empty host, for example). That is
+      // "not ready", not a fatal error: letting it escape turned a health probe
+      // into a process-killing throw.
+      resolve(false);
+      return;
+    }
     const mod = url.startsWith("https") ? https : http;
     // In local mode, getRemoteAuthHeader() returns {} — but the
     // gateway may gate /health behind the same API_SERVER_KEY it
@@ -1939,7 +1949,16 @@ function ensureInitialized(): void {
 function startHealthPolling(): void {
   if (_healthCheckInterval) return;
   _healthCheckInterval = setInterval(async () => {
-    apiServerAvailable = await isApiServerReady();
+    // Swallow here, not at the call site: a rejected promise from an async
+    // timer is an UNHANDLED rejection, and Node >=15 turns that into process
+    // exit. One unreachable gateway must not kill the kernel — that is the
+    // crash loop that made every panel look dead. Measured 2026-11-03.
+    try {
+      apiServerAvailable = await isApiServerReady();
+    } catch {
+      apiServerAvailable = false;
+      return;
+    }
     // Stop polling once API is confirmed available — only re-check on demand
     if (apiServerAvailable && _healthCheckInterval) {
       clearInterval(_healthCheckInterval);
@@ -2058,7 +2077,11 @@ export function startGateway(profile?: string): boolean {
 
   // Wait a bit then check if API server came up
   setTimeout(async () => {
-    apiServerAvailable = await isApiServerReady();
+    try {
+      apiServerAvailable = await isApiServerReady();
+    } catch {
+      apiServerAvailable = false;
+    }
   }, 3000);
 
   return true;

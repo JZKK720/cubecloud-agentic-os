@@ -7,11 +7,8 @@
 // parity check found the sessions module shipped in V2.10.80 with
 // module + tests but no IPC/preload wiring; C0 is its first caller).
 
-import {
-  probeCubecloudAgent,
-  CUBECLOUD_AGENT_DEFAULT_URL,
-  normalizeWorkspaceOrigin,
-} from "../src/main/cubecloud-agent-probe.ts";
+import { probeCubecloudAgent } from "../src/main/cubecloud-agent-probe.ts";
+import { authorizationHeader } from "../src/main/workspace-client.ts";
 import {
   listWorkspaceSessions,
   getWorkspaceSessionSnapshot,
@@ -65,14 +62,25 @@ async function main(): Promise<void> {
   registry.register({
     name: "workspaceProbe",
     ipcChannel: "workspace-probe",
-    handler: async ([base]) =>
-      probeCubecloudAgent(typeof base === "string" ? base : null),
+    handler: async ([base]) => {
+      const target = typeof base === "string" && base ? base : null;
+      return probeCubecloudAgent(
+        target,
+        target ? await authorizationHeader(target) : null,
+      );
+    },
   });
   registry.register({
     name: "workspaceProbeUrl",
     ipcChannel: "workspace-probe-url",
-    handler: async () =>
-      normalizeWorkspaceOrigin(null) ?? CUBECLOUD_AGENT_DEFAULT_URL,
+    handler: async () => {
+      // Consult the resolver so an active SSH tunnel (or a persisted user
+      // setting) is honored, instead of always reporting the env default.
+      const { resolveWorkspaceTarget } = await import(
+        "../src/main/workspace-target.ts"
+      );
+      return resolveWorkspaceTarget().baseUrl;
+    },
   });
 
   // Row B (supervisor) — mirrors workspace-supervisor-* IPC
@@ -109,18 +117,30 @@ async function main(): Promise<void> {
   registry.register({
     name: "listWorkspaceSessions",
     ipcChannel: "workspace-sessions-list",
-    handler: async ([base]) => listWorkspaceSessions(String(base ?? "")),
+    handler: async ([base]) => {
+      const target = String(base ?? "");
+      return listWorkspaceSessions(target, {}, await authorizationHeader(target));
+    },
   });
   registry.register({
     name: "getWorkspaceSessionSnapshot",
     ipcChannel: "workspace-session-snapshot",
-    handler: async ([base, id]) =>
-      getWorkspaceSessionSnapshot(String(base ?? ""), String(id ?? "")),
+    handler: async ([base, id]) => {
+      const target = String(base ?? "");
+      return getWorkspaceSessionSnapshot(
+        target,
+        String(id ?? ""),
+        await authorizationHeader(target),
+      );
+    },
   });
   registry.register({
     name: "listWorkspaceAgents",
     ipcChannel: "workspace-agents-list",
-    handler: async ([base]) => listWorkspaceAgents(String(base ?? "")),
+    handler: async ([base]) => {
+      const target = String(base ?? "");
+      return listWorkspaceAgents(target, 100, await authorizationHeader(target));
+    },
   });
 
   // C1 (kernel home resolution): homer.ts is now the Electron-free
@@ -180,7 +200,7 @@ async function main(): Promise<void> {
   // verdict write, and the registry surfaces view (via governance-seed).
   seedGovernance(registry);
 
-  // Phase B's ManagedApp framework — the 16-adapter registry. It was
+  // Phase B's ManagedApp framework — the 15-adapter registry. It was
   // built and tested but had no runtime consumer, so none of its
   // capabilities reached the kernel. Seed one health capability per
   // adapter (capability-honest, never-throw — the uniform read of the
@@ -242,6 +262,17 @@ async function main(): Promise<void> {
   console.log(
     `transport security: origin-check on; token gate ${tokenGateEnabled ? "on (per-boot)" : "off"}`,
   );
+
+  // Last line of defence. Node >=15 turns an unhandled rejection (or an
+  // uncaught throw inside a timer) into process exit; in a container that is
+  // a silent crash loop behind a healthcheck, so the UI looks dead while
+  // `docker ps` keeps reporting a fresh "Up". Log loudly, keep serving.
+  process.on("unhandledRejection", (reason) => {
+    console.error("[kernel] unhandled rejection:", reason);
+  });
+  process.on("uncaughtException", (err) => {
+    console.error("[kernel] uncaught exception:", err);
+  });
 }
 
 main().catch((err: unknown) => {
