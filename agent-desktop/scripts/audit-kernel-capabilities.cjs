@@ -19,16 +19,39 @@ const fs = require("fs");
 const path = require("path");
 
 function parseArgs(argv) {
-  const o = { url: "http://127.0.0.1:6770", token: null, json: null, timeout: 20000, concurrency: 4 };
+  const o = { url: "http://127.0.0.1:6770", token: null, json: null, timeout: 20000, concurrency: 4, includeMutating: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--url") o.url = argv[++i];
     else if (argv[i] === "--token") o.token = argv[++i];
     else if (argv[i] === "--json") o.json = argv[++i];
     else if (argv[i] === "--timeout") o.timeout = Number(argv[++i]);
     else if (argv[i] === "--concurrency") o.concurrency = Number(argv[++i]);
+    else if (argv[i] === "--include-mutating") o.includeMutating = true;
   }
   return o;
 }
+
+/**
+ * Channels that CHANGE state. Probing these with empty args is not a no-op:
+ * `set-model-config` called as `() => {}` wrote model.default = "" over a live
+ * "hermes-agent" at 14:15:47 on 2026-11-03, silently wiping the operator's
+ * model selection and making model.default read back empty. An audit must be
+ * read-only by default; these are skipped unless --include-mutating is passed.
+ */
+const MUTATING = new RegExp(
+  "^(" +
+    [
+      "set", "create", "add", "remove", "delete", "update", "start", "stop",
+      "restart", "clear", "install", "uninstall", "write", "save", "append",
+      "commit", "apply", "revert", "promote", "provision", "generate", "run",
+      "trigger", "dispatch", "send", "abort", "pause", "resume", "ingest",
+      "bootstrap", "resolve", "approve", "deny", "terminate", "copy", "stage",
+      "open", "quit", "toggle", "cancel", "sync", "install", "uninstall",
+      "learn", "compress", "retrieve", "transcribe", "synthesize", "evaluate",
+    ].join("|") +
+    ")-",
+);
+
 
 const channelToName = (channel) => channel.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 
@@ -104,6 +127,12 @@ async function main() {
       const e = entries[idx++];
       if (!live.has(e.name) && live.size) {
         rows.push({ channel: e.channel, name: e.name, kind: e.kind, verdict: "not-registered", status: 404 });
+        continue;
+      }
+      // Read-only by default. See MUTATING: probing a setter with empty args
+      // writes empty values over live config.
+      if (!opts.includeMutating && MUTATING.test(e.channel)) {
+        rows.push({ channel: e.channel, name: e.name, kind: e.kind, verdict: "skipped-mutating" });
         continue;
       }
       const res = await call(opts, e.name, []);
