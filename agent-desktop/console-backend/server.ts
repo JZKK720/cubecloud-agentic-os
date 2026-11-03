@@ -27,7 +27,8 @@ import {
 import { seedGovernance } from "./governance-seed.ts";
 import type { ServerResponse } from "http";
 import { randomBytes } from "crypto";
-import { dirname, resolve } from "path";
+import { readFileSync } from "fs";
+import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { HERMES_HOME, HERMES_PYTHON, HERMES_SCRIPT } from "../src/main/homer.ts";
 
@@ -157,6 +158,26 @@ async function main(): Promise<void> {
       hermesPython: HERMES_PYTHON,
       hermesScript: HERMES_SCRIPT,
     }),
+  });
+
+  // `get-app-version` comes from Electron's app.getVersion(). The bridge marks
+  // it desktopOnly, so the shim returned the degraded OBJECT where the preload
+  // type says Promise<string>, and Settings rendered "[object Object]" in the
+  // Desktop slot. The kernel *can* answer this: the container ships
+  // package.json. Seed it here so the desktopOnly stub is skipped.
+  registry.register({
+    name: "getAppVersion",
+    ipcChannel: "get-app-version",
+    handler: async () => {
+      try {
+        const pkg = JSON.parse(
+          readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8"),
+        ) as { version?: string };
+        return pkg.version ?? "unknown";
+      } catch {
+        return "unknown";
+      }
+    },
   });
 
   // C1 (discovery family): local-LLM server scan + model health +

@@ -71,7 +71,12 @@ function makeApiKeyMask(length: number): string {
 // Read cached values from localStorage for instant display
 function getCachedVersion(): string | null {
   try {
-    return localStorage.getItem("hermes-version-cache");
+    const raw = localStorage.getItem("hermes-version-cache");
+    // Only a string is a version. A previous build could cache "[object
+    // Object]" (the desktopOnly stub rendered into a string slot), and that
+    // value survived reloads and looked like a live bug.
+    if (!raw || typeof raw !== "string" || raw.startsWith("[object ")) return null;
+    return raw;
   } catch {
     return null;
   }
@@ -98,6 +103,11 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   const [hermesVersion, setHermesVersion] = useState<string | null>(
     getCachedVersion,
   );
+  // Whether a fetch has come back yet. `hermesVersion === null` cannot mean
+  // "still loading" AND "loaded, not installed" — collapsing the two left the
+  // Engine/Released/Python/SDK slots showing skeletons forever whenever Hermes
+  // was not installed. Seed from the cache so a warm start renders instantly.
+  const [versionSettled, setVersionSettled] = useState(() => getCachedVersion() !== null);
   const [appVersion, setAppVersion] = useState("");
   const [doctorOutput, setDoctorOutput] = useState<string | null>(null);
   const [doctorRunning, setDoctorRunning] = useState(false);
@@ -433,16 +443,20 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
     });
 
     // Defer slow calls — background refresh, cached values show instantly
-    window.hermesAPI.getHermesVersion().then((v) => {
-      setHermesVersion(v);
-      if (v) {
-        try {
-          localStorage.setItem("hermes-version-cache", v);
-        } catch {
-          /* ignore */
+    window.hermesAPI
+      .getHermesVersion()
+      .then((v) => {
+        setHermesVersion(v);
+        setVersionSettled(true);
+        if (v) {
+          try {
+            localStorage.setItem("hermes-version-cache", v);
+          } catch {
+            /* ignore */
+          }
         }
-      }
-    });
+      })
+      .catch(() => setVersionSettled(true));
 
     if (localStorage.getItem("hermes-openclaw-dismissed") !== "true") {
       void refreshRuntimeRegistry();
@@ -777,16 +791,20 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
 
   // Helper to fetch fresh version, clear backend cache, and update localStorage
   function refreshVersion(): void {
-    window.hermesAPI.refreshHermesVersion().then((v) => {
-      setHermesVersion(v);
-      if (v) {
-        try {
-          localStorage.setItem("hermes-version-cache", v);
-        } catch {
-          /* ignore */
+    window.hermesAPI
+      .refreshHermesVersion()
+      .then((v) => {
+        setHermesVersion(v);
+        setVersionSettled(true);
+        if (v) {
+          try {
+            localStorage.setItem("hermes-version-cache", v);
+          } catch {
+            /* ignore */
+          }
         }
-      }
-    });
+      })
+      .catch(() => setVersionSettled(true));
   }
 
   async function handleUpdateHermes(): Promise<void> {
@@ -861,7 +879,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               <span className="settings-hermes-label">
                 {t("common.engine")}
               </span>
-              {hermesVersion === null ? (
+              {!versionSettled ? (
                 <span className="skeleton skeleton-sm" />
               ) : (
                 <span className="settings-hermes-value">
@@ -875,7 +893,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               <span className="settings-hermes-label">
                 {t("common.released")}
               </span>
-              {hermesVersion === null ? (
+              {!versionSettled ? (
                 <span className="skeleton skeleton-sm" />
               ) : (
                 <span className="settings-hermes-value">
@@ -887,7 +905,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               <span className="settings-hermes-label">
                 {t("common.desktop")}
               </span>
-              {!appVersion ? (
+              {typeof appVersion !== "string" || !appVersion ? (
                 <span className="skeleton skeleton-sm" />
               ) : (
                 <span className="settings-hermes-value">
@@ -897,7 +915,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
             </div>
             <div className="settings-hermes-detail">
               <span className="settings-hermes-label">Python</span>
-              {hermesVersion === null ? (
+              {!versionSettled ? (
                 <span className="skeleton skeleton-sm" />
               ) : (
                 <span className="settings-hermes-value">
@@ -907,7 +925,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
             </div>
             <div className="settings-hermes-detail">
               <span className="settings-hermes-label">OpenAI SDK</span>
-              {hermesVersion === null ? (
+              {!versionSettled ? (
                 <span className="skeleton skeleton-sm" />
               ) : (
                 <span className="settings-hermes-value">
