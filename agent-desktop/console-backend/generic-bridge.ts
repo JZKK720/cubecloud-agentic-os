@@ -419,6 +419,71 @@ function manualHandler(
         if (win) win.opener = null;
         return { success: true, opened: raw };
       };
+    // ── Filesystem family ──
+    // The Electron originals read any path the renderer hands them, with no
+    // confinement at all: readFile(filePath) and readdir(dirPath) go straight
+    // to fs. In Electron the renderer is our own bundle, so that was already
+    // loose but contained. The kernel listens on HTTP, so "read whatever path
+    // the caller names" would be a file-disclosure primitive for anything that
+    // reaches the port. These handlers therefore confine reads to an explicit
+    // root list (CONSOLE_FS_ROOTS, defaulting to HERMES_HOME) and reject
+    // anything that resolves outside it, symlinks included.
+    case "read-file":
+    case "read-directory":
+    case "read-image-file":
+      return async (args: unknown[]) => {
+        const target = String(args[0] ?? "");
+        if (!target) return null; // the renderer treats null as "could not load"
+        const { realpath, stat, readFile: readFileAsync, readdir } = await import("fs/promises");
+        const { extname } = await import("path");
+        const { allowedFsRoots, isInsideRoots } = await import("./fs-roots");
+        const roots = allowedFsRoots();
+        let resolved: string;
+        try {
+          // realpath collapses `..` AND resolves symlinks, so a link planted
+          // inside the root cannot be used to walk out of it.
+          resolved = await realpath(target);
+        } catch {
+          return null;
+        }
+        if (!isInsideRoots(resolved, roots)) {
+          console.warn("[kernel] blocked filesystem read outside CONSOLE_FS_ROOTS");
+          return null;
+        }
+        if (channel === "read-directory") {
+          const entries = await readdir(resolved, { withFileTypes: true });
+          return entries
+            .map((e) => ({ name: e.name, isDirectory: e.isDirectory() }))
+            .sort((a, b) =>
+              a.isDirectory === b.isDirectory
+                ? a.name.localeCompare(b.name)
+                : a.isDirectory
+                  ? -1
+                  : 1,
+            );
+        }
+        const info = await stat(resolved);
+        if (!info.isFile()) return null;
+        if (channel === "read-image-file") {
+          const buffer = await readFileAsync(resolved);
+          const ext = extname(resolved).toLowerCase().slice(1);
+          const mime =
+            ext === "png" ? "image/png"
+            : ext === "jpg" || ext === "jpeg" ? "image/jpeg"
+            : ext === "gif" ? "image/gif"
+            : ext === "webp" ? "image/webp"
+            : ext === "svg" ? "image/svg+xml"
+            : null;
+          if (!mime) return null;
+          return `data:${mime};base64,${buffer.toString("base64")}`;
+        }
+        const limit = typeof args[1] === "number" ? (args[1] as number) : 102400;
+        const buffer = await readFileAsync(resolved);
+        return {
+          content: buffer.subarray(0, limit).toString("utf-8"),
+          truncated: buffer.length > limit,
+        };
+      };
     case "set-env":
       return async (args: unknown[]) => {
         const { setEnvValue } = await importMain("./config");

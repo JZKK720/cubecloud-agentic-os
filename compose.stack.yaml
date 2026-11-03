@@ -242,6 +242,11 @@ services:
       FOUNDRY_TOKEN_FILE: /secrets-foundry/site-token
       CUBECLOUD_AGENT_URL: ${CONSOLE_WORKSPACE_URL:-http://host.docker.internal:6767}
       HERMES_HOME: /data/hermes
+      # The kernel bridges read-file / read-directory / read-image-file, which
+      # must not be able to read arbitrary container paths. Reads are confined
+      # to this list (absolute only; relative entries are ignored). Default is
+      # HERMES_HOME. /work is the coding workspace from compose.stack.yaml.
+      CONSOLE_FS_ROOTS: ${CONSOLE_FS_ROOTS:-/data/hermes:/work}
     volumes:
       - console-data:/data/hermes
       # CONSOLE_HERMES_HOME points at a real profile directory to adopt it.
@@ -251,6 +256,9 @@ services:
       # an empty second brain, which looks exactly like "Settings is broken".
       # The second line wins, so setting the variable replaces the volume.
       - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
+      # The worktree browser reads this; without the mount every read of the
+      # coding workspace resolves to a path that does not exist.
+      - ${CONSOLE_WORKSPACE_DIR:-./}:/work:ro
       - secrets:/secrets-foundry:ro
     user: "1000:1000"
     depends_on:
