@@ -507,15 +507,45 @@ export function setConfigValue(
     return;
   }
 
-  // Key missing. For multi-segment paths we don't know how deep the
-  // user's existing parent block goes (or which segments exist), so
-  // avoid guessing — drop the write rather than corrupting the file.
-  // Top-level single keys are safe to append.
-  if (segments.length === 1) {
+  // Key missing. Create the parent blocks we can prove are missing rather
+  // than dropping the write.
+  //
+  // Dropping was deliberate — "don't guess how deep the user's block goes" —
+  // but for a dotted key whose *top* segment is absent the answer is not a
+  // guess: no such block exists, so appending it is correct. The old code
+  // returned silently, which is why Settings' network toggles reported success
+  // and changed nothing (measured 2026-11-03: `config.yaml` had no `network:`
+  // block at all, and `setConfig("network.force_ipv4", …)` wrote nothing).
+  //
+  // Only the leading segment is created. If the top block exists but a deeper
+  // segment does not, the shape of the rest is genuinely unknown and the write
+  // is still dropped — loudly now, so the caller can tell.
+  const topLevelPresent = findTopLevelKey(content, segments[0]) !== null;
+  if (segments.length === 1 || !topLevelPresent) {
     const sep = content.endsWith("\n") || content === "" ? "" : "\n";
-    content = `${content}${sep}${key}: "${value}"\n`;
+    if (segments.length === 1) {
+      content = `${content}${sep}${key}: "${value}"\n`;
+    } else {
+      const indent = "  ".repeat(segments.length - 1);
+      const parents = segments
+        .slice(0, -1)
+        .map((name, depth) => `${"  ".repeat(depth)}${name}:`)
+        .join("\n");
+      const leaf = `${indent}${segments[segments.length - 1]}: "${value}"`;
+      content = `${content}${sep}${parents}\n${leaf}\n`;
+    }
     safeWriteFile(configFile, content);
+    return;
   }
+
+  // The parent block exists but the leaf does not: the surrounding shape is
+  // unknown, so refuse rather than corrupt the file — and say so, instead of
+  // the old silent `return` that looked identical to success.
+  throw new Error(
+    `setConfigValue: cannot add "${key}" — its parent block exists but the ` +
+      `key does not. Add it to config.yaml by hand, or use a key the file ` +
+      `already defines.`,
+  );
 }
 
 /**

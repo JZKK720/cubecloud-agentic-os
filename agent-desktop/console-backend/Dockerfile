@@ -74,6 +74,15 @@ RUN cd agent-desktop && npm exec electron-vite build \
 FROM node:24-alpine AS runtime
 WORKDIR /app
 
+# openssh-client: the kernel drives SSH through the `ssh` binary (`ssh-remote.ts`
+# spawns it; there is no ssh2 npm dependency), so without this the entire
+# remote-mode branch of Settings has nothing to call. The handlers that
+# delegate straight to a local function then read and write the LOCAL profile
+# while the operator's connection mode says ssh — which reads as "Settings is
+# broken". Measured 2026-11-03: the image had no `ssh`, so `conn.mode === "ssh"`
+# was honoured only by the Electron shell.
+RUN apk add --no-cache openssh-client
+
 # Sources the kernel imports (Electron-free families + shared contracts),
 # the kernel itself, and the built browser shell.
 COPY agent-desktop/console-backend/ ./console-backend/
