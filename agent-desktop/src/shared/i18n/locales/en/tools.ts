@@ -128,5 +128,50 @@ export default {
       dataBlocked: "Not readable",
       hint: "Start it with <code>docker compose -f agent-desktop/resources/foundry/compose.yaml up -d --wait</code>. It publishes the site, the S3 store and the REST API on loopback only; <code>down -v</code> deletes stored connector credentials.",
     },
+    laya: {
+      subtitle:
+        "Local System-1 decision engine — typed choice/score/noul decisions with confidence and abstention, exposed to the console via MCP.",
+      ready: "Ready",
+      broken: "Installed but version probe failed",
+    },
+    governance: {
+      title: "Workspace governance",
+      subtitle:
+        "Policy registry, scheduled tasks, and sharing from the AI Workspace — the console's governance view. Approval verdicts are delivered by you, to the workspace's resolve endpoint.",
+      unavailable: "Governance surfaces not reachable",
+      visible: "Visible",
+    },
+    discovered: {
+      title: "Discovered tools",
+      subtitle:
+        "Installed separately. The desktop detects them and hands their binary to the runtime; it does not supervise or bundle them.",
+      probing: "probing…",
+    },
+    openviking: {
+      reachable: "Reachable",
+      unreachable: "Not reachable",
+    },
+    weknora: {
+      reachable: "Reachable",
+      unreachable: "Not reachable",
+    },
+  },
+  agentReachTitle: "Internet Capabilities (Agent-Reach)",
+  agentReachSubtitle:
+    "Agent-Reach gives your runtime agent internet access: Twitter, Reddit, YouTube, GitHub, RSS, web search and more. Install it on the gateway machine with: python -m pip install --user git+https://github.com/Panniantong/Agent-Reach.git",
+  agentReachInstalled: "Installed",
+  agentReachNotInstalled:
+    "Agent-Reach is not installed. The runtime agent does not have internet capability tools.",
+  agentReachScanning: "Scanning...",
+  agentReachRefresh: "Refresh",
+  workspace: {
+    subtitle:
+      "The AI Workspace front interface. The Agentic OS console attaches, supervises and governs it; chat and files stay in the workspace itself.",
+    start: "Start",
+    stop: "Stop",
+    probing: "Probing...",
+    reachable: "Reachable",
+    unreachable: "AI Workspace not reachable on",
+    attachedAt: "Attached at",
   },
 } as const;

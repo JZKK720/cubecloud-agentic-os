@@ -63,7 +63,7 @@ async function main() {
 
   await page.goto(opts.url, { waitUntil: "domcontentloaded", timeout: 60000 });
   // Walk the first-run gate if present.
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 6; i++) {
     try {
       await page.waitForSelector(".sidebar-nav-item[data-view]", { timeout: 30000 });
       break;
@@ -210,6 +210,19 @@ async function main() {
   await browser.close();
   fs.writeFileSync(path.join(opts.out, "report.json"), JSON.stringify(report, null, 2), "utf8");
   console.log(`[design] report -> ${path.join(opts.out, "report.json")}`);
+
+  // A report with no views means the first-run gate was never cleared, not
+  // that every panel is clean. Exiting 0 there made three separate audit runs
+  // look green while measuring nothing at all.
+  if (report.views.length === 0) {
+    console.error(
+      "[design] FAIL: measured 0 views. The first-run gate was not cleared, so this " +
+        "report says nothing about the UI.",
+    );
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`[design] measured ${report.views.length} views`);
 }
 
 main().catch((e) => {

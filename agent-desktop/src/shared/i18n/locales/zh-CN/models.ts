@@ -40,7 +40,7 @@ export default {
   healthDown: "不可达",
   healthUnknown: "尚未检测",
   healthChecking: "检测中…",
-  healthLatencyMs: "{ms} 毫秒",
+  healthLatencyMs: "{{ms}} 毫秒",
   healthProbeFailed: "检测失败",
   runAgain: "重新检测",
 } as const;

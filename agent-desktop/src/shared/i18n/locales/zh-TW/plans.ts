@@ -23,7 +23,7 @@
   "remoteUnsupported": "計畫僅在本機模式下可用。請切換到本機或 SSH-tunnel 模式。",
 
 
-  // Autoplan briefs (V2 Step 15 鈥?gstack /autoplan)
+  // Autoplan briefs (V2 Step 15 — gstack /autoplan)
   "briefsTitle": "決策簡報",
   "briefsHint": "已掃描附帶 plan-tune 技能的步驟,尋找內嵌問題。請填寫以在分派前完善計畫。",
   "noBriefs": "此計畫沒有決策簡報。",
@@ -32,7 +32,7 @@
   "answersApplied": "答案已併入計畫。",
   "briefRequired": "必填",
 
-  // Careful precheck (V2 Step 9 鈥?gstack /careful)
+  // Careful precheck (V2 Step 9 — gstack /careful)
   carefulWarning: "計畫包含破壞性指令",
   carefulVerdict: "判定: {{verdict}}",
   carefulReason: "{{reason}}",

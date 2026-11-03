@@ -137,7 +137,7 @@
   switchedToLocal: "已切換到本機模式",
 
 
-  // Schema packs (V2 Step 13 鈥?gbrain)
+  // Schema packs (V2 Step 13 — gbrain)
   schemas: {
   sectionTitle: "結構描述包",
   sectionHint: "結構描述包宣告知識庫可辨識的頁面類型。作用中的套件也會驅動綜合路由。",
@@ -154,7 +154,7 @@
   inferResult: "類型: {{type}}",
   },
 
-  // Careful guard (V2 Step 9 鈥?gstack /careful)
+  // Careful guard (V2 Step 9 — gstack /careful)
   careful: {
   title: "確認破壞性指令",
   subtitle: "計畫主體包含看起來具有破壞性的 shell 指令。請在分派前確認。",

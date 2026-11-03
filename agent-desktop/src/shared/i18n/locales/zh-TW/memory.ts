@@ -28,7 +28,7 @@
   providersHintInactive: "娌掓湁澶栭儴渚涙噳鍟嗗暉鐢紝鍍呬娇鐢ㄥ収寤鸿鎲躲€?",
   enterEnvKey: "杓稿叆 {{key}}",
   chars: "{{count}} 瀛楀厓",
-  cancel: "鍙栨秷",
+  cancel: "取消",
   save: "鍎插瓨",
   edit: "绶ㄨ集",
   deleteConfirm: "鍒櫎锛?",
@@ -44,12 +44,12 @@
   providers: {
     honcho: "鍩烘柤 AI 鐨勮法宸ヤ綔闅庢浣跨敤鑰呯暙鍍忓缓妯★紝鏀彺灏嶈┍寮忓晱绛斿拰瑾炵京鎼滃皨",
     hindsight: "闀锋湡瑷樻喍锛屽叿鏈夌煡璀樺湒璀滃拰澶氱瓥鐣ユ绱㈠姛鑳?",
-    mem0: "浼烘湇鍣ㄧ LLM 浜嬪鎿峰彇锛屾敮鎻磋獮缇╂悳灏嬪拰鑷嫊鍘婚櫎閲嶈",
+    mem0: "伺服器端 LLM 事實擷取，支援語義搜尋和自動去除重複",
     retaindb: "闆茬瑷樻喍 API锛屾敮鎻存贩鍚堟悳灏嬪拰 7 绋鎲堕鍨?",
-    supermemory: "瑾炵京闀锋湡瑷樻喍锛屾敮鎻存獢妗堝洖鎲跺拰瀵﹂珨鎿峰彇",
+    supermemory: "語義長期記憶，支援檔案回憶和實體擷取",
     holographic:
       "鏈 SQLite 浜嬪鍎插瓨锛屾敮鎻?FTS5 鎼滃皨鍜屼俊浠昏鍒嗭紙鐒￠渶 API Key锛?",
-    openviking: "宸ヤ綔闅庢绠＄悊鐨勮鎲讹紝鏀彺鍒嗗堡鎼滃皨鍜岀煡璀樼€忚",
+    openviking: "工作階段管理的記憶，支援分層搜尋和知識瀏覽",
 
     byterover: "透過 brv CLI 進行分層檢索的持久化知識樹",
   },

@@ -56,5 +56,25 @@ export default {
   "error": {
     "searchFailed": "Search failed.",
     "recentFailed": "Could not list recent memories."
+  },
+  "windowsNote": {
+    "title": "Windows note",
+    "body": "Managed local EverOS may still require WSL or a remote host on Windows. If the local sidecar fails to start, keep using this screen against a WSL-hosted or remote EverOS base URL."
+  },
+  "sidecar": {
+    "title": "Local sidecar",
+    "body": "Managed EverOS process listening on {{baseUrl}}.",
+    "reason": "Reason",
+    "lastError": "Last error",
+    "pid": "PID",
+    "port": "Port",
+    "crashCount": "Crashes",
+    "uptime": "Uptime",
+    "start": "Start",
+    "stop": "Stop",
+    "restart": "Restart",
+    "refreshLogs": "Refresh logs",
+    "clearLogs": "Clear logs",
+    "logsSummary": "Log tail ({{count}} lines)"
   }
 };

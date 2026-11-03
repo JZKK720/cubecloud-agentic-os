@@ -248,13 +248,11 @@ services:
       # HERMES_HOME. /work is the coding workspace from compose.stack.yaml.
       CONSOLE_FS_ROOTS: ${CONSOLE_FS_ROOTS:-/data/hermes:/work}
     volumes:
-      - console-data:/data/hermes
       # CONSOLE_HERMES_HOME points at a real profile directory to adopt it.
-      # Left unset, this falls back to the SAME named volume as the line above,
-      # so the console sees an empty profile: model "", no SOUL, 0 skills, and
-      # every Settings control reads its default. That is not a crash — it is
-      # an empty second brain, which looks exactly like "Settings is broken".
-      # The second line wins, so setting the variable replaces the volume.
+      # Left unset this falls back to the `console-data` named volume, which is
+      # created from the image's /data/hermes (uid 1000, so it is writable).
+      # Adopting a host directory requires its uid to match the container's
+      # `user:` below, or every config write fails with EACCES.
       - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
       # The worktree browser reads this; without the mount every read of the
       # coding workspace resolves to a path that does not exist.

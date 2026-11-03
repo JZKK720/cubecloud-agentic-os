@@ -27,6 +27,9 @@ import installEn from "./locales/en/install";
 import constantsEn from "./locales/en/constants";
 import everosen from "./locales/en/everos";
 import foundryen from "./locales/en/foundry";
+import codegraphEn from "./locales/en/codegraph";
+import worktreeEn from "./locales/en/worktree";
+import toolSuggestionsEn from "./locales/en/toolSuggestions";
 import workspaceEn from "./locales/en/workspace";
 import firstrunEn from "./locales/en/firstrun";
 import workspaceConsoleEn from "./locales/en/workspaceConsole";
@@ -267,7 +270,10 @@ export const resources = {
       install: installEn,
       constants: constantsEn,
       everos: everosen,
-  foundry: foundryen,
+      foundry: foundryen,
+      codegraph: codegraphEn,
+      worktree: worktreeEn,
+      toolSuggestions: toolSuggestionsEn,
       workspace: workspaceEn,
       workspaceConsole: workspaceConsoleEn,
       plans: plansEn,

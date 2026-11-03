@@ -188,4 +188,9 @@ export default {
     noDestructiveCommands: "No destructive commands in body.",
     singleCommand: "Single command",
   },
+
+  // OpenClaw migration outcome. The call sites fall back to these strings when
+  // the backend returns no message, so an empty result still reads correctly.
+  migrationComplete: "Migration complete.",
+  migrationFailed: "Migration failed.",
 } as const;

@@ -148,7 +148,7 @@
   switchedToLocal: "ローカルモードに切り替えました",
 
 
-  // Schema packs (V2 Step 13 鈥?gbrain)
+  // Schema packs (V2 Step 13 — gbrain)
   schemas: {
   sectionTitle: "スキーマパック",
   sectionHint: "スキーマパックはナレッジベースが認識するページタイプを宣言します。アクティブなパックは合成ルーティングも制御します。",
@@ -165,7 +165,7 @@
   inferResult: "タイプ: {{type}}",
   },
 
-  // Careful guard (V2 Step 9 鈥?gstack /careful)
+  // Careful guard (V2 Step 9 — gstack /careful)
   careful: {
   title: "破壊的コマンドの確認",
   subtitle: "プラン本体に破壊的に見えるシェルコマンドが含まれています。ディスパッチ前に確認してください。",

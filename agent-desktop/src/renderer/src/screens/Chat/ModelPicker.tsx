@@ -83,7 +83,9 @@ export const ModelPicker = memo(function ModelPicker({
                     onClick={() => select(m.provider, m.model, m.baseUrl)}
                   >
                     <span className="chat-model-option-label">{m.label}</span>
-                    <span className="chat-model-option-id">{m.model}</span>
+                    {m.model !== m.label && (
+                      <span className="chat-model-option-id">{m.model}</span>
+                    )}
                   </button>
                 );
               })}

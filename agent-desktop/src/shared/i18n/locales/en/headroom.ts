@@ -11,6 +11,104 @@ export default {
   errorChooseProjectFolder: "Choose a project folder first.",
   errorPickOneProposal: "Pick at least one proposal to commit.",
   errorHeadroomLearnFailed: "headroom learn failed.",
+
+  // Screen chrome. Headroom has always asked for these keys; the namespace
+  // only ever defined quickStart, so every other string on the panel reached
+  // the DOM as the literal key text ("headroom.sidecar.title").
+  eyebrow: "Context compression",
+  title: "Headroom",
+  summary:
+    "Measure and compress what the agent sends upstream. Audit mode reports the savings without rewriting requests; optimize mode applies the transforms.",
+
+  config: {
+    title: "Connection",
+    body: "Where the Headroom proxy listens and how it authenticates. The key is stored in the local profile only.",
+    baseUrl: "Base URL",
+    apiKey: "API key",
+    mode: "Mode",
+    edit: "Edit connection",
+    cancel: "Cancel",
+    save: "Save",
+  },
+
+  health: {
+    title: "Proxy health",
+    reachable: "Reachable",
+    probing: "Checking…",
+    unreachable: "Not reachable",
+  },
+
+  stats: {
+    title: "Savings",
+    requests: "Requests",
+    tokensSaved: "Tokens saved",
+    avgSavings: "Average savings",
+    ccrEntries: "Cache entries",
+    uptime: "Uptime",
+  },
+
+  sidecar: {
+    title: "Local sidecar",
+    body: "Managed process listening on {{baseUrl}}.",
+    reason: "Reason",
+    lastError: "Last error",
+    pid: "PID",
+    port: "Port",
+    mode: "Mode",
+    crashCount: "Crashes",
+    uptime: "Uptime",
+    start: "Start",
+    stop: "Stop",
+    restart: "Restart",
+    refreshLogs: "Refresh logs",
+    clearLogs: "Clear logs",
+    logsSummary: "Log tail ({{count}} lines)",
+  },
+
+  compress: {
+    title: "Compression test",
+    body: "Paste a real request, log or code bundle to see what Headroom would save before you enable it.",
+    input: "Input",
+    placeholder: "Paste a log, a code file, or a full request body…",
+    run: "Run test",
+    compressing: "Compressing…",
+    compressed: "Compressed output",
+    tokensBefore: "Before",
+    tokensAfter: "After",
+    saved: "saved",
+  },
+
+  retrieve: {
+    title: "Cache lookup",
+    body: "Fetch a previously compressed payload by its cache key.",
+    key: "Cache key",
+    run: "Retrieve",
+    retrieving: "Retrieving…",
+    notFound: "No entry stored under that key.",
+  },
+
+  learn: {
+    title: "Learn",
+    body: "Mine past sessions for repeated context and propose compressions. Nothing is rewritten until you commit a proposal.",
+    projectPath: "Project",
+    model: "Model",
+    agent: "Agent",
+    targets: "Targets",
+    run: "Run learn",
+    running: "Learning…",
+    stop: "Stop",
+    reportSummary: "{{sessionCount}} sessions, {{proposalCount}} proposals, {{durationSec}}s",
+    noProposals: "No compressible context found in those sessions.",
+    commit: "Commit {{count}} proposals",
+    committing: "Committing…",
+    apply: "Apply",
+    applying: "Applying…",
+    revert: "Revert",
+    reverting: "Reverting…",
+    diffSummary: "{{count}} files changed",
+    rawOutput: "Raw output",
+  },
+
   quickStart: {
     title: "Quick start",
     body:

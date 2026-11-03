@@ -23,7 +23,7 @@
   "remoteUnsupported": "プランはローカル専用です。このサーフェスを使うにはローカルまたはSSHトンネルに切り替えてください。",
 
 
-  // Autoplan briefs (V2 Step 15 鈥?gstack /autoplan)
+  // Autoplan briefs (V2 Step 15 — gstack /autoplan)
   "briefsTitle": "判断ブリーフ",
   "briefsHint": "plan-tuneスキルを持つステップがインライン質問のためにスキャンされました。ディスパッチ前にプランを絞り込むために回答してください。",
   "noBriefs": "このプランには判断ブリーフがありません。",
@@ -32,7 +32,7 @@
   "answersApplied": "回答がプランに反映されました。",
   "briefRequired": "必須",
 
-  // Careful precheck (V2 Step 9 鈥?gstack /careful)
+  // Careful precheck (V2 Step 9 — gstack /careful)
   carefulWarning: "プランに破壊的コマンドが含まれています",
   carefulVerdict: "判定: {{verdict}}",
   carefulReason: "{{reason}}",

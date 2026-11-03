@@ -147,7 +147,7 @@
   switchedToLocal: "已切换到本地模式",
 
 
-  // Schema packs (V2 Step 13 鈥?gbrain)
+  // Schema packs (V2 Step 13 — gbrain)
   schemas: {
   sectionTitle: "模式包",
   sectionHint: "模式包声明知识库识别的页面类型。活动包也驱动综合路由。",
@@ -164,7 +164,7 @@
   inferResult: "类型: {{type}}",
   },
 
-  // Careful guard (V2 Step 9 鈥?gstack /careful)
+  // Careful guard (V2 Step 9 — gstack /careful)
   careful: {
   title: "确认破坏性命令",
   subtitle: "计划主体包含看起来具有破坏性的 shell 命令。分派前请确认。",

@@ -25,12 +25,12 @@
   addManuallyHint:
     "Voc锚 tamb茅m pode adicionar mem贸rias manualmente usando o bot茫o acima.",
   userProfileHint:
-    "Conte ao Hermes sobre voc锚 鈥?nome, cargo, prefer锚ncias, estilo de comunica莽茫o.",
+    "Conte ao Hermes sobre você — nome, cargo, preferências, estilo de comunicação.",
   providersHint:
     "Provedores de mem贸ria plug谩veis d茫o ao Hermes uma mem贸ria de longo prazo avan莽ada. A mem贸ria integrada (acima) est谩 sempre ativa ao lado do provedor selecionado.",
   providersHintActive: "Ativo: <strong>{{provider}}</strong>",
   providersHintInactive:
-    "Nenhum provedor externo ativo 鈥?usando apenas a integrada.",
+    "Nenhum provedor externo ativo — usando apenas a integrada.",
   enterEnvKey: "Digite {{key}}",
   chars: "{{count}} caracteres",
   cancel: "Cancelar",

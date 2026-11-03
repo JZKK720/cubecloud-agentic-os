@@ -41,7 +41,7 @@ export default {
   healthDown: "Tidak dapat dijangkau",
   healthUnknown: "Belum diperiksa",
   healthChecking: "Memeriksa…",
-  healthLatencyMs: "{ms} ms",
+  healthLatencyMs: "{{ms}} ms",
   healthProbeFailed: "Pemeriksaan gagal",
   runAgain: "Jalankan lagi",
 } as const;
