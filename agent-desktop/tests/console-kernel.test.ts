@@ -11,6 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
+import { renderShimJs } from "../console-backend/shell.ts";
 import { join } from "path";
 import { ConsoleRouteRegistry, createConsoleServer } from "../console-backend/registry";
 
@@ -171,5 +172,42 @@ describe("console-backend kernel (C0)", () => {
       expect(body.success).toBe(true);
       expect(body.count).toBe(0);
     });
+  });
+});
+describe("browser-shell shim — subscription contract", () => {
+  // Regression for "Settings panel is destroyed: destroy is not a function".
+  // The shim generated a `<name>: (...args) => kernelInvoke(...)` stub for
+  // EVERY method, so `onInstallProgress` returned a Promise instead of the
+  // unsubscribe function Electron returns. The first `off()` then threw, and
+  // React reports that as "destroy is not a function" for a useEffect
+  // cleanup. Measured 2026-11-03.
+  const fakeRegistry = {
+    list: () => [
+      { name: "getConfig", ipcChannel: "get-config" },
+      { name: "onInstallProgress", ipcChannel: "install-progress" },
+      { name: "onChatChunk", ipcChannel: "chat-chunk" },
+    ],
+  };
+
+  it("generates on* methods as subscriptions, not invoke stubs", () => {
+    const js = renderShimJs(fakeRegistry);
+    expect(js).toMatch(/onInstallProgress: \(listener\) => kernelSubscribe\(/);
+    expect(js).toMatch(/onChatChunk: \(listener\) => kernelSubscribe\(/);
+    // They must NOT also be invoke stubs.
+    expect(js).not.toMatch(/onInstallProgress: \(\.\.\.args\) => kernelInvoke/);
+  });
+
+  it("keeps request/response methods as invoke stubs", () => {
+    const js = renderShimJs(fakeRegistry);
+    expect(js).toMatch(/getConfig: \(\.\.\.args\) => kernelInvoke\("getConfig"/);
+  });
+
+  it("returns a callable unsubscribe function from every subscription path", () => {
+    const js = renderShimJs(fakeRegistry);
+    // kernelSubscribe must return a function, and so must window.electron.on.
+    expect(js).toMatch(/function kernelSubscribe[\s\S]*?return \(\) => source\.close\(\)/);
+    expect(js).toMatch(/on: \(channel, listener\)[\s\S]*?return \(\) => source\.close\(\)/);
+    // The object form is exactly what broke: `{ close: ... }` is not callable.
+    expect(js).not.toMatch(/return \{ close:/);
   });
 });
