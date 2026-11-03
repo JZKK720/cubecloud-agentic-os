@@ -1683,13 +1683,6 @@ const hermesAPI = {
   // Laya decision-engine probe — DM0.
   layaProbe: (): Promise<LayaProbeResult> =>
     ipcRenderer.invoke("laya-probe"),
-  layaMcpRegistration: (): Promise<{
-    name: string;
-    command: string;
-    env: Record<string, string>;
-    toolNames: string[];
-    description: string;
-  }> => ipcRenderer.invoke("laya-mcp-registration"),
 
   // WeKnora RAG platform probe — row R6.
   weknoraProbe: (
@@ -1763,6 +1756,54 @@ const hermesAPI = {
     rawUrl: string | null,
   ): Promise<GovernanceSurfacesResult> =>
     ipcRenderer.invoke("workspace-governance-surfaces", rawUrl),
+
+  // ── Device grant (RFC 8628) — the multi-user credential path ──────
+  // The remote workspace is multi-user, so the console holds a per-user
+  // delegated token. The flow is: authorize → show `userCode` +
+  // `verificationUriComplete` for the operator to approve in a browser →
+  // poll until the token lands in the credential store. No handler here
+  // ever carries a token back to the renderer.
+  workspaceDeviceAuthorize: (
+    rawUrl: string | null,
+  ): Promise<{
+    success: boolean;
+    /** Single-use, short-lived, and useless without browser approval — it is
+     *  a grant handle, not a credential. The access/refresh tokens stay in the
+     *  main process and never appear in this surface. */
+    deviceCode: string | null;
+    userCode: string | null;
+    verificationUri: string | null;
+    verificationUriComplete: string | null;
+    expiresIn: number;
+    interval: number;
+    reason?: string;
+    error?: string;
+  }> => ipcRenderer.invoke("workspace-device-authorize", rawUrl),
+  workspaceDevicePoll: (
+    rawUrl: string | null,
+    options: { deviceCode: string; interval: number; expiresIn: number },
+  ): Promise<{
+    success: boolean;
+    polls: number;
+    reason?: string;
+    expiresAt: number | null;
+  }> => ipcRenderer.invoke("workspace-device-poll", rawUrl, options),
+  workspaceCredentialStatus: (
+    rawUrl: string | null,
+  ): Promise<{
+    signedIn: boolean;
+    origin: string | null;
+    expiresAt: number | null;
+    storePath: string;
+  }> => ipcRenderer.invoke("workspace-credential-status", rawUrl),
+  workspaceCredentialRefresh: (
+    rawUrl: string | null,
+  ): Promise<{ success: boolean; reason?: string; expiresAt: number | null }> =>
+    ipcRenderer.invoke("workspace-credential-refresh", rawUrl),
+  workspaceCredentialSignOut: (
+    rawUrl: string | null,
+  ): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke("workspace-credential-sign-out", rawUrl),
 
   // Decision triage — DM2 (pre-screen + skill triage; typed audit on
   // request via options.audit).
@@ -2025,6 +2066,30 @@ const hermesAPI = {
     } | null;
     error: string | null;
   }> => ipcRenderer.invoke("helix-foundry-inventory"),
+
+  // Foundry data plane for the panel. Read-only: the console holds the site
+  // token, so these return data and never a credential.
+  foundryWorkspaces: (): Promise<
+    | { ok: true; workspaces: Array<{ workspaceId: string; role: string }>; owner: string }
+    | { ok: false; error: string }
+  > => ipcRenderer.invoke("foundry-workspaces"),
+
+  foundryOntologies: (
+    workspaceId: string,
+  ): Promise<
+    | { ok: true; ontologies: unknown[]; nextPageToken: string }
+    | { ok: false; error: string }
+  > => ipcRenderer.invoke("foundry-ontologies", workspaceId),
+
+  foundryConnectorKinds: (
+    workspaceId: string,
+  ): Promise<{ ok: true; kinds: string[] } | { ok: false; error: string }> =>
+    ipcRenderer.invoke("foundry-connector-kinds", workspaceId),
+
+  foundryGet: (
+    path: string,
+  ): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> =>
+    ipcRenderer.invoke("foundry-get", path),
 
   // Agent eval framework. Runs task fixtures against the gateway
   // and returns a pass/fail report.
@@ -2334,41 +2399,6 @@ const hermesAPI = {
     version: string | null;
   }> => ipcRenderer.invoke("discover-last30days"),
 
-  // Moo Tasks sidecar (agent-native kanban board)
-  mooTasksSidecarStatus: (): Promise<{
-    state: string;
-    running: boolean;
-    pid: number | null;
-    port: number | null;
-    baseUrl: string;
-    mcpUrl: string;
-    lastError: string | null;
-    crashCount: number;
-    startedAt: number | null;
-    uptimeMs: number | null;
-    reason: string | null;
-  }> => ipcRenderer.invoke("moo-tasks-sidecar-status"),
-  mooTasksSidecarStart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) =>
-    ipcRenderer.invoke("moo-tasks-sidecar-start", options),
-  mooTasksSidecarStop: () =>
-    ipcRenderer.invoke("moo-tasks-sidecar-stop"),
-  mooTasksSidecarRestart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) =>
-    ipcRenderer.invoke("moo-tasks-sidecar-restart", options),
-  mooTasksSidecarLogTail: (): Promise<{
-    lines: string[];
-    totalBytes: number;
-  }> => ipcRenderer.invoke("moo-tasks-sidecar-log-tail"),
-  mooTasksSidecarClearLogs: () =>
-    ipcRenderer.invoke("moo-tasks-sidecar-clear-logs"),
-
   // MCP servers
   listMcpServers: (
     profile?: string,
@@ -2574,9 +2604,7 @@ const hermesAPI = {
 
   // Knowledge MCP (V2 Step 14, ported from gbrain's MCP
   // surface). The four-verb search / get / list / sources
-  // family, plus a tool manifest the renderer can register
-  // with the agent's tool-use layer.
-  knowledgeToolManifest: () => ipcRenderer.invoke("knowledge-tool-manifest"),
+  // family.
   knowledgeSearch: (query: string, profile?: string) =>
     ipcRenderer.invoke("knowledge-search", query, profile),
   knowledgeGet: (relPath: string, profile?: string) =>

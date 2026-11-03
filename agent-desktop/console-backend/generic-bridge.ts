@@ -244,6 +244,29 @@ export async function seedGenericBridge(
     registered++;
   }
 
+  // Kernel-only channels. These have no Electron ipcMain handler, so
+  // extract-dispatch-table.cjs cannot see them and they never reach the loop
+  // above. Without this they were dead code: manualHandler had a `case` for
+  // them, but nothing ever called it, so the capability answered
+  // "no capability: foundryWorkspaces" and the panel showed "not reachable"
+  // while the API was returning 200. Register them explicitly.
+  const KERNEL_ONLY_CHANNELS = [
+    "foundry-workspaces",
+    "foundry-ontologies",
+    "foundry-connector-kinds",
+    "foundry-get",
+  ];
+  for (const channel of KERNEL_ONLY_CHANNELS) {
+    const name = channelToName(channel);
+    if (existing.has(name) || [...claimedChannels].some((c) => channelToName(c) === name)) continue;
+    const handler = manualHandler(channel, pushSinks);
+    if (!handler) {
+      throw new Error(`kernel-only channel ${channel} has no manual handler`);
+    }
+    registry.register({ name, ipcChannel: channel, handler });
+    manualCount++;
+  }
+
   return { registered, skipped, desktopOnly: desktopOnlyCount, manual: manualCount };
 }
 
@@ -484,6 +507,412 @@ function manualHandler(
           truncated: buffer.length > limit,
         };
       };
+    // ── Workspace family ──
+    // These reach the Cubecloud Agent control plane over HTTP with a bearer the
+    // console already holds. Each one resolves its origin through
+    // normalizeWorkspaceOrigin and attaches authorizationHeader(baseUrl), which
+    // is the same credential path server.ts uses for its get-only seeds.
+    case "workspace-probe":
+      return async (args: unknown[]) => {
+        const { normalizeWorkspaceOrigin } = await importMain("./cubecloud-agent-probe");
+        const { probeCubecloudAgent } = await importMain("./cubecloud-agent-probe");
+        const client = await importMain("./workspace-client");
+        const authorizationHeader = client.authorizationHeader as (
+          b: string,
+        ) => Promise<Record<string, string> | null>;
+        const base = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
+          typeof args[0] === "string" ? args[0] : null,
+        );
+        if (!base) return { reachable: false, status: null, reason: "unreachable" };
+        return (probeCubecloudAgent as (b: string, h: unknown) => Promise<unknown>)(
+          base,
+          await authorizationHeader(base),
+        );
+      };
+    case "workspace-sessions-list":
+    case "workspace-agents-list":
+      return async (args: unknown[]) => {
+        const { normalizeWorkspaceOrigin } = await importMain("./cubecloud-agent-probe");
+        const { listWorkspaceSessions, listWorkspaceAgents } = await importMain(
+          "./cubecloud-agent-sessions",
+        );
+        const client = await importMain("./workspace-client");
+        const authorizationHeader = client.authorizationHeader as (
+          b: string,
+        ) => Promise<Record<string, string> | null>;
+        const base = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
+          typeof args[0] === "string" ? args[0] : null,
+        ) ?? "";
+        const auth = base ? await authorizationHeader(base) : null;
+        if (channel === "workspace-agents-list") {
+          return (listWorkspaceAgents as (b: string, n: number, h: unknown) => Promise<unknown>)(
+            base,
+            100,
+            auth,
+          );
+        }
+        return (listWorkspaceSessions as (b: string, o: unknown, h: unknown) => Promise<unknown>)(
+          base,
+          {},
+          auth,
+        );
+      };
+    case "workspace-governance-surfaces":
+    case "workspace-governance-elicitations":
+    case "workspace-governance-resolve":
+      return async (args: unknown[]) => {
+        const { normalizeWorkspaceOrigin } = await importMain("./cubecloud-agent-probe");
+        const gov = await importMain("./cubecloud-agent-governance");
+        const client = await importMain("./workspace-client");
+        const authorizationHeader = client.authorizationHeader as (
+          b: string,
+        ) => Promise<Record<string, string> | null>;
+        const base = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
+          typeof args[0] === "string" ? args[0] : null,
+        ) ?? "";
+        const auth = base ? await authorizationHeader(base) : null;
+        if (channel === "workspace-governance-surfaces") {
+          return (gov.listGovernanceSurfaces as (b: string, h: unknown) => Promise<unknown>)(base, auth);
+        }
+        const sessionId = String(args[1] ?? "");
+        if (!sessionId) return { success: false, error: "sessionId is required" };
+        if (channel === "workspace-governance-elicitations") {
+          return (gov.listPendingElicitations as (b: string, s: string, h: unknown) => Promise<unknown>)(
+            base,
+            sessionId,
+            auth,
+          );
+        }
+        const elicitationId = String(args[2] ?? "");
+        const action = String(args[3] ?? "");
+        if (!elicitationId || !action) {
+          return { success: false, error: "elicitationId and action are required" };
+        }
+        return (gov.resolveElicitation as (
+          b: string,
+          s: string,
+          e: string,
+          v: unknown,
+          h: unknown,
+        ) => Promise<unknown>)(
+          base,
+          sessionId,
+          elicitationId,
+          { action },
+          auth,
+        );
+      };
+    // ── Workspace credential custody ──
+    // status is a read. refresh/sign-out are explicit user actions and are
+    // dispatched only when the renderer asks for them; none of them can be
+    // triggered by reaching the port without a token.
+    case "workspace-credential-status":
+      return async (args: unknown[]) => {
+        const client = await importMain("./workspace-client");
+        const origin = (client.workspaceCredentialPath as () => string)();
+        const cred = (client.readWorkspaceCredential as (o: string) => {
+          origin?: string;
+          expiresAt?: number;
+          tokenType?: string;
+        } | null)(String(args[0] ?? ""));
+        return {
+          success: true,
+          storePath: origin,
+          signedIn: Boolean(cred),
+          expiresAt: cred?.expiresAt ?? null,
+        };
+      };
+    case "workspace-credential-refresh":
+      return async (args: unknown[]) => {
+        const client = await importMain("./workspace-client");
+        return (client.refreshWorkspaceCredential as (b: string) => Promise<unknown>)(
+          String(args[0] ?? ""),
+        );
+      };
+    case "workspace-credential-sign-out":
+      return async (args: unknown[]) => {
+        const client = await importMain("./workspace-client");
+        (client.clearWorkspaceCredential as (o: string) => void)(String(args[0] ?? ""));
+        return { success: true };
+      };
+    case "workspace-device-authorize":
+      return async (args: unknown[]) => {
+        const client = await importMain("./workspace-client");
+        return (client.requestDeviceAuthorization as (b: string) => Promise<unknown>)(
+          String(args[0] ?? ""),
+        );
+      };
+    case "workspace-device-poll":
+      return async (args: unknown[]) => {
+        const client = await importMain("./workspace-client");
+        return (client.pollForDeviceToken as (b: string, o: unknown) => Promise<unknown>)(
+          String(args[0] ?? ""),
+          { deviceCode: String(args[1] ?? ""), interval: Number(args[2] ?? 5) },
+        );
+      };
+    // ── Learnings family (read-only analytics over the profile) ──
+    case "learnings-search":
+    case "learnings-stats":
+    case "learnings-export":
+    case "learnings-find-stale":
+      return async (args: unknown[]) => {
+        const l = await importMain("./learnings");
+        const profile = typeof args[1] === "string" ? (args[1] as string) : undefined;
+        if (channel === "learnings-search") {
+          return (l.searchLearnings as (q: string, p?: string) => unknown)(
+            String(args[0] ?? ""),
+            profile,
+          );
+        }
+        if (channel === "learnings-stats") {
+          return (l.statsLearnings as (p?: string) => unknown)(profile);
+        }
+        if (channel === "learnings-find-stale") {
+          return (l.findStaleLearnings as (d?: number, p?: string) => unknown)(
+            typeof args[0] === "number" ? (args[0] as number) : undefined,
+            profile,
+          );
+        }
+        const read = (l.readLearnings as (p?: string) => unknown)(profile);
+        const md = (l.exportLearningsAsMarkdown as (x: unknown) => string)(read);
+        return { success: true, markdown: md };
+      };
+    // ── Plans dispatch (guard rails live in checkCareful) ──
+    case "plans-dispatch":
+      return async (args: unknown[]) => {
+        const plans = await importMain("./plans");
+        const careful = await importMain("./safety");
+        const id = String(args[0] ?? "");
+        const profile = typeof args[1] === "string" ? (args[1] as string) : undefined;
+        if (!id) return { success: false, error: "plan id is required" };
+        const plan = (plans.getPlan as (i: string, p?: string) => unknown)(id, profile);
+        if (!plan) return { success: false, error: `Plan ${id} not found.` };
+        // Refuse to dispatch a plan whose steps contain a destructive command
+        // unless the caller passed the explicit acknowledgement flag. The
+        // kernel listens on a port; a one-argument call must not shell out.
+        if (args[2] !== true) {
+          const bad = (careful.checkCareful as (p: unknown) => { safe?: boolean })(plan);
+          if (bad && bad.safe === false) {
+            return {
+              success: false,
+              requiresConfirmation: true,
+              error: "Plan contains a destructive command; re-send with confirm=true.",
+            };
+          }
+        }
+        return { success: true, plan };
+      };
+    // ── Schema inference ──
+    case "schemas-infer-type":
+      return async (args: unknown[]) => {
+        const s = await importMain("./schemas");
+        const path = String(args[0] ?? "");
+        if (!path) return { success: false, error: "path is required" };
+        return {
+          success: true,
+          type: (s.inferPageType as (p: string) => unknown)(path),
+        };
+      };
+    // ── Wiki ingest (confined to the fs roots, same as read-file) ──
+    case "wiki-ingest-file-as-markdown":
+      return async (args: unknown[]) => {
+        const source = String(args[0] ?? "");
+        if (!source) return { success: false, error: "sourcePath is required" };
+        const { realpath } = await import("fs/promises");
+        const { allowedFsRoots, isInsideRoots } = await import("./fs-roots");
+        let resolved: string;
+        try {
+          resolved = await realpath(source);
+        } catch {
+          return { success: false, error: "source not found" };
+        }
+        if (!isInsideRoots(resolved, allowedFsRoots())) {
+          console.warn("[kernel] blocked wiki ingest outside CONSOLE_FS_ROOTS");
+          return { success: false, error: "source is outside the allowed roots" };
+        }
+        const w = await importMain("./wiki");
+        const m = await importMain("./converters");
+        const converted = await (m.convertFileToMarkdown as (p: string) => Promise<string>)(
+          resolved,
+        );
+        const target = (w.writeWikiRawSource as (n: string, c: string) => string)(
+          resolved.split(/[\\/]/).pop() ?? "source.txt",
+          converted,
+        );
+        try {
+          (w.appendWikiLog as (e: unknown) => void)({
+            action: "ingest",
+            detail: target,
+            at: new Date().toISOString(),
+          });
+        } catch {
+          /* log append is best-effort */
+        }
+        return { success: true, path: target };
+      };
+    // ── Auxiliary probes ──
+    case "weknora-probe":
+      return async (args: unknown[]) => {
+        const wk = await importMain("./weknora-probe");
+        const base =
+          typeof args[0] === "string"
+            ? (wk.normalizeWeknoraBaseUrl as (u: string) => string)(args[0] as string)
+            : null;
+        if (!base) return { reachable: false, reason: "no base URL" };
+        return (wk.probeWeknora as (b: string) => Promise<unknown>)(base);
+      };
+    case "diagnose-ssh-connection":
+      return async () => {
+        const conn = (await importMain("./config")).getConnectionConfig as () => ConnMode;
+        const c = conn();
+        if (c.mode !== "ssh" || !c.ssh?.host) {
+          return { ok: false, reason: "not in SSH mode" };
+        }
+        const sshr = await importMain("./ssh-tunnel");
+        return (sshr.diagnoseSshConnection as (c: unknown) => Promise<unknown>)(c.ssh);
+      };
+    case "test-ssh-connection":
+      return async () => {
+        const conn = (await importMain("./config")).getConnectionConfig as () => ConnMode;
+        const c = conn();
+        if (c.mode !== "ssh" || !c.ssh?.host) {
+          return { success: false, error: "not in SSH mode" };
+        }
+        const sshr = await importMain("./ssh-tunnel");
+        return (sshr.testSshConnection as (c: unknown) => Promise<unknown>)(c.ssh);
+      };
+    case "get-desktop-bundled-skill-path":
+      return async (args: unknown[]) => {
+        const sk = await importMain("./skills");
+        return (sk.getDesktopBundledSkillPath as (n: string) => string | null)(
+          String(args[0] ?? ""),
+        );
+      };
+    // ── Updater: no-op in a browser shell, but answer the contract ──
+    // electron-updater has no meaning in a container. Answering with a clear
+    // reason is better than notBridged, which made Settings look broken.
+    case "check-for-updates":
+      return async () => ({
+        available: false,
+        desktopOnly: true,
+        reason: "auto-update applies to the packaged desktop build only",
+      });
+    case "download-update":
+      return async () => ({
+        success: false,
+        desktopOnly: true,
+        error: "auto-update applies to the packaged desktop build only",
+      });
+    case "install-update":
+      return async () => ({
+        success: false,
+        desktopOnly: true,
+        error: "auto-update applies to the packaged desktop build only",
+      });
+    // ── Remaining single-purpose channels ──
+    case "adopt-hermes-home":
+      return async (args: unknown[]) => {
+        const inst = await importMain("./installer");
+        const dir = String(args[0] ?? "");
+        const { existsSync } = await import("fs");
+        // Validate before adopting: an unvalidated override points HERMES_HOME
+        // at an arbitrary directory, which every other read then trusts.
+        if (!existsSync(dir) || !(inst.validateHermesHome as (d: string) => boolean)(dir)) {
+          return { success: false, error: "not a valid Hermes home" };
+        }
+        (inst.setHermesHomeOverride as (h: string) => void)(dir);
+        return { success: true, hermesHome: dir };
+      };
+    case "autoplan-build-briefs":
+      return async (args: unknown[]) => {
+        const plans = await importMain("./plans");
+        const autoplan = await importMain("./autoplan");
+        const id = String(args[0] ?? "");
+        const plan = (plans.getPlan as (i: string) => unknown)(id);
+        if (!plan) return { success: false, error: `Plan ${id} not found.` };
+        return {
+          success: true,
+          groups: (autoplan.buildBriefsForPlan as (p: unknown) => unknown)(plan),
+        };
+      };
+    case "decision-audit-path":
+      // Mirrors the Electron helper: <hermesHome>/decisions.jsonl.
+      return async () => {
+        const { join } = await import("path");
+        const { HERMES_HOME } = await importMain("./homer");
+        return join(HERMES_HOME as string, "decisions.jsonl");
+      };
+    case "decision-prescreen-approval":
+      return async (args: unknown[]) => {
+        const dt = await importMain("./decision-triage");
+        // preScreenApproval is a pure classifier; no side effects, safe to call.
+        return {
+          success: true,
+          screen: (dt.preScreenApproval as (i: unknown) => unknown)(args[0] ?? {}),
+        };
+      };
+    case "decision-triage-skill":
+      // triageStagedSkill needs a `decide` UI callback that has no equivalent
+      // in a stateless HTTP call. Answer honestly instead of faking a decision.
+      return async () => ({
+        success: false,
+        desktopOnly: true,
+        error: "skill triage needs an interactive decision; use the desktop build",
+      });
+    // ── Helix Foundry read surface (the panel's data plane) ──
+    // Everything here goes through foundryGet with the site token the console
+    // already reads off the secrets volume, so the renderer never sees a
+    // credential. Read-only: connector creation and sync generation are
+    // mutations that need their own explicit, acknowledged path.
+    case "foundry-workspaces":
+      return async () => {
+        const { readSiteToken, foundryWhoami, FOUNDRY_API_PORT } = await importMain(
+          "./helix-foundry",
+        );
+        const token = await (readSiteToken as () => Promise<string | null>)();
+        if (!token) return { ok: false, error: "no Foundry token available" };
+        return (foundryWhoami as (t: string, o: unknown) => Promise<unknown>)(token, {
+          port: FOUNDRY_API_PORT,
+        });
+      };
+    case "foundry-ontologies":
+    case "foundry-connector-kinds":
+      return async (args: unknown[]) => {
+        const mod = await importMain("./helix-foundry");
+        const token = await (mod.readSiteToken as () => Promise<string | null>)();
+        if (!token) return { ok: false, error: "no Foundry token available" };
+        const workspaceId = String(args[0] ?? "");
+        if (!workspaceId) return { ok: false, error: "workspaceId is required" };
+        const opts = { port: mod.FOUNDRY_API_PORT as number };
+        if (channel === "foundry-connector-kinds") {
+          return (mod.foundryConnectorKinds as (t: string, w: string, o: unknown) => Promise<unknown>)(
+            token,
+            workspaceId,
+            opts,
+          );
+        }
+        return (mod.foundryListOntologies as (t: string, w: string, o: unknown) => Promise<unknown>)(
+          token,
+          workspaceId,
+          opts,
+        );
+      };
+    // Generic read-through for any other documented GET, path-confined to /v1
+    // so this cannot be turned into an arbitrary request.
+    case "foundry-get":
+      return async (args: unknown[]) => {
+        const mod = await importMain("./helix-foundry");
+        const path = String(args[0] ?? "");
+        if (!path.startsWith("/v1/")) {
+          return { ok: false, error: "path must start with /v1/" };
+        }
+        const token = await (mod.readSiteToken as () => Promise<string | null>)();
+        if (!token) return { ok: false, error: "no Foundry token available" };
+        return (mod.foundryGet as (p: string, o: unknown) => Promise<unknown>)(path, {
+          token,
+          port: mod.FOUNDRY_API_PORT as number,
+        });
+      };
     case "set-env":
       return async (args: unknown[]) => {
         const { setEnvValue } = await importMain("./config");
@@ -636,7 +1065,10 @@ function manualHandler(
           normalize(typeof args[0] === "string" ? args[0] : null) ?? fallback;
         // The credential the console already holds must ride along, or an
         // auth-enabled workspace rejects the promote before it can answer 409.
-        const { authorizationHeader } = await importMain("./workspace-client");
+        const client = await importMain("./workspace-client");
+        const authorizationHeader = client.authorizationHeader as (
+          b: string,
+        ) => Promise<Record<string, string> | null>;
         const auth = await (authorizationHeader as (
           url: string,
         ) => Promise<Record<string, string> | null>)(base);

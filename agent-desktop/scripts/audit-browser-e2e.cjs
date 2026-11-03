@@ -26,6 +26,7 @@ const VIEWS = [
   "soul",
   "plans",
   "codegraph",
+  "foundry",
   "everos",
   "headroom",
   "sandboxtasks",

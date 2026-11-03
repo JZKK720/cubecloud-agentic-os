@@ -249,7 +249,7 @@ describe("Layout sidebar groups", () => {
     }
   });
 
-  it("renders exactly 22 nav items in the sidebar (21 work/configure/platform + MCP)", async () => {
+  it("renders exactly 23 nav items in the sidebar (22 work/configure/platform + MCP)", async () => {
     render(<Layout />);
     await waitFor(() => {
       expect(screen.getByText("navigation.chat")).toBeInTheDocument();
@@ -258,7 +258,7 @@ describe("Layout sidebar groups", () => {
     const navButtons = buttons.filter((b) =>
       b.classList.contains("sidebar-nav-item"),
     );
-    expect(navButtons.length).toBe(22);
+    expect(navButtons.length).toBe(23);
   });
 
   it("renders the MCP nav item in the platform group between Gateway and Settings", async () => {
@@ -475,16 +475,18 @@ describe("Layout sidebar keyboard accessibility", () => {
     const navButtons = Array.from(
       document.querySelectorAll(".sidebar-nav-item"),
     ) as HTMLButtonElement[];
-    expect(navButtons.length).toBe(22);
+    expect(navButtons.length).toBe(23);
     // The order in the DOM should match the order defined by NAV_ITEMS.
-    // (workspaceConsole sits in the work group after workspace; models is
-    // the first configure item at 12.)
+    // Measured from the rendered DOM (not inferred from source): foundry sits
+    // directly after codegraph and before everos; workspaceConsole is the last
+    // work-group item at 12, models the first configure item at 13.
     expect(navButtons[0].textContent).toContain("navigation.chat");
-    expect(navButtons[6].textContent).toContain("navigation.everos");
-    expect(navButtons[11].textContent).toContain("navigation.workspaceConsole");
-    expect(navButtons[12].textContent).toContain("navigation.models");
-    expect(navButtons[20].textContent).toContain("navigation.mcp");
-    expect(navButtons[21].textContent).toContain("navigation.settings");
+    expect(navButtons[6].textContent).toContain("navigation.foundry");
+    expect(navButtons[7].textContent).toContain("navigation.everos");
+    expect(navButtons[12].textContent).toContain("navigation.workspaceConsole");
+    expect(navButtons[13].textContent).toContain("navigation.models");
+    expect(navButtons[21].textContent).toContain("navigation.mcp");
+    expect(navButtons[22].textContent).toContain("navigation.settings");
   });
 });
 

@@ -26,6 +26,7 @@ import memoryEn from "./locales/en/memory";
 import installEn from "./locales/en/install";
 import constantsEn from "./locales/en/constants";
 import everosen from "./locales/en/everos";
+import foundryen from "./locales/en/foundry";
 import workspaceEn from "./locales/en/workspace";
 import firstrunEn from "./locales/en/firstrun";
 import workspaceConsoleEn from "./locales/en/workspaceConsole";
@@ -266,6 +267,7 @@ export const resources = {
       install: installEn,
       constants: constantsEn,
       everos: everosen,
+  foundry: foundryen,
       workspace: workspaceEn,
       workspaceConsole: workspaceConsoleEn,
       plans: plansEn,

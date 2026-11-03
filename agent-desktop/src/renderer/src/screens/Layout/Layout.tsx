@@ -21,6 +21,7 @@ import Soul from "../Soul/Soul";
 import Plans from "../Plans/Plans";
 import CodeGraph from "../CodeGraph/CodeGraph";
 import EverOS from "../EverOS/EverOS";
+import Foundry from "../Foundry/Foundry";
 import Headroom from "../Headroom/Headroom";
 import SandboxTasks from "../SandboxTasks/SandboxTasks";
 import Mcp from "../Mcp/Mcp";
@@ -74,6 +75,7 @@ type View =
   | "plans"
   | "codegraph"
   | "everos"
+  | "foundry"
   | "headroom"
   | "gateway"
   | "mcp"
@@ -112,6 +114,12 @@ const NAV_ITEMS: {
     view: "codegraph",
     icon: Network,
     labelKey: "navigation.codegraph",
+    group: "work",
+  },
+  {
+    view: "foundry",
+    icon: Database,
+    labelKey: "navigation.foundry",
     group: "work",
   },
   {
@@ -756,6 +764,12 @@ function Layout({
         {visitedViews.has("codegraph") && (
           <div style={paneStyle("codegraph")}>
             <CodeGraph visible={view === "codegraph"} />
+          </div>
+        )}
+
+        {visitedViews.has("foundry") && (
+          <div style={paneStyle("foundry")}>
+            <Foundry />
           </div>
         )}
 

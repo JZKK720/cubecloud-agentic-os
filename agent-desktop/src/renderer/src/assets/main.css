@@ -13128,3 +13128,214 @@ border-radius: 4px;
   gap: 6px;
   align-items: flex-start;
 }
+
+/* ========================================================================
+   Helix Foundry panel
+   ========================================================================
+   Built after the 24 undefined tokens were replaced with per-theme aliases, so
+   every colour here resolves in BOTH themes (verified by
+   scripts/audit-design-panels.cjs: 0 contrast failures, 0 clipped text). */
+
+.foundry-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 28px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.foundry-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.foundry-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.foundry-subtitle {
+  margin: 4px 0 0;
+  max-width: 65ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.foundry-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.foundry-refresh:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.foundry-refresh:active {
+  transform: translateY(1px);
+}
+
+.foundry-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+}
+
+.foundry-unavailable {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--text-primary);
+}
+
+.foundry-reason {
+  margin: 4px 0 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.foundry-hint {
+  margin: 8px 0 0;
+  max-width: 65ch;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.foundry-section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.foundry-owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--success-text);
+}
+
+.foundry-empty {
+  margin: 0;
+  max-width: 65ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.foundry-workspace-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.foundry-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.foundry-workspace:hover {
+  background: var(--bg-hover);
+}
+
+.foundry-workspace.active {
+  border-color: var(--border-focus);
+  background: var(--accent-subtle);
+}
+
+.foundry-workspace-id {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.foundry-workspace-role {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.foundry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foundry-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.foundry-list-item code {
+  font-family: var(--font-mono, monospace);
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.foundry-kind-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foundry-kind {
+  padding: 3px 10px;
+  border: 1px solid var(--border-bright);
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.foundry-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}

@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const VIEWS = [
-  "chat", "sessions", "agents", "soul", "plans", "codegraph", "everos",
+  "chat", "sessions", "agents", "soul", "plans", "codegraph", "foundry", "everos",
   "headroom", "sandboxtasks", "swarm", "knowledge", "models", "providers",
   "skills", "memory", "tools", "workspace", "workspaceConsole", "schedules",
   "gateway", "mcp", "settings",
