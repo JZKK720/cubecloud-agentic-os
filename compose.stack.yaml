@@ -244,6 +244,12 @@ services:
       HERMES_HOME: /data/hermes
     volumes:
       - console-data:/data/hermes
+      # CONSOLE_HERMES_HOME points at a real profile directory to adopt it.
+      # Left unset, this falls back to the SAME named volume as the line above,
+      # so the console sees an empty profile: model "", no SOUL, 0 skills, and
+      # every Settings control reads its default. That is not a crash — it is
+      # an empty second brain, which looks exactly like "Settings is broken".
+      # The second line wins, so setting the variable replaces the volume.
       - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
       - secrets:/secrets-foundry:ro
     user: "1000:1000"
