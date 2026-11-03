@@ -110,10 +110,39 @@ async function main() {
 
   // Only probe capabilities the kernel actually exposes; anything in the
   // dispatch table but absent from /health is a registration gap worth naming.
-  const live = new Set((healthRes.routes || []).map((r) => (typeof r === "string" ? r : r.name)));
-  const entries = table.entries.map((e) => ({ ...e, name: channelToName(e.channel) }));
+  //
+  // /health describes each route with BOTH `name` (camelCase) and `ipcChannel`
+  // (the kebab channel). Matching on `name` alone missed every channel whose
+  // name is not simply the camelCase of its ipcChannel, and reported
+  // `workspace-sessions-list` / `workspace-agents-list` as "not registered"
+  // while both answered 200. Collect both identifiers and match either.
+  const routeIds = new Set();
+  // channel -> the route's real registered name, for probing.
+  const channelToRouteName = new Map();
+  for (const r of healthRes.routes || []) {
+    if (typeof r === "string") {
+      routeIds.add(r);
+      continue;
+    }
+    if (r?.name) routeIds.add(r.name);
+    if (r?.ipcChannel) {
+      routeIds.add(r.ipcChannel);
+      if (r?.name) channelToRouteName.set(r.ipcChannel, r.name);
+    }
+  }
+  const live = routeIds;
+  const entries = table.entries.map((e) => ({
+    ...e,
+    // Probe the name the kernel actually registered. Deriving it from the
+    // channel (`workspace-sessions-list` -> `workspaceSessionsList`) guessed
+    // wrong for channels whose handler is `listWorkspaceSessions`, and the
+    // audit then reported a working route as "not-registered".
+    name: channelToRouteName.get(e.channel) ?? channelToName(e.channel),
+  }));
   if (live.size) {
-    const missing = entries.filter((e) => !live.has(e.name));
+    const missing = entries.filter(
+      (e) => !live.has(e.name) && !live.has(e.channel),
+    );
     if (missing.length) {
       console.log(`[caps] ${missing.length} dispatch entry/entries not registered in kernel:`);
       for (const m of missing.slice(0, 30)) console.log(`        ${m.channel} -> ${m.name} (${m.kind})`);
@@ -125,7 +154,7 @@ async function main() {
   const worker = async () => {
     while (idx < entries.length) {
       const e = entries[idx++];
-      if (!live.has(e.name) && live.size) {
+      if (live.size && !live.has(e.name) && !live.has(e.channel)) {
         rows.push({ channel: e.channel, name: e.name, kind: e.kind, verdict: "not-registered", status: 404 });
         continue;
       }
