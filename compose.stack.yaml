@@ -1,0 +1,273 @@
+# The joined Cubecloud stack: the agentic-OS console and Helix Foundry in ONE
+# compose project, wired so each can actually reach the other.
+#
+# Why a separate file rather than an include
+# ──────────────────────────────────────────
+# Foundry's services already share a single network namespace via the `pod`
+# service (`network_mode: service:pod`), because upstream runs them that way in
+# the cloud pod. The console therefore does not need a new network, a bridge, or
+# a published REST port to talk to Foundry — it needs to be *inside that same
+# namespace*. In that namespace the API is plain loopback `:8081`, which is
+# exactly what the desktop's REST client already calls. No host port, no DNS
+# alias, no CORS: one netns, one loopback.
+#
+# That also removes the two things that made the standalone layout awkward:
+#   - the pod no longer has to publish 18081 (nothing outside needs it), and
+#   - `localhost` means the same thing to both processes, so Foundry's
+#     "the site refuses any Host but its own origin" rule is satisfied without
+#     rewriting FOUNDRY_ORIGIN.
+#
+# Run it
+# ──────
+#   docker compose -f compose.stack.yaml -p cubecloud-stack up -d --wait
+#   open http://localhost:6770          # the console (browser shell)
+#   open http://localhost:3000          # Foundry's own UI
+#
+# Both are loopback-only. `docker compose down -v` deletes the Foundry
+# `secrets` volume and with it every stored connector credential.
+name: cubecloud-stack
+
+# Foundry release images, pinned by multi-arch digest (resolved 2026-11-02).
+x-images:
+  site: &site-image ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a
+  foundry: &foundry-image ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3
+  agent: &agent-image ghcr.io/helixdb/ontology-agent:0.1.0@sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a
+  helix: &helix-image ghcr.io/helixdb/helixdb:v0.0.12@sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d
+
+x-secrets-first: &secrets-first
+  init-secrets: { condition: service_completed_successfully }
+
+services:
+  # ── Foundry ────────────────────────────────────────────────────────────
+  # Writes the install's secrets once, then exits. The connector key in this
+  # volume seals every database password and API key given to Foundry.
+  init-secrets:
+    image: *foundry-image
+    user: "0:0"
+    command:
+      [
+        "init-secrets",
+        "--dir",
+        "/secrets",
+        "--owner",
+        "65532:65532",
+        "--reader",
+        "site-token=1000",
+        "--reader",
+        "mysql-password=999",
+      ]
+    environment:
+      FOUNDRY_LOCAL_TOKEN: ${FOUNDRY_LOCAL_TOKEN:-}
+      FOUNDRY_S3_SECRET: ${FOUNDRY_S3_SECRET:-}
+      FOUNDRY_MYSQL_PASSWORD: ${FOUNDRY_MYSQL_PASSWORD:-}
+      FOUNDRY_CONNECTOR_KEY: ${FOUNDRY_CONNECTOR_KEY:-}
+    volumes: ["secrets:/secrets"]
+    network_mode: none
+    healthcheck: { disable: true }
+    restart: "no"
+
+  site:
+    image: *site-image
+    environment:
+      HELIX_WFE_ORIGIN: http://pod:8081
+      FOUNDRY_ORIGIN: http://localhost:${FOUNDRY_PORT:-3000}
+      FOUNDRY_LOCAL_TOKEN_FILE: /secrets/site-token
+    volumes: ["secrets:/secrets:ro"]
+    ports: ["127.0.0.1:${FOUNDRY_PORT:-3000}:3000"]
+    depends_on:
+      <<: *secrets-first
+      foundry: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Owns the shared namespace. Every other Foundry service joins it, and so
+  # does the console below. Only two host ports exist in the whole project:
+  # the site (3000) and Foundry's S3 store (8333).
+  pod:
+    image: registry.k8s.io/pause:3.10
+    ports:
+      - "127.0.0.1:8333:8333"
+      # The console listens inside this namespace (it joins `service:pod`), so
+      # its port has to be published here — a service that borrows a netns
+      # cannot publish ports of its own. 6770 is the kernel's own default.
+      - "127.0.0.1:${CONSOLE_PORT:-6770}:6770"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      # Containers that borrow this netns get no DNS entry of their own
+      # (`docker inspect mysql` reports `Networks: {}`), so the names are
+      # mapped to loopback explicitly. Measured 2026-11-02.
+      - "mysql:127.0.0.1"
+      - "foundry:127.0.0.1"
+      - "storage:127.0.0.1"
+      - "helix:127.0.0.1"
+      - "ontology-agent:127.0.0.1"
+      - "site:127.0.0.1"
+      - "console-backend:127.0.0.1"
+    depends_on: *secrets-first
+    restart: unless-stopped
+
+  foundry:
+    image: *foundry-image
+    network_mode: service:pod
+    environment:
+      HELIX_DB_DSN: helix@tcp(mysql:3306)/helix?parseTime=true&multiStatements=true
+      HELIX_LOCAL__SECRETS_DIR: /secrets
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      HELIX_FOUNDRY__AI__DEFAULT__PROVIDER: ${FOUNDRY_AI_PROVIDER:-}
+      HELIX_FOUNDRY__AI__DEFAULT__API_KEY: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_API_KEY:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__BASE_URL: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_BASE_URL:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__DRAFT: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_DRAFT_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__ASK: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_ASK_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+    volumes: ["work:/work", "secrets:/secrets:ro"]
+    stop_grace_period: 2m
+    depends_on:
+      <<: *secrets-first
+      mysql: { condition: service_healthy }
+      storage: { condition: service_healthy }
+      helix: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/readyz"]
+      interval: 5s
+      retries: 60
+    restart: unless-stopped
+
+  ontology-agent:
+    image: *agent-image
+    network_mode: service:pod
+    user: "65532:65532"
+    command:
+      - serve
+      - --files-root
+      - /work
+      - --max-concurrent-turns
+      - "2"
+      - --max-concurrent-reads
+      - "8"
+      - --max-concurrent-asks
+      - "4"
+      - --drain-secs
+      - "100"
+      - --allow-private-model-hosts
+      - --max-concurrent-titles
+      - "4"
+      - --max-concurrent-probes
+      - "1"
+    volumes: ["work:/work:ro"]
+    stop_grace_period: 2m
+    depends_on: *secrets-first
+    restart: unless-stopped
+
+  storage:
+    image: chrislusf/seaweedfs:4.47
+    network_mode: service:pod
+    entrypoint: ["/bin/sh", "-c"]
+    # -volume.port=8087 is load-bearing: the volume server defaults to
+    # 127.0.0.1:8080, which HelixDB also binds, and the collision is fatal in
+    # a shared netns (measured 2026-11-02).
+    command:
+      - >-
+        secret=$$(cat /secrets/s3-secret) && [ -n "$$secret" ]
+        && printf '{"identities":[{"name":"foundry","credentials":[{"accessKey":"foundry","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$secret" > /tmp/s3.json
+        && exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1
+        -s3 -s3.ip.bind=0.0.0.0 -s3.port=8333 -s3.config=/tmp/s3.json
+        -s3.allowedOrigins=http://localhost:${FOUNDRY_PORT:-3000}
+        -master.volumeSizeLimitMB=1024 -volume.max=0
+        -volume.port=8087
+    volumes: ["storage:/data", "secrets:/secrets:ro"]
+    depends_on: *secrets-first
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
+      interval: 5s
+      retries: 60
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0
+    network_mode: service:pod
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: helix
+      MYSQL_USER: helix
+      MYSQL_PASSWORD_FILE: /secrets/mysql-password
+    command:
+      ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes: ["mysql:/var/lib/mysql", "secrets:/secrets:ro"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'mysqladmin ping -h 127.0.0.1 -uhelix -p"$$(cat /secrets/mysql-password)" --silent',
+        ]
+      interval: 5s
+      retries: 60
+    depends_on: *secrets-first
+    restart: unless-stopped
+
+  helix:
+    image: *helix-image
+    network_mode: service:pod
+    environment:
+      HELIX_DATA_DIR: /var/lib/helix
+      HELIX_TELEMETRY_LEVEL: "off"
+      # The image defaults gRPC to 127.0.0.1:8081 — foundry's REST port. In a
+      # shared netns that is a fatal collision (measured 2026-11-02).
+      HELIX_GRPC_ADDR: "127.0.0.1:8089"
+    volumes: ["helix:/var/lib/helix"]
+    depends_on: *secrets-first
+    restart: unless-stopped
+
+  # ── The agentic-OS console, inside Foundry's namespace ─────────────────
+  # Joining `service:pod` is the whole integration. The console's Foundry
+  # client calls 127.0.0.1:8081 and its token reader `docker exec`s the site
+  # container — both already work exactly that way, so nothing in the app has
+  # to learn a new address.
+  console-backend:
+    build:
+      context: ./
+      dockerfile: agent-desktop/console-backend/Dockerfile
+    image: ${CONSOLE_IMAGE:-cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-latest}
+    network_mode: service:pod
+    environment:
+      CONSOLE_KERNEL_PORT: "6770"
+      CONSOLE_KERNEL_HOST: "0.0.0.0"
+      # Unset = a per-boot random token (the secure default, and what the
+      # browser shell uses via its SameSite cookie). Set it for a single-user
+      # local stack you also want to drive from scripts.
+      CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
+      # Loopback inside the shared netns — the port the pod used to publish.
+      FOUNDRY_API_PORT: "8081"
+      # The console cannot `docker exec` (no docker CLI in this image), so the
+      # token comes straight off the mounted secrets volume. The console runs
+      # as the site's group so it may read the file.
+      FOUNDRY_TOKEN_FILE: /secrets-foundry/site-token
+      CUBECLOUD_AGENT_URL: ${CONSOLE_WORKSPACE_URL:-http://host.docker.internal:6767}
+      HERMES_HOME: /data/hermes
+    volumes:
+      - console-data:/data/hermes
+      - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
+      - secrets:/secrets-foundry:ro
+    user: "1000:1000"
+    depends_on:
+      <<: *secrets-first
+      foundry: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:6770/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  secrets:
+  work:
+  storage:
+  mysql:
+  helix:
+  console-data:

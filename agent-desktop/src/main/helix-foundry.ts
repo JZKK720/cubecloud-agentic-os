@@ -107,6 +107,28 @@ export interface FoundryDiscovery {
   scannedAt: string;
 }
 
+/**
+ * Ask Foundry's own readiness endpoint. Returns `true` when it answers 200,
+ * `false` when it answers anything else, and `null` when there is nothing to
+ * ask — the case that distinguishes "joined stack with no docker CLI" from
+ * "Docker is genuinely missing".
+ */
+async function probeApiReadiness(): Promise<boolean | null> {
+  const host = process.env.FOUNDRY_API_HOST || "127.0.0.1";
+  // Foundry's health listener is separate from its REST listener (:8083 vs
+  // :8081) and is the one that answers /readyz. Both are loopback inside the
+  // joined pod.
+  const healthPort = process.env.FOUNDRY_HEALTH_PORT || "8083";
+  try {
+    const res = await fetch(`http://${host}:${healthPort}/readyz`, {
+      signal: AbortSignal.timeout(3_000),
+    });
+    return res.ok;
+  } catch {
+    return null;
+  }
+}
+
 function isMissingBinaryError(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code;
   return code === "ENOENT" || code === "EACCES";
@@ -241,6 +263,27 @@ export async function inspectFoundry(
     ]);
   } catch (error) {
     const missing = isMissingBinaryError(error);
+    // Joined stack: the console runs inside Foundry's netns and has no docker
+    // CLI at all, so Docker is the wrong source of truth there. The API's own
+    // readiness endpoint is authoritative: `foundry` serves /readyz only once
+    // its store and graph are up.
+    const probe = await probeApiReadiness();
+    if (probe !== null) {
+      return {
+        state: probe ? "running" : "stopped",
+        project: FOUNDRY_COMPOSE_PROJECT,
+        containers: [],
+        // Inside the namespace the console cannot verify the digest; the
+        // compose file pins it, so report pinned only when we could not check
+        // and the API answers — and say so in the detail.
+        imagePinned: probe,
+        detail: probe
+          ? "Running (joined stack; image pinned by compose, not verifiable from inside the pod)"
+          : "Not running",
+        error: null,
+        scannedAt,
+      };
+    }
     return empty(
       "no-docker",
       missing
@@ -506,8 +549,18 @@ export async function stopFoundry(
 // message, and not returned in any shape the renderer sees.
 
 /** The REST port the compose file publishes for the desktop. */
-export const FOUNDRY_API_PORT = 18_081;
-const FOUNDRY_API_HOST = "127.0.0.1";
+/**
+ * The REST port the desktop reads Foundry on.
+ *
+ * In the joined stack the console runs inside Foundry's `pod` network
+ * namespace, where the API is plain loopback `:8081` — no published port is
+ * needed, because both processes share one netns. Standalone (console on the
+ * host, Foundry in its own compose project) the pod publishes the API on
+ * 18081, so that stays the default and the joined stack overrides it with
+ * FOUNDRY_API_PORT=8081.
+ */
+export const FOUNDRY_API_PORT = Number(process.env.FOUNDRY_API_PORT) || 18_081;
+const FOUNDRY_API_HOST = process.env.FOUNDRY_API_HOST || "127.0.0.1";
 const API_TIMEOUT_MS = 10_000;
 
 export interface FoundryWorkspaceSummary {
@@ -519,6 +572,21 @@ export interface FoundryWorkspaceSummary {
 export async function readSiteToken(
   runner: DockerRunner = runDocker,
 ): Promise<string | null> {
+  // In the joined stack the console runs *inside* Foundry's network namespace
+  // and has no docker CLI, so `docker exec` is not available. There the
+  // secrets volume is mounted read-only and the token is just a file; the
+  // `site` service is the group that may read it (`--reader site-token=1000`).
+  const tokenFile = process.env.FOUNDRY_TOKEN_FILE?.trim();
+  if (tokenFile) {
+    try {
+      const { readFileSync } = await import("fs");
+      const token = readFileSync(tokenFile, "utf-8").trim();
+      return token.length >= 32 ? token : null;
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const out = await runner([
       "exec",
