@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-09T03:14:35.063Z",
+  "generatedAt": "2026-11-02T11:07:42.766Z",
   "totals": {
-    "methods": 309,
-    "withChannel": 308,
+    "methods": 306,
+    "withChannel": 305,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1028,11 +1028,6 @@
       "kind": "invoke"
     },
     {
-      "name": "layaMcpRegistration",
-      "channel": "laya-mcp-registration",
-      "kind": "invoke"
-    },
-    {
       "name": "weknoraProbe",
       "channel": "weknora-probe",
       "kind": "invoke"
@@ -1070,6 +1065,31 @@
     {
       "name": "workspaceGovernanceSurfaces",
       "channel": "workspace-governance-surfaces",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceDeviceAuthorize",
+      "channel": "workspace-device-authorize",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceDevicePoll",
+      "channel": "workspace-device-poll",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceCredentialStatus",
+      "channel": "workspace-credential-status",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceCredentialRefresh",
+      "channel": "workspace-credential-refresh",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceCredentialSignOut",
+      "channel": "workspace-credential-sign-out",
       "kind": "invoke"
     },
     {
@@ -1303,36 +1323,6 @@
       "kind": "invoke"
     },
     {
-      "name": "mooTasksSidecarStatus",
-      "channel": "moo-tasks-sidecar-status",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarStart",
-      "channel": "moo-tasks-sidecar-start",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarStop",
-      "channel": "moo-tasks-sidecar-stop",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarRestart",
-      "channel": "moo-tasks-sidecar-restart",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarLogTail",
-      "channel": "moo-tasks-sidecar-log-tail",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarClearLogs",
-      "channel": "moo-tasks-sidecar-clear-logs",
-      "kind": "invoke"
-    },
-    {
       "name": "listMcpServers",
       "channel": "list-mcp-servers",
       "kind": "invoke"
@@ -1515,11 +1505,6 @@
     {
       "name": "synthesisBuild",
       "channel": "synthesis-build",
-      "kind": "invoke"
-    },
-    {
-      "name": "knowledgeToolManifest",
-      "channel": "knowledge-tool-manifest",
       "kind": "invoke"
     },
     {

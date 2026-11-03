@@ -10,7 +10,7 @@
 //      on garbage bodies.
 
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "fs";
+import { readFileSync, statSync } from "fs";
 import { renderShimJs } from "../console-backend/shell.ts";
 import { join } from "path";
 import { ConsoleRouteRegistry, createConsoleServer } from "../console-backend/registry";
@@ -275,5 +275,89 @@ describe("kernel contract regressions (measured live, not read)", () => {
     const app = readFileSync(join(__dirname, "..", "src", "renderer", "src", "App.tsx"), "utf8");
     expect(app).not.toMatch(/conn\.mode === "ssh" && conn\.ssh\)/);
     expect(app).toMatch(/conn\.mode === "ssh" && conn\.ssh\?\.host/);
+  });
+});
+
+// Every `delegate` entry names a function the bridge will call by string. The
+// dispatch table is GENERATED from src/main/index.ts, and the generator used to
+// record index.ts's local import alias (`getPlan as getStoredPlan` -> it stored
+// "getStoredPlan"). The bridge then called `plans.getStoredPlan`, which does not
+// exist, so three capabilities answered "module ./plans has no export
+// getStoredPlan" forever while still advertising as available. This test walks
+// the generated table the same way the bridge does.
+describe("dispatch table delegate targets", () => {
+  const tablePath = join(__dirname, "..", "console-backend", "dispatch-table.json");
+  const srcMain = join(__dirname, "..", "src", "main");
+  const table = JSON.parse(readFileSync(tablePath, "utf8")) as {
+    entries: Array<{ channel: string; kind: string; fn?: string; module?: string }>;
+  };
+
+  const exportedNames = (file: string): Set<string> => {
+    const src = readFileSync(file, "utf8");
+    const names = new Set<string>();
+    for (const re of [
+      /\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g,
+      /\bexport\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g,
+      /\bexport\s+(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/g,
+    ]) {
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(src))) names.add(m[1]);
+    }
+    for (const re of [
+      /\bexport\s*\{([^}]*)\}/g,
+      /\bexport\s+const\s*\{([^}]*)\}/g,
+    ]) {
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(src))) {
+        for (const part of m[1].split(",")) {
+          const seg = part.trim();
+          if (!seg) continue;
+          const as = /\bas\s+([A-Za-z_$][\w$]*)$/.exec(seg);
+          names.add(as ? as[1] : seg.split(/\s+/)[0]);
+        }
+      }
+    }
+    return names;
+  };
+
+  const resolveModule = (spec: string): string | null => {
+    const base = join(srcMain, spec);
+    for (const c of [`${base}.ts`, join(base, "index.ts"), `${base}.tsx`]) {
+      try {
+        statSync(c);
+        return c;
+      } catch {
+        /* try next */
+      }
+    }
+    return null;
+  };
+
+  it("resolves every delegate to a real module export", () => {
+    const delegates = table.entries.filter((e) => e.kind === "delegate" && e.fn && e.module);
+    expect(delegates.length).toBeGreaterThan(100);
+
+    const cache = new Map<string, Set<string>>();
+    const missing: string[] = [];
+    for (const e of delegates) {
+      const file = resolveModule(e.module!);
+      if (!file) {
+        missing.push(`${e.channel}: module ${e.module} not found`);
+        continue;
+      }
+      if (!cache.has(file)) cache.set(file, exportedNames(file));
+      if (!cache.get(file)!.has(e.fn!)) {
+        missing.push(`${e.channel}: ${e.module} has no export ${e.fn}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("records the export name, not the importer's local alias", () => {
+    // Regression guard for the generator bug itself.
+    const byChannel = new Map(table.entries.map((e) => [e.channel, e]));
+    expect(byChannel.get("plans-get")?.fn).toBe("getPlan");
+    expect(byChannel.get("kanban-create-task")?.fn).toBe("createTask");
+    expect(byChannel.get("kanban-dispatch-once")?.fn).toBe("dispatchOnce");
   });
 });

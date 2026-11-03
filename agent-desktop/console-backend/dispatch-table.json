@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-08T08:30:35.825Z",
+  "generatedAt": "2026-11-03T06:56:27.119Z",
   "totals": {
-    "handlers": 294,
-    "delegate": 207,
+    "handlers": 293,
+    "delegate": 203,
     "desktopOnly": 10,
-    "manual": 77
+    "manual": 80
   },
   "entries": [
     {
@@ -1031,11 +1031,6 @@
       "sshDegrade": false
     },
     {
-      "channel": "knowledge-tool-manifest",
-      "kind": "manual",
-      "calledFns": []
-    },
-    {
       "channel": "knowledge-search",
       "kind": "delegate",
       "fn": "knowledgeSearch",
@@ -1231,7 +1226,7 @@
     {
       "channel": "kanban-create-task",
       "kind": "delegate",
-      "fn": "kanbanCreateTask",
+      "fn": "createTask",
       "module": "./kanban",
       "sshDegrade": false
     },
@@ -1259,7 +1254,7 @@
     {
       "channel": "plans-get",
       "kind": "delegate",
-      "fn": "getStoredPlan",
+      "fn": "getPlan",
       "module": "./plans",
       "sshDegrade": false
     },
@@ -1416,7 +1411,7 @@
     {
       "channel": "kanban-dispatch-once",
       "kind": "delegate",
-      "fn": "kanbanDispatchOnce",
+      "fn": "dispatchOnce",
       "module": "./kanban",
       "sshDegrade": false
     },
@@ -1519,14 +1514,15 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
-        "probeCubecloudAgent"
+        "probeCubecloudAgent",
+        "authorizationHeader"
       ]
     },
     {
       "channel": "workspace-probe-url",
       "kind": "delegate",
-      "fn": "normalizeWorkspaceOrigin",
-      "module": "./cubecloud-agent-probe",
+      "fn": "resolveWorkspaceTarget",
+      "module": "./workspace-target",
       "sshDegrade": false
     },
     {
@@ -1562,7 +1558,8 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
-        "listWorkspaceSessions"
+        "listWorkspaceSessions",
+        "authorizationHeader"
       ]
     },
     {
@@ -1570,7 +1567,8 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
-        "listWorkspaceAgents"
+        "listWorkspaceAgents",
+        "authorizationHeader"
       ]
     },
     {
@@ -1586,11 +1584,6 @@
       "fn": "probeLaya",
       "module": "./laya-probe",
       "sshDegrade": false
-    },
-    {
-      "channel": "laya-mcp-registration",
-      "kind": "manual",
-      "calledFns": []
     },
     {
       "channel": "weknora-probe",
@@ -1635,6 +1628,7 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
+        "authorizationHeader",
         "listPendingElicitations"
       ]
     },
@@ -1643,6 +1637,7 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
+        "authorizationHeader",
         "resolveElicitation"
       ]
     },
@@ -1651,7 +1646,49 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
+        "authorizationHeader",
         "listGovernanceSurfaces"
+      ]
+    },
+    {
+      "channel": "workspace-device-authorize",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "requestDeviceAuthorization"
+      ]
+    },
+    {
+      "channel": "workspace-device-poll",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "pollForDeviceToken"
+      ]
+    },
+    {
+      "channel": "workspace-credential-status",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "readWorkspaceCredential",
+        "workspaceCredentialPath"
+      ]
+    },
+    {
+      "channel": "workspace-credential-refresh",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "refreshWorkspaceCredential"
+      ]
+    },
+    {
+      "channel": "workspace-credential-sign-out",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "clearWorkspaceCredential"
       ]
     },
     {
@@ -1771,6 +1808,20 @@
       "kind": "delegate",
       "fn": "runGraphifyVersion",
       "module": "./graphify-probe",
+      "sshDegrade": false
+    },
+    {
+      "channel": "helix-foundry-inspect",
+      "kind": "delegate",
+      "fn": "inspectFoundry",
+      "module": "./helix-foundry",
+      "sshDegrade": false
+    },
+    {
+      "channel": "helix-foundry-inventory",
+      "kind": "delegate",
+      "fn": "createHelixFoundryApp",
+      "module": "./managed-apps/helix-foundry",
       "sshDegrade": false
     },
     {
@@ -2003,48 +2054,6 @@
       "kind": "delegate",
       "fn": "discoverLast30Days",
       "module": "./installer",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-status",
-      "kind": "delegate",
-      "fn": "getMooTasksSidecarStatus",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-log-tail",
-      "kind": "delegate",
-      "fn": "getMooTasksSidecarLogTail",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-clear-logs",
-      "kind": "delegate",
-      "fn": "clearMooTasksSidecarLogs",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-start",
-      "kind": "delegate",
-      "fn": "startMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-stop",
-      "kind": "delegate",
-      "fn": "stopMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-restart",
-      "kind": "delegate",
-      "fn": "restartMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
       "sshDegrade": false
     },
     {
