@@ -23,6 +23,11 @@
   --border-focus: #003f7a;
   --success: #22c55e;
   --success-bg: rgba(34, 197, 94, 0.1);
+  /* Text-safe step of --success. #22c55e is calibrated for dots and fills; as
+     13px text on the dark surfaces it is readable, but the light theme needs a
+     darker step, so both themes name one token instead of the call sites
+     guessing. Measured: dark 7.32:1 on #1e1e1e, light 5.02:1 on #ffffff. */
+  --success-text: #22c55e;
   --error: #ef4444;
   --error-bg: rgba(239, 68, 68, 0.1);
   --warning: #f59e0b;
@@ -35,6 +40,38 @@
   --scrollbar-thumb: #424242;
   --scrollbar-hover: #555555;
   --selection: rgba(0, 63, 122, 0.4);
+
+  /* ── Aliases for tokens the stylesheet uses but no theme ever defined ──
+     These 24 names appeared 51 times in var() calls while being absent from
+     both blocks, so every one silently took its hard-coded fallback. That is
+     why .plans-detail stayed near-black (--surface-bg fell back to #141414) in
+     the LIGHT theme, leaving grey text on a dark panel. Defining them as
+     aliases of the real tokens fixes all 51 call sites at once, keeps a single
+     source of truth, and makes the light theme actually light. */
+  --text: var(--text-primary);
+  --text-tertiary: var(--text-muted);
+  --surface-bg: var(--bg-primary);
+  --surface-primary: var(--bg-primary);
+  --surface-secondary: var(--bg-secondary);
+  --surface-tertiary: var(--bg-tertiary);
+  --input-bg: var(--bg-tertiary);
+  --bg-input: var(--bg-tertiary);
+  --bg-code: var(--code-bg);
+  --hover: var(--bg-hover);
+  --border-color: var(--border);
+  --border-muted: var(--border);
+  --border-hover: var(--border-bright);
+  --danger: var(--error);
+  --info: var(--accent-text);
+  --warning-fg: var(--warning);
+  --warning-border: var(--warning);
+  --border-danger: var(--error);
+  --border-success: var(--success);
+  --bg-danger-subtle: var(--error-bg);
+  --accent-primary: var(--accent);
+  --accent-bg: var(--accent-subtle);
+  --accent-success: var(--success);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
 /* ----- Light Theme ----- */
@@ -51,12 +88,25 @@
   --accent-text: #003f7a;
   --text-primary: #111111;
   --text-secondary: #555555;
-  --text-muted: #999999;
+  /* #999999 measured 2.85:1 against --bg-primary and 2.68:1 against
+     --bg-secondary, so every 11-12px label that uses it (field names,
+     section-nav buttons, the Local Runtime stat labels) failed WCAG AA at
+     4.5:1. Measured alternatives against the four light surfaces
+     (#ffffff / #f8f8f8 / #f0f0f0 / #e8e8e8):
+       #6b6b6b -> 5.33 / 5.02 / 4.68 / 4.35   fails on --bg-elevated
+       #666666 -> 5.74 / 5.41 / 5.04 / 4.69   clears AA everywhere
+     --text-muted is used on all of them, so it has to clear the worst case.
+     The dark theme's #8e8e8e measures 5.09:1 and is unchanged. */
+  --text-muted: #666666;
   --border: #e5e5e5;
   --border-bright: #d4d4d4;
   --border-focus: #003f7a;
   --success: #16a34a;
   --success-bg: rgba(22, 163, 74, 0.08);
+  /* #16a34a is a fill colour: as text it measures 3.30:1 on white and 3.10:1
+     on --bg-secondary, under the 4.5:1 body floor. This darker step of the
+     same hue measures 5.02:1 / 4.72:1. Dots and badges keep --success. */
+  --success-text: #15803d;
   --error: #dc2626;
   --error-bg: rgba(220, 38, 38, 0.06);
   --warning: #d97706;
@@ -69,6 +119,35 @@
   --scrollbar-thumb: #d4d4d4;
   --scrollbar-hover: #bbbbbb;
   --selection: rgba(0, 63, 122, 0.2);
+
+  /* Same alias set as the dark block (see the note there). Declared per theme
+     so each resolves to that theme's real token rather than a hard-coded
+     fallback. --shadow-lg is lighter here because a 45% black shadow on white
+     reads as a smudge, not elevation. */
+  --text: var(--text-primary);
+  --text-tertiary: var(--text-muted);
+  --surface-bg: var(--bg-primary);
+  --surface-primary: var(--bg-primary);
+  --surface-secondary: var(--bg-secondary);
+  --surface-tertiary: var(--bg-tertiary);
+  --input-bg: var(--bg-tertiary);
+  --bg-input: var(--bg-tertiary);
+  --bg-code: var(--code-bg);
+  --hover: var(--bg-hover);
+  --border-color: var(--border);
+  --border-muted: var(--border);
+  --border-hover: var(--border-bright);
+  --danger: var(--error);
+  --info: var(--accent-text);
+  --warning-fg: var(--warning);
+  --warning-border: var(--warning);
+  --border-danger: var(--error);
+  --border-success: var(--success);
+  --bg-danger-subtle: var(--error-bg);
+  --accent-primary: var(--accent);
+  --accent-bg: var(--accent-subtle);
+  --accent-success: var(--success);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.12);
 }
 
 /* ----- Google Sans ----- */
@@ -471,8 +550,8 @@ select:focus-visible {
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: none;
   background: var(--bg-tertiary);
@@ -1007,7 +1086,7 @@ select:focus-visible {
 
 .welcome-docker-chip--ready {
   background: var(--success-bg);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .welcome-docker-chip--detected {
@@ -1509,7 +1588,7 @@ select:focus-visible {
 
 .setup-cli-chip--installed {
   background: color-mix(in srgb, var(--success) 16%, transparent);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .setup-cli-chip--missing {
@@ -4254,7 +4333,11 @@ select:focus-visible {
   color: var(--text-muted);
   font-size: 11px;
   cursor: pointer;
-  padding: 2px 6px;
+  /* Measured 96x16: a 16px-tall hit area on the composer's most-used control.
+     The negative margin cancels the padding growth so nothing moves. */
+  padding: 6px;
+  margin: -6px;
+  min-height: 24px;
   border-radius: 4px;
   transition: all var(--transition);
 }
@@ -4645,7 +4728,7 @@ select:focus-visible {
 }
 
 .oauth-login-result-success {
-  color: var(--success);
+  color: var(--success-text);
   background: var(--success-bg);
 }
 
@@ -4677,7 +4760,7 @@ select:focus-visible {
 }
 
 .settings-saved {
-  color: var(--success);
+  color: var(--success-text);
   font-size: 12px;
   font-weight: 600;
   animation: fadeInOut 2s ease forwards;
@@ -4794,7 +4877,7 @@ select:focus-visible {
 }
 
 .settings-hermes-result.success {
-  color: var(--success);
+  color: var(--success-text);
   background: var(--success-bg);
 }
 
@@ -5002,7 +5085,11 @@ select:focus-visible {
 }
 
 .settings-gateway-status.running {
-  color: var(--success);
+  /* --success (#16a34a) is tuned for fills and dots, not for text: at 13px it
+     measured 3.30:1 on white and 3.10:1 on --bg-secondary, under the 4.5:1
+     body-text floor. The dot keeps --success; the label uses a darker step of
+     the same hue (5.02:1 / 4.72:1). */
+  color: var(--success-text);
 }
 
 .settings-gateway-status.stopped {
@@ -5111,7 +5198,7 @@ select:focus-visible {
 }
 
 .settings-profile-badge-running {
-  color: var(--success);
+  color: var(--success-text);
   border-color: var(--success);
   background: var(--success-bg);
 }
@@ -5525,7 +5612,7 @@ select:focus-visible {
 }
 
 .agents-card-gateway-on {
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .agents-card-delete {
@@ -6351,7 +6438,7 @@ select:focus-visible {
 
 .knowledge-saved {
   font-size: 12px;
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .knowledge-textarea {
@@ -6664,7 +6751,7 @@ select:focus-visible {
 .skills-card-installed-badge {
   font-size: 11px;
   font-weight: 600;
-  color: var(--success);
+  color: var(--success-text);
   background: var(--success-bg);
   padding: 2px 8px;
   border-radius: 10px;
@@ -7091,7 +7178,7 @@ select:focus-visible {
 
 .workspace-banner-success {
   background: var(--success-bg);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .workspace-banner-warning {
@@ -7304,7 +7391,7 @@ select:focus-visible {
 }
 
 .schedules-badge-active {
-  color: var(--success);
+  color: var(--success-text);
   background: var(--success-bg);
 }
 
@@ -7525,7 +7612,7 @@ select:focus-visible {
 }
 
 .soul-saved {
-  color: var(--success);
+  color: var(--success-text);
   font-size: 12px;
   font-weight: 600;
   animation: fadeInOut 2s ease forwards;
@@ -9693,7 +9780,7 @@ select:focus-visible {
 
 .wiki-log-kind--synthesis {
   background: var(--success-bg);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .wiki-log-title {
@@ -10725,6 +10812,41 @@ select:focus-visible {
   border-radius: 6px;
 }
 
+/* Probe-only tools table. Four cards that each restated the whole
+   "installed / not installed" story collapsed into one scannable list;
+   the row label is the tool name, the cell is its live probe result. */
+.tools-discovered-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.tools-discovered-table th[scope="row"] {
+  width: 1%;
+  padding: 8px 16px 8px 0;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-primary);
+  vertical-align: top;
+}
+.tools-discovered-table td {
+  padding: 8px 0;
+  border-top: 1px solid var(--border, #d0d7de);
+  vertical-align: top;
+}
+.tools-discovered-table tr:first-child td {
+  border-top: 0;
+}
+/* The probe rows reuse the reach/installed spans, which carry their own
+   padding and border for the card layout. Strip them inside a table cell
+   so a row is one line, not a boxed block. */
+.tools-discovered-table .tools-agent-reach-not-installed {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
 /* V2.10.66 — Knowledge Graph Tools section on CodeGraph screen */
 .codegraph-extra-tools {
   margin-top: 24px;
@@ -10800,22 +10922,6 @@ select:focus-visible {
   font-size: 0.9em;
 }
 
-/* V2.10.75 — Moo Tasks panel on Plans screen */
-.moo-tasks-panel {
-  margin-top: 24px;
-  border-top: 2px solid var(--accent, #0969da);
-}
-.moo-tasks-panel h2 {
-  color: var(--accent, #0969da);
-}
-.moo-tasks-hint {
-  margin-top: 8px;
-  font-size: 0.85em;
-}
-.moo-tasks-hint code {
-  font-size: 0.9em;
-}
-
 /* V2.10.67 — Ambient tool suggestions panel in sidebar */
 .tool-suggestions-panel {
   padding: 8px 12px;
@@ -10840,8 +10946,17 @@ select:focus-visible {
   border: none;
   color: var(--text-muted, #888);
   cursor: pointer;
-  padding: 2px;
-  border-radius: 4px;
+/* 16x19 was the smallest target in the whole app - a bare 16px icon with
+   2px padding. WCAG 2.5.8 asks for 24x24. The negative margin keeps the
+   visual footprint identical while the hit area grows. */
+padding: 4px;
+min-width: 24px;
+min-height: 24px;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+margin: -4px;
+border-radius: 4px;
 }
 .tool-suggestions-dismiss:hover {
   color: var(--text, #fff);
@@ -11327,7 +11442,7 @@ select:focus-visible {
 
 .learnings-info {
   background: var(--success-bg);
-  color: var(--success);
+  color: var(--success-text);
   padding: 8px 12px;
   border-radius: 6px;
   font-size: 12px;
@@ -11916,9 +12031,14 @@ select:focus-visible {
 }
 
 .schemas-type-extract {
-  background: rgba(99, 102, 241, 0.12);
-  color: #6366f1;
-  border-color: rgba(99, 102, 241, 0.3);
+  /* Was indigo (#6366f1) while its neighbouring expert-routing badge used the
+     product accent. Two accents in one row is the inconsistency the design
+     rules call out, and indigo measured 3.62:1 against its own tinted
+     background at 10px (needs 4.5:1). The product accent on --accent-subtle
+     measures 8.63:1 and matches the badge beside it. */
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  border-color: var(--border-bright);
 }
 
 .schemas-type-routing {
@@ -12127,7 +12247,7 @@ select:focus-visible {
   gap: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .plans-careful {
@@ -12818,7 +12938,7 @@ select:focus-visible {
 }
 
 .firstrun-pill-ok {
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .firstrun-pill-fail {
@@ -12957,4 +13077,54 @@ select:focus-visible {
   /* Border tint only — the app's global :focus-visible rule owns the
      focus ring, so no outline override here. */
   border-color: var(--border-focus);
+}
+
+/* Device-grant sign-in (RFC 8628). The code is read off one screen and typed
+   into a browser on another device, so it is large, monospace, and selectable
+   — this is the whole UX of the flow. */
+.workspace-console-identity {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.workspace-console-identity dt {
+  color: var(--text-secondary);
+}
+
+.workspace-console-identity dd {
+  margin: 0;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.workspace-console-device-code {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.workspace-console-code {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  padding: 10px 16px;
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  user-select: all;
+}
+
+/* A named read failure. Distinct from `.workspace-console-muted` on purpose:
+   an empty result and a refused result must not look the same. */
+.workspace-console-readstate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
 }
