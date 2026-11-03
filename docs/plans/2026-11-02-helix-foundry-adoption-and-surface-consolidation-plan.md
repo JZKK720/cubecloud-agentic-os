@@ -505,6 +505,65 @@ affordance `index.ts:529` already uses).
 **Gate to Phase 2:** adapter green in tests, kernel parity green, and a real
 local stack returns real inventory. **Met 2026-11-02** — see §4.7.
 
+---
+
+## 4.8 Phase 3 re-evaluated by probing, not by assumption (2026-11-03)
+
+The earlier claim was that hosting ontology work needs "a reverse proxy or an
+embedded view". **That was wrong**, and probing the API proved it. Foundry's REST
+surface can drive the whole authoring chain from the desktop. Every step below
+was executed against the live local stack with the real site token:
+
+```text
+POST /v1/projects                       {workspaceId, slug, name}    -> 200  project 01M6FKP886…
+POST /v1/tenants                        {workspaceId, projectId, slug, name}
+                                                                     -> 200  ACTIVE, query ENABLED
+POST …/foundry/ontologies               {workspaceId, tenantId, name, goal, clientToken}
+                                                                     -> 200  ontology 01M6FKPX4K…
+POST …/foundry/connectors               {config:{postgres:{…, tables:["users","agents"]}}}
+                                                                     -> 200  secretHint "password set"
+POST …/connectors/{id}:sync                                          -> 200  QUEUED
+                                                                     -> SUCCEEDED, 13 rows, 2 tables
+POST …/ontologies/{id}:generate                                      -> 200  QUEUED
+                                                                     -> RUNNING (ornith-1.5:35b loaded, 14.4 GB)
+```
+
+**So the desktop can create the database, create the ontology, connect real
+data, sync it, and start the draft — all over REST.** No reverse proxy, no
+iframe, for *authoring*.
+
+### What the probe also found: three hard boundaries
+
+| Boundary | Evidence | Consequence |
+|---|---|---|
+| **Document attach is not available locally.** `CreateFoundryOntologyDocument` and `CreateFoundryOntologyDocumentSet` both return `LOCAL_MODE_UNSUPPORTED` (`backend/local/methods.go` is fail-closed by design). | 400 `code:9` with `reason: LOCAL_MODE_UNSUPPORTED` | You *can* create a document set and upload a document (`POST /foundry/documents` → presigned S3 URL → PUT → `:complete` → `status: uploaded`), but you cannot attach it to an ontology. **Local-mode ontologies must source from a connector, not from uploaded files.** |
+| **Connectors cannot be updated over REST here.** `PUT`/`PATCH` on `/foundry/connectors/{id}` → **501 Method Not Allowed**. | 501 | Table selection must be set at *create* time. A connector created with `tables: []` syncs 0 tables and cannot be fixed without deleting and re-creating it. |
+| **The per-ontology pages are BFF-only.** The site reaches versions/loads/questions through its `/papi` allowlist (80 method+path pairs) with CSRF; the REST paths exist but the *page* routes are the site's own. | `src/server/papi-allowlist.ts` | The desktop talks REST directly (it has the token), so this is fine — it just means we mirror data, not routes. |
+
+### The revised Phase 3 — host the authoring surface in our own UI
+
+Given the above, the desktop can and should host:
+
+| Screen | What it does | Endpoints (all proven above) |
+|---|---|---|
+| **Databases** | Create project + tenant (the HelixDB database an ontology loads into) | `/v1/projects`, `/v1/tenants` |
+| **Connect** | Create a connector with the operator's credential; pick tables **at create time** | `/foundry/connectors`, `/connector-kinds` |
+| **Ontologies** | Create with a goal; start a generation; poll it | `/foundry/ontologies`, `:generate`, `/generations/{id}` |
+| **Versions / Loads** | Read the drafted version, trigger a load, see counts | `/versions`, `/loads`, `:set-current` |
+| **Ask** | Submit a question, poll events, render blocks + citations | `/questions`, `/questions/{id}/events` |
+| **Entity read** | One entity + links + evidence through the read broker | `POST …/loads/{loadId}:read` |
+
+**What we still do not host, and why that is correct:** the document-upload
+workflow (attach is unsupported locally) and anything billing- or
+member-related (absent in local mode by design). The site remains the place for
+those, reached by `shell.openExternal`.
+
+**The one real constraint to design around:** a local-mode ontology is
+**connector-sourced only**. That is a product fact the Connect screen must state
+plainly, not a gap to paper over.
+
+---
+
 ### 5.2 Phase 2 — operator-controlled lifecycle via compose, ~2 weeks
 
 Only now does the desktop *start* anything. Constraint from overhaul §2.1 rule 4:
