@@ -1928,6 +1928,38 @@ interface HermesAPI {
   graphifyDiscover: () => Promise<GraphifyDiscovery>;
   graphifyVersion: () => Promise<GraphifyVersionResult>;
 
+  /** Helix Foundry — optional, opt-in data-ontology sidecar. Asks Docker
+   *  whether the compose project is up. Mirrors `FoundryDiscovery`. */
+  helixFoundryInspect: () => Promise<{
+    state: "running" | "stopped" | "no-docker";
+    project: string;
+    containers: Array<{
+      service: string;
+      image: string;
+      state: string;
+      status: string;
+    }>;
+    imagePinned: boolean;
+    detail: string;
+    error: string | null;
+    scannedAt: string;
+  }>;
+
+  /** Asks the Foundry API for the ontology itself. Costs a token read plus
+   *  three HTTP calls, so it is separate from `helixFoundryInspect`. */
+  helixFoundryInventory: () => Promise<{
+    ok: boolean;
+    data: {
+      dataAccess: string;
+      owner?: string;
+      workspaceId?: string;
+      ontologyCount?: number | null;
+      connectorKinds?: string[];
+      detail?: string;
+    } | null;
+    error: string | null;
+  }>;
+
   // Agent eval framework — run task fixtures against the gateway.
   evalRun: (options: {
     gatewayUrl: string;

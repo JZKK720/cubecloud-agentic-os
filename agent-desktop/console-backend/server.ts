@@ -187,7 +187,7 @@ async function main(): Promise<void> {
   // contract). Runs BEFORE the generic bridge so the bridge's
   // already-present skip keeps these authoritative.
   const { seedManagedApps } = await import("./managed-apps-seed.ts");
-  const managedAppSummary = seedManagedApps(registry);
+  const managedAppSummary = await seedManagedApps(registry);
   console.log(
     `managed apps: +${managedAppSummary.registered} capabilities ` +
       `(${managedAppSummary.skipped} already seeded)`,

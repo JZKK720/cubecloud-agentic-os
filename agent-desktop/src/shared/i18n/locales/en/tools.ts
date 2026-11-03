@@ -113,5 +113,20 @@ export default {
       notInstalled:
         "Graphify is not installed. Install with: <code>uv tool install 'graphifyy[mcp]'</code> (Python 3.12+).",
     },
+    foundry: {
+      title: "Helix Foundry (data ontology)",
+      subtitle:
+        "Optional. Connects your databases and documents into one ontology, traces every value back to its source row or quote, and answers questions with citations. Opt-in — it is never started for you and never reached from a chat turn.",
+      running: "Running, image pinned",
+      unpinned:
+        "Running on an image that is not the pinned one — verify before use",
+      noDocker: "Docker is not available",
+      stopped: "Not running",
+      probing: "probing…",
+      ontologies: "Ontologies",
+      connectors: "connectors available",
+      dataBlocked: "Not readable",
+      hint: "Start it with <code>docker compose -f agent-desktop/resources/foundry/compose.yaml up -d --wait</code>. It publishes the site, the S3 store and the REST API on loopback only; <code>down -v</code> deletes stored connector credentials.",
+    },
   },
 } as const;

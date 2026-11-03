@@ -1996,6 +1996,36 @@ const hermesAPI = {
     scannedAt: string;
   }> => ipcRenderer.invoke("graphify-version"),
 
+  // Helix Foundry — optional, opt-in data-ontology sidecar.
+  // `inspect` answers "is it running"; `inventory` asks the API for the
+  // ontology itself (owner, workspace, ontology count, connector kinds).
+  helixFoundryInspect: (): Promise<{
+    state: "running" | "stopped" | "no-docker";
+    project: string;
+    containers: Array<{
+      service: string;
+      image: string;
+      state: string;
+      status: string;
+    }>;
+    imagePinned: boolean;
+    detail: string;
+    error: string | null;
+    scannedAt: string;
+  }> => ipcRenderer.invoke("helix-foundry-inspect"),
+  helixFoundryInventory: (): Promise<{
+    ok: boolean;
+    data: {
+      dataAccess: string;
+      owner?: string;
+      workspaceId?: string;
+      ontologyCount?: number | null;
+      connectorKinds?: string[];
+      detail?: string;
+    } | null;
+    error: string | null;
+  }> => ipcRenderer.invoke("helix-foundry-inventory"),
+
   // Agent eval framework. Runs task fixtures against the gateway
   // and returns a pass/fail report.
   evalRun: (

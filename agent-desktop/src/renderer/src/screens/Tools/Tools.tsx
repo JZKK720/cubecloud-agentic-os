@@ -300,7 +300,16 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
     detectedCommand: string | null;
     version: string | null;
   } | null>(null);
-  const [workspace, setWorkspace] = useState<{
+  // Helix Foundry — optional data-ontology sidecar. `null` means "not probed
+  // yet", so the card shows a probing state instead of a false "not installed".
+  const [foundry, setFoundry] = useState<{
+    state: "running" | "stopped" | "no-docker";
+    imagePinned: boolean;
+    containers: number;
+    dataAccess: string | null;
+    ontologyCount: number | null;
+    connectorKinds: string[];
+  } | null>(null);  const [workspace, setWorkspace] = useState<{
     reachable: boolean;
     baseUrl: string;
     version: string | null;
@@ -524,6 +533,31 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         }
       })
       .catch(() => setGraphify(null));
+    void window.hermesAPI
+      .helixFoundryInspect()
+      .then(async (found) => {
+        // Ask the API for the ontology only when there is an API to ask:
+        // inventory costs a token read and three HTTP calls, so it is not
+        // worth paying when the stack is stopped.
+        const inv =
+          found.state === "running"
+            ? await window.hermesAPI.helixFoundryInventory().catch(() => null)
+            : null;
+        const data = (inv?.data ?? null) as {
+          dataAccess?: string;
+          ontologyCount?: number | null;
+          connectorKinds?: string[];
+        } | null;
+        setFoundry({
+          state: found.state,
+          imagePinned: found.imagePinned,
+          containers: found.containers.length,
+          dataAccess: data?.dataAccess ?? null,
+          ontologyCount: data?.ontologyCount ?? null,
+          connectorKinds: data?.connectorKinds ?? [],
+        });
+      })
+      .catch(() => setFoundry(null));
   }, [loadToolsets, loadAgentReach]);
 
   async function handleToggle(
@@ -1051,6 +1085,95 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
             }}
           />
         ) : null}
+      </div>
+
+      {/* Helix Foundry — optional data-ontology sidecar. Read-only: the card
+          reports what Docker says about our compose project and, when the API
+          is reachable, what is actually in the ontology. Starting it is the
+          operator's compose, not this process (ManagedApp rule 4). */}
+      <div className="tools-section-divider" />
+      <div className="tools-agent-reach">
+        <div className="tools-agent-reach-header">
+          <h3 className="tools-agent-reach-title">
+            {t("tools.panels.foundry.title", {
+              defaultValue: "Helix Foundry (data ontology)",
+            })}
+          </h3>
+        </div>
+        <p className="tools-agent-reach-subtitle">
+          {t("tools.panels.foundry.subtitle", {
+            defaultValue:
+              "Optional. Connects your databases and documents into one ontology, traces every value back to its source row or quote, and answers questions with citations. Opt-in — it is never started for you and never reached from a chat turn.",
+          })}
+        </p>
+        <div className="tools-agent-reach-status">
+          {foundry === null ? (
+            <span className="tools-agent-reach-subtitle">
+              {t("tools.panels.foundry.probing", { defaultValue: "probing…" })}
+            </span>
+          ) : foundry.state === "running" && foundry.imagePinned ? (
+            <>
+              <span className="tools-agent-reach-installed">
+                <CheckCircle size={14} />{" "}
+                {t("tools.panels.foundry.running", {
+                  defaultValue: "Running, image pinned",
+                })}
+                {` — ${foundry.containers} containers`}
+              </span>
+              {foundry.dataAccess === "ok" ? (
+                <span className="tools-agent-reach-installed">
+                  <CheckCircle size={14} />{" "}
+                  {`${t("tools.panels.foundry.ontologies", {
+                    defaultValue: "Ontologies",
+                  })}: ${foundry.ontologyCount ?? 0}`}
+                  {foundry.connectorKinds.length > 0 &&
+                    ` — ${foundry.connectorKinds.length} ${t(
+                      "tools.panels.foundry.connectors",
+                      { defaultValue: "connectors available" },
+                    )}`}
+                </span>
+              ) : foundry.dataAccess ? (
+                <span className="tools-agent-reach-error">
+                  <AlertIcon size={14} />{" "}
+                  {`${t("tools.panels.foundry.dataBlocked", {
+                    defaultValue: "Not readable",
+                  })}: ${foundry.dataAccess}`}
+                </span>
+              ) : null}
+            </>
+          ) : foundry.state === "running" ? (
+            <span className="tools-agent-reach-error">
+              <AlertIcon size={14} />{" "}
+              {t("tools.panels.foundry.unpinned", {
+                defaultValue:
+                  "Running on an image that is not the pinned one — verify before use",
+              })}
+            </span>
+          ) : foundry.state === "no-docker" ? (
+            <span className="tools-agent-reach-not-installed">
+              <XCircle size={14} />{" "}
+              {t("tools.panels.foundry.noDocker", {
+                defaultValue: "Docker is not available",
+              })}
+            </span>
+          ) : (
+            <span className="tools-agent-reach-not-installed">
+              <XCircle size={14} />{" "}
+              {t("tools.panels.foundry.stopped", {
+                defaultValue: "Not running",
+              })}
+            </span>
+          )}
+        </div>
+        <p
+          className="tools-agent-reach-subtitle"
+          dangerouslySetInnerHTML={{
+            __html: t("tools.panels.foundry.hint", {
+              defaultValue:
+                "Start it with <code>docker compose -f agent-desktop/resources/foundry/compose.yaml up -d --wait</code>. It publishes the site, the S3 store and the REST API on loopback only; <code>down -v</code> deletes stored connector credentials.",
+            }),
+          }}
+        />
       </div>
 
       {/* Graphify — concept knowledge graph */}

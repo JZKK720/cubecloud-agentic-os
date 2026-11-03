@@ -211,6 +211,8 @@ import {
   type GraphifyDiscovery,
   type GraphifyVersionResult,
 } from "./graphify-probe";
+import { inspectFoundry, type FoundryDiscovery } from "./helix-foundry";
+import { createHelixFoundryApp } from "./managed-apps/helix-foundry";
 import {
   runEvalSuite,
   DEFAULT_EVAL_CASES,
@@ -3109,6 +3111,23 @@ function setupIPC(): void {
   ipcMain.handle(
     "graphify-version",
     (): GraphifyVersionResult => runGraphifyVersion(),
+  );
+
+  // Helix Foundry — optional, opt-in data-ontology sidecar
+  // (docs/plans/2026-11-02-helix-foundry-adoption-and-surface-consolidation-plan.md).
+  // `inspect` asks Docker whether the compose project is up; `inventory` asks
+  // the API what is in it. They are separate calls because inventory costs a
+  // token read plus three HTTP round-trips.
+  //
+  // There is deliberately no start/stop channel: ManagedApp rule 4 forbids a
+  // fabric-attach surface from driving another app's lifecycle, and the compose
+  // verbs stay in `helix-foundry.ts` for a future local-spawn variant.
+  ipcMain.handle(
+    "helix-foundry-inspect",
+    (): Promise<FoundryDiscovery> => inspectFoundry(),
+  );
+  ipcMain.handle("helix-foundry-inventory", () =>
+    createHelixFoundryApp().inventory(),
   );
 
   // Agent eval framework. Runs a set of task fixtures against the
