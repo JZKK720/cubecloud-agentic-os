@@ -361,3 +361,44 @@ describe("dispatch table delegate targets", () => {
     expect(byChannel.get("kanban-dispatch-once")?.fn).toBe("dispatchOnce");
   });
 });
+
+// `open-external` was the most-called unbridged capability in the app (11
+// renderer call sites) and every one returned notBridged, so every "open in
+// browser" / docs / issue link was dead in the container shell. The bridge now
+// honours it with window.open, gated by the SAME Electron-free allowlist the
+// desktop path uses - an unvalidated window.open is a script-injection
+// primitive, so this pins the block list as hard as the allow list.
+describe("open-external bridging", () => {
+  const src = readFileSync(
+    join(__dirname, "..", "console-backend", "generic-bridge.ts"),
+    "utf8",
+  );
+
+  it("has a manual handler", () => {
+    expect(src).toMatch(/case "open-external":/);
+  });
+
+  it("validates through the shared allowlist before opening", () => {
+    expect(src).toMatch(/case "open-external":[\s\S]{0,900}isAllowedExternalUrl/);
+    expect(src).toMatch(/case "open-external":[\s\S]{0,900}unsafe URL blocked/);
+  });
+
+  it("opens with noopener so the target cannot reach window.opener", () => {
+    expect(src).toMatch(/noopener,noreferrer/);
+    expect(src).toMatch(/win\.opener = null/);
+  });
+
+  it("keeps shell-metacharacter protocols out of the allowlist", async () => {
+    // The policy itself lives in security.ts; assert it directly so a loosened
+    // allowlist fails here rather than in production.
+    const { isAllowedExternalUrl } = await import("../src/main/security");
+    expect(isAllowedExternalUrl("https://example.com")).toBe(true);
+    expect(isAllowedExternalUrl("http://example.com")).toBe(true);
+    expect(isAllowedExternalUrl("mailto:a@b.com")).toBe(true);
+    expect(isAllowedExternalUrl("javascript:alert(1)")).toBe(false);
+    expect(isAllowedExternalUrl("file:///C:/Windows/System32/calc.exe")).toBe(false);
+    expect(isAllowedExternalUrl("vbscript:msgbox")).toBe(false);
+    expect(isAllowedExternalUrl("")).toBe(false);
+    expect(isAllowedExternalUrl(null)).toBe(false);
+  });
+});

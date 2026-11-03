@@ -619,6 +619,47 @@ its editor.
 
 ---
 
+## 4.9 The integration-pattern comparison, and the one gap it exposed (2026-11-03)
+
+This was outstanding from the previous pass. Comparing Foundry against the three
+surfaces that already work (Headroom, EverOS, CodeGraph) shows a consistent
+house style, and Foundry follows it — with a single exception that matters.
+
+| Surface | Main-process module | Supervision | Kernel channels | Dedicated panel |
+|---|---|---|---|---|
+| Headroom | `headroom.ts` + `-sidecar` + `-chat` + `-learn` + `-bundle` | `spawn`, start/stop/restart, log tail | 24 | `screens/Headroom/` |
+| EverOS | `everos.ts` + `-sidecar` | `spawn`, start/stop/restart, log tail | 12 | `screens/EverOS/` |
+| CodeGraph | `codegraph.ts` + `-runtime` | in-process runtime, open/close/search/impact/stats | 12 | `screens/CodeGraph/` |
+| **Helix Foundry** | `helix-foundry.ts` (24.3 KB) + `managed-apps/helix-foundry.ts` | `docker` compose, start/stop, log tail, health | **4** | **none — a card inside Tools** |
+
+**The shared contract holds.** All four: (1) put transport and process control
+in `src/main/<name>*.ts`, never in the renderer; (2) expose capability names
+through `console-backend` so the same call works in Electron and the browser
+shell; (3) surface a *status* read that must never throw (Foundry's
+`inspectFoundry` falls back to `/readyz`); (4) degrade instead of crashing.
+
+**The gap is the panel, and it is visible in the numbers.** The three working
+surfaces average **16 kernel channels and a dedicated sidebar view**. Foundry
+has **4 channels and a card**, so a card cannot express connector setup, sync
+state, ontology list, or generation progress. That is the same asymmetry §4.8
+already identified from the API side: the REST surface exists (proven —
+projects → tenants → ontologies → connectors → sync → generate), but the UI
+does not expose it.
+
+**Recommendation, unchanged in direction but now measured:** Phase 3 should
+build `screens/Foundry/` rather than growing the Tools card, and it needs
+roughly the same channel count as EverOS (≈12): inspect, start, stop, log-tail,
+list-projects, list-tenants, list-ontologies, list-connectors, create-connector,
+sync-connector, generate, generation-status. The card stays as the at-a-glance
+summary; the panel is where the work happens.
+
+Nothing else in the comparison argues for changing course. Foundry's
+`network_mode: service:pod` + `docker` supervision is *more* constrained than
+the sidecars' `spawn` model, which is why its lifecycle verbs already return
+`null` (rule 4) and why the compose file owns the topology.
+
+---
+
 ## 6. Consolidated roadmap
 
 | Phase | Work | Duration | Exit gate |
