@@ -21,7 +21,7 @@
 # ──────
 #   docker compose -f compose.stack.yaml -p cubecloud-stack up -d --wait
 #   open http://localhost:6770          # the console (browser shell)
-#   open http://localhost:3000          # Foundry's own UI
+#   open http://localhost:3900          # Foundry's own UI
 #
 # Both are loopback-only. `docker compose down -v` deletes the Foundry
 # `secrets` volume and with it every stored connector credential.
@@ -70,10 +70,10 @@ services:
     image: *site-image
     environment:
       HELIX_WFE_ORIGIN: http://pod:8081
-      FOUNDRY_ORIGIN: http://localhost:${FOUNDRY_PORT:-3000}
+      FOUNDRY_ORIGIN: http://localhost:${FOUNDRY_PORT:-3900}
       FOUNDRY_LOCAL_TOKEN_FILE: /secrets/site-token
     volumes: ["secrets:/secrets:ro"]
-    ports: ["127.0.0.1:${FOUNDRY_PORT:-3000}:3000"]
+    ports: ["127.0.0.1:${FOUNDRY_PORT:-3900}:3000"]
     depends_on:
       <<: *secrets-first
       foundry: { condition: service_healthy }
@@ -81,7 +81,7 @@ services:
 
   # Owns the shared namespace. Every other Foundry service joins it, and so
   # does the console below. Only two host ports exist in the whole project:
-  # the site (3000) and Foundry's S3 store (8333).
+  # the site (3900) and Foundry's S3 store (8333).
   pod:
     image: registry.k8s.io/pause:3.10
     ports:
@@ -170,7 +170,7 @@ services:
         && printf '{"identities":[{"name":"foundry","credentials":[{"accessKey":"foundry","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$secret" > /tmp/s3.json
         && exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1
         -s3 -s3.ip.bind=0.0.0.0 -s3.port=8333 -s3.config=/tmp/s3.json
-        -s3.allowedOrigins=http://localhost:${FOUNDRY_PORT:-3000}
+        -s3.allowedOrigins=http://localhost:${FOUNDRY_PORT:-3900}
         -master.volumeSizeLimitMB=1024 -volume.max=0
         -volume.port=8087
     volumes: ["storage:/data", "secrets:/secrets:ro"]

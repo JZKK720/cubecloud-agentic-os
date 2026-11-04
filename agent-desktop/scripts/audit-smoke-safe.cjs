@@ -63,6 +63,9 @@ const readOnly = [
   "openviking-probe", "weknora-probe",
   "workspace-agents-list", "workspace-console-url",
   "workspace-governance-elicitations", "workspace-governance-surfaces",
+  // Foundry reads: docker inspect + volume list + four REST GETs.
+  "helix-foundry-inspect", "helix-foundry-inventory",
+  "foundry-workspaces", "foundry-ontologies", "foundry-connector-kinds", "foundry-get",
   "workspace-probe", "workspace-probe-url",
   "workspace-provision-fingerprint",
   "workspace-sessions-list",
