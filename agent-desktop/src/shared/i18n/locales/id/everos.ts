@@ -57,4 +57,25 @@ export default {
     "searchFailed": "Pencarian gagal.",
     "recentFailed": "Tidak dapat memuat memori terkini."
   }
+,
+  windowsNote: {
+    title: "Catatan Windows",
+    body: "EverOS lokal terkelola mungkin masih memerlukan WSL atau host jarak jauh di Windows. Jika sidecar lokal gagal dijalankan, tetap gunakan layar ini terhadap URL dasar EverOS yang dihosting WSL atau jarak jauh."
+  },
+  sidecar: {
+    title: "Sidecar lokal",
+    body: "Proses EverOS terkelola yang mendengarkan di {{baseUrl}}.",
+    reason: "Alasan",
+    lastError: "Kesalahan terakhir",
+    pid: "PID",
+    port: "Port",
+    crashCount: "Crash",
+    uptime: "Waktu aktif",
+    start: "Mulai",
+    stop: "Hentikan",
+    restart: "Mulai ulang",
+    refreshLogs: "Muat ulang log",
+    clearLogs: "Bersihkan log",
+    logsSummary: "Ekor log ({{count}} baris)"
+  }
 };

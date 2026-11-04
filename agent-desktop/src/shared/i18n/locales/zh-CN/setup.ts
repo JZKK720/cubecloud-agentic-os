@@ -1,17 +1,29 @@
+// zh-CN — setup
 export default {
-  // V2.10.44
   errorOpenClawImportUnavailable: "OpenClaw 导入功能尚不可用。",
   title: "设置你的 AI 提供商",
   subtitle: "选择提供商并完成配置即可开始使用",
   providerCards: {
-    openrouter: { name: "OpenRouter", desc: "200+ 模型", tag: "推荐" },
-    anthropic: { name: "Anthropic", desc: "Claude 模型", tag: "" },
-    openai: { name: "OpenAI", desc: "GPT 模型", tag: "" },
+    openrouter: {
+      name: "OpenRouter",
+      desc: "200+ 模型",
+      tag: "推荐"
+    },
+    anthropic: {
+      name: "Anthropic",
+      desc: "Claude 模型",
+      tag: ""
+    },
+    openai: {
+      name: "OpenAI",
+      desc: "GPT 模型",
+      tag: ""
+    },
     local: {
       name: "本地 / OpenAI 兼容",
       desc: "LM Studio、Ollama、Groq、DeepSeek、Together 等",
-      tag: "任意 OpenAI 兼容 API",
-    },
+      tag: "任意 OpenAI 兼容 API"
+    }
   },
   localPresets: {
     lmstudio: "LM Studio",
@@ -24,7 +36,7 @@ export default {
     together: "Together AI",
     fireworks: "Fireworks",
     cerebras: "Cerebras",
-    mistral: "Mistral",
+    mistral: "Mistral"
   },
   serverPreset: "服务器预设",
   localGroupLabel: "本地服务",
@@ -43,8 +55,7 @@ export default {
   continue: "继续",
   saving: "保存中...",
   apiKeyLabel: "{{provider}} API Key",
-  noApiKeyRequired:
-    "{{provider}} 不需要 API Key。Hermes 会使用本机 CLI/OAuth 配置。",
+  noApiKeyRequired: "{{provider}} 不需要 API Key。Hermes 会使用本机 CLI/OAuth 配置。",
   localNoKeyNeeded: "无需 API Key",
   localLlm: "本地模型",
   modelBaseUrlPlaceholder: "http://localhost:1234/v1",
@@ -71,4 +82,6 @@ export default {
   openclawNotDetected: "本机未检测到。",
   cliSectionEmpty: "未检测到任何 agent。请安装 Claude Code、Codex、Gemini CLI、OpenCode 等支持的 CLI 后点击重新扫描。",
   cliSectionPathHint: "若 CLI 仍显示缺失，请确认其 bin 目录已加入 Agent Desktop 继承的 PATH。",
-} as const;
+  launching: "正在启动…",
+  opening: "正在打开…"
+};

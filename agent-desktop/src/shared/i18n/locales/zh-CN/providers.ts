@@ -1,3 +1,4 @@
+// zh-CN — providers
 export default {
   title: "提供商",
   subtitle: "配置 LLM 提供商、API 密钥和凭据池",
@@ -13,5 +14,6 @@ export default {
     qwenDesc: "使用您的 Qwen 订阅",
     geminiDesc: "使用您的 Google AI Pro / Gemini 套餐",
     minimaxDesc: "使用您的 MiniMax 订阅",
-  },
-} as const;
+    nousDesc: "使用你的 Nous Portal 订阅登录"
+  }
+};

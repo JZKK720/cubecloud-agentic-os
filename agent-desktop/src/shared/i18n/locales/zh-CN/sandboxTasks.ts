@@ -1,9 +1,7 @@
-// Sandbox Tasks 屏幕字符串 — 简体中文
-
+// zh-CN — sandboxTasks
 export default {
   title: "沙箱任务",
-  subtitle:
-    "向 IronClaw WASM 沙箱网关派发任务。工具调用在隔离的沙箱容器中执行。",
+  subtitle: "向 IronClaw WASM 沙箱网关派发任务。工具调用在隔离的沙箱容器中执行。",
   gatewayUrl: "IronClaw 网关地址",
   bearerToken: "Bearer 令牌（可选）",
   connect: "连接",
@@ -19,4 +17,5 @@ export default {
   failed: "失败",
   reply: "回复",
   toolCalls: "工具调用（WASM 沙箱）",
-} as const;
+  tokenRequiredHint: "网关可达。请添加网关令牌并重新连接以加载模型。"
+};

@@ -1,3 +1,4 @@
+// zh-CN — models
 export default {
   title: "模型",
   searchPlaceholder: "搜索模型...",
@@ -11,8 +12,7 @@ export default {
   baseUrlPlaceholder: "http://localhost:1234/v1",
   subtitle: "管理你的模型库。这些模型会出现在聊天页面的模型选择器中。",
   addModel: "添加模型",
-  emptyHint:
-    "在这里添加模型后,就能在聊天页面的模型选择器中使用。你在设置页配置的模型也会自动加入这里。",
+  emptyHint: "在这里添加模型后,就能在聊天页面的模型选择器中使用。你在设置页配置的模型也会自动加入这里。",
   editModel: "编辑模型",
   update: "更新",
   deleteModelTitle: "删除模型",
@@ -21,15 +21,12 @@ export default {
   nameRequired: "名称和模型 ID 为必填项",
   customProviderHint: "仅在自定义或本地提供商时需要填写",
   apiKeyLabel: "API Key",
-  apiKeyHint:
-    "保存为环境变量。会按 URL 匹配对应的环境变量名,否则使用 CUSTOM_API_KEY。",
+  apiKeyHint: "保存为环境变量。会按 URL 匹配对应的环境变量名,否则使用 CUSTOM_API_KEY。",
   pillActive: "当前",
   pillKeyLinked: "已绑定 API 密钥",
   pillKeyMissing: "未设置 API 密钥",
-  // V2.10.60: Local-LLM detection
   scanLocal: "检测本地服务",
-  scanLocalHelp:
-    "在回环地址 (127.0.0.1 / ::1) 上探测 Ollama 和 LM Studio 的常用端口。默认不扫描局域网主机 — 局域网请用自定义 URL。",
+  scanLocalHelp: "在回环地址 (127.0.0.1 / ::1) 上探测 Ollama 和 LM Studio 的常用端口。默认不扫描局域网主机 — 局域网请用自定义 URL。",
   scanning: "正在扫描…",
   localFound: "已发现",
   localFoundNone: "回环地址上未发现本地 LLM 运行时",
@@ -43,4 +40,5 @@ export default {
   healthLatencyMs: "{{ms}} 毫秒",
   healthProbeFailed: "检测失败",
   runAgain: "重新检测",
-} as const;
+  freeBadge: "（免费）"
+};

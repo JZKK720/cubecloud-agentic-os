@@ -1,5 +1,5 @@
-﻿export default {
-  // V2.10.44
+// zh-CN — settings
+export default {
   errorOpenClawImportUnavailable: "OpenClaw 导入功能尚不可用。",
   errorHostAndUsernameRequired: "请填写主机和用户名",
   errorPleaseEnterUrl: "请输入 URL",
@@ -11,7 +11,7 @@
     privacy: "隐私",
     credentialPool: "凭据池",
     dataLocation: "数据位置",
-    profiles: "配置文件",
+    profiles: "配置文件"
   },
   dataLocation: {
     path: "数据文件夹",
@@ -20,7 +20,7 @@
     opening: "正在打开…",
     copyPath: "复制路径",
     copied: "已复制",
-    unavailable: "（路径尚未加载）",
+    unavailable: "（路径尚未加载）"
   },
   profiles: {
     hint: "在不同隔离的数据、会话和 MCP 服务器集合之间切换。仅在本地模式下可用。",
@@ -37,7 +37,7 @@
     clone: "克隆当前配置文件的数据",
     create: "创建",
     creating: "正在创建…",
-    cancel: "取消",
+    cancel: "取消"
   },
   profileNameRequired: "请填写配置文件名称",
   profileCreateFailed: "无法创建配置文件",
@@ -47,19 +47,16 @@
     disclosure: {
       uuid: "仅存储在本设备上的每次安装的随机标识符（不包含姓名、电子邮件或账户信息）。",
       platform: "您的操作系统、Electron 版本和 Node.js 版本。",
-      navigation:
-        "您在应用内打开了哪些界面（例如聊天、会话、设置）。不会收集任何聊天内容、提示词、模型响应或文件内容。",
-      endpoint:
-        "数据将发送至 eu.i.posthog.com（PostHog 欧盟云）。已禁用会话录制和页面浏览自动捕获。",
-      notCollected:
-        "永不收集：聊天消息、文件路径、API 密钥、模型配置、账户凭据。",
-    },
+      navigation: "您在应用内打开了哪些界面（例如聊天、会话、设置）。不会收集任何聊天内容、提示词、模型响应或文件内容。",
+      endpoint: "数据将发送至 eu.i.posthog.com（PostHog 欧盟云）。已禁用会话录制和页面浏览自动捕获。",
+      notCollected: "永不收集：聊天消息、文件路径、API 密钥、模型配置、账户凭据。"
+    }
   },
   theme: {
     label: "主题",
     system: "跟随系统",
     light: "浅色",
-    dark: "深色",
+    dark: "深色"
   },
   language: {
     label: "语言",
@@ -69,7 +66,7 @@
     spanish: "Español",
     chinese: "中文",
     portuguese: "葡萄牙语",
-    hint: "选择界面语言",
+    hint: "选择界面语言"
   },
   notDetected: "未检测到",
   updatedSuccessfully: "更新成功！",
@@ -94,8 +91,7 @@
   discoveryNoKey: "请在 .env 中设置此提供商的 API Key 以加载可用模型列表",
   discoveryError: "无法获取提供商的模型列表 — 你仍可手动输入模型名",
   customBaseUrlHint: "兼容 OpenAI 的 API 地址",
-  poolHint:
-    "为同一提供商添加多个 API Key,以便自动轮换和负载均衡。Hermes 会在它们之间轮流使用。",
+  poolHint: "为同一提供商添加多个 API Key,以便自动轮换和负载均衡。Hermes 会在它们之间轮流使用。",
   add: "添加",
   remove: "移除",
   keyLabel: "密钥",
@@ -117,8 +113,7 @@
   running: "运行中...",
   debugDump: "调试转储",
   migrationDetected: "检测到 OpenClaw 安装",
-  migrationDesc:
-    "在 <code>{{path}}</code> 发现 OpenClaw。你可以将配置、API Key、会话和技能迁移到 Hermes。",
+  migrationDesc: "在 <code>{{path}}</code> 发现 OpenClaw。你可以将配置、API Key、会话和技能迁移到 Hermes。",
   migrationDismiss: "不再显示",
   migrating: "迁移中...",
   migrateToHermes: "迁移到 Hermes",
@@ -132,50 +127,44 @@
   modeLocalHint: "使用本机安装的本地运行时",
   modeRemoteHint: "连接到网络或云服务器上的 Cubecloud 兼容 API",
   remoteUrl: "远程服务器地址",
-  remoteUrlHint:
-    "Cubecloud 兼容 API 服务器地址（需开放 /health 和 /v1/chat/completions）",
+  remoteUrlHint: "Cubecloud 兼容 API 服务器地址（需开放 /health 和 /v1/chat/completions）",
   remoteApiKey: "API 密钥",
-  remoteApiKeyHint:
-    "与远程主机上的 API_SERVER_KEY 匹配。如果服务器接受未认证的请求，可以留空。",
+  remoteApiKeyHint: "与远程主机上的 API_SERVER_KEY 匹配。如果服务器接受未认证的请求，可以留空。",
   testingConnection: "测试中...",
   testConnection: "测试连接",
   save: "保存",
   serverConfigTitle: "服务器配置",
-  serverConfigHint:
-    "你已连接到远程运行时。模型选择、提供商 API Key 和凭据均在服务器的 <code>~/.hermes/.env</code> 和 <code>config.yaml</code> 中管理。请在主机上编辑（例如 <code>docker exec -it hermes vi /opt/data/.env</code>）然后重启容器。",
+  serverConfigHint: "你已连接到远程运行时。模型选择、提供商 API Key 和凭据均在服务器的 <code>~/.hermes/.env</code> 和 <code>config.yaml</code> 中管理。请在主机上编辑（例如 <code>docker exec -it hermes vi /opt/data/.env</code>）然后重启容器。",
   connectionMode: "模式",
   switchedToLocal: "已切换到本地模式",
-
-
-  // Schema packs (V2 Step 13 — gbrain)
   schemas: {
-  sectionTitle: "模式包",
-  sectionHint: "模式包声明知识库识别的页面类型。活动包也驱动综合路由。",
-  activePack: "活动包",
-  version: "v{{version}}",
-  activate: "激活",
-  currentActive: "当前活动",
-  types: "类型 ({{count}})",
-  globalTags: "全局标签",
-  noTags: "(无全局标签)",
-  inferTitle: "试一试: 从路径推断页面类型",
-  inferPlaceholder: "people/alice.md",
-  inferButton: "推断类型",
-  inferResult: "类型: {{type}}",
+    sectionTitle: "模式包",
+    sectionHint: "模式包声明知识库识别的页面类型。活动包也驱动综合路由。",
+    activePack: "活动包",
+    version: "v{{version}}",
+    activate: "激活",
+    currentActive: "当前活动",
+    types: "类型 ({{count}})",
+    globalTags: "全局标签",
+    noTags: "(无全局标签)",
+    inferTitle: "试一试: 从路径推断页面类型",
+    inferPlaceholder: "people/alice.md",
+    inferButton: "推断类型",
+    inferResult: "类型: {{type}}"
   },
-
-  // Careful guard (V2 Step 9 — gstack /careful)
   careful: {
-  title: "确认破坏性命令",
-  subtitle: "计划主体包含看起来具有破坏性的 shell 命令。分派前请确认。",
-  patternLabel: "匹配的模式",
-  reasonLabel: "为什么这很危险",
-  alternativeLabel: "更安全的替代方案",
-  confirm: "仍要分派",
-  cancel: "取消分派",
-  blockTitle: "已阻止的命令",
-  blockReason: "此命令在阻止列表中,无法分派。",
-  // V2.10.44
-  noDestructiveCommands: "正文中未发现破坏性命令。",
-  singleCommand: "单条命令",
-  },} as const;
+    title: "确认破坏性命令",
+    subtitle: "计划主体包含看起来具有破坏性的 shell 命令。分派前请确认。",
+    patternLabel: "匹配的模式",
+    reasonLabel: "为什么这很危险",
+    alternativeLabel: "更安全的替代方案",
+    confirm: "仍要分派",
+    cancel: "取消分派",
+    blockTitle: "已阻止的命令",
+    blockReason: "此命令在阻止列表中,无法分派。",
+    noDestructiveCommands: "正文中未发现破坏性命令。",
+    singleCommand: "单条命令"
+  },
+  migrationComplete: "迁移完成。",
+  migrationFailed: "迁移失败。"
+};

@@ -1,13 +1,120 @@
-// English-copy fallback. The repo-localized set
-// is en + zh-CN; for the other 6 locales the source of
-// truth lives in en/headroom.ts and the locale files
-// re-export it so operators always see real strings
-// without empty UI. Native-speaker review is a follow-up.
-
-import en from "../en/headroom";
-
+// pt-BR — headroom
 export default {
-  quickStart: {
-    ...en.quickStart,
+  eyebrow: "Compressão de contexto",
+  title: "Headroom",
+  summary: "Meça e comprima o que o agente envia upstream. O modo auditoria relata a economia sem reescrever requisições; o modo otimizar aplica as transformações.",
+  config: {
+    title: "Conexão",
+    body: "Onde o proxy Headroom escuta e como se autentica. A chave fica apenas no perfil local.",
+    baseUrl: "URL base",
+    apiKey: "Chave de API",
+    mode: "Modo",
+    edit: "Editar conexão",
+    cancel: "Cancelar",
+    save: "Salvar"
   },
-} as const;
+  health: {
+    title: "Saúde do proxy",
+    reachable: "Acessível",
+    probing: "Verificando…",
+    unreachable: "Inacessível"
+  },
+  stats: {
+    title: "Economia",
+    requests: "Requisições",
+    tokensSaved: "Tokens economizados",
+    avgSavings: "Economia média",
+    ccrEntries: "Entradas de cache",
+    uptime: "Tempo ativo"
+  },
+  sidecar: {
+    title: "Sidecar local",
+    body: "Processo gerenciado escutando em {{baseUrl}}.",
+    reason: "Motivo",
+    lastError: "Último erro",
+    pid: "PID",
+    port: "Porta",
+    mode: "Modo",
+    crashCount: "Falhas",
+    uptime: "Tempo ativo",
+    start: "Iniciar",
+    stop: "Parar",
+    restart: "Reiniciar",
+    refreshLogs: "Atualizar logs",
+    clearLogs: "Limpar logs",
+    logsSummary: "Fim do log ({{count}} linhas)"
+  },
+  compress: {
+    title: "Teste de compressão",
+    body: "Cole uma requisição, log ou pacote de código real para ver quanto o Headroom economizaria antes de você habilitar.",
+    input: "Entrada",
+    placeholder: "Cole um log, um arquivo de código ou um corpo de requisição…",
+    run: "Executar teste",
+    compressing: "Comprimindo…",
+    compressed: "Saída comprimida",
+    tokensBefore: "Antes",
+    tokensAfter: "Depois",
+    saved: "economizados"
+  },
+  retrieve: {
+    title: "Consulta de cache",
+    body: "Recupere um payload comprimido anteriormente pela chave de cache.",
+    key: "Chave de cache",
+    run: "Recuperar",
+    retrieving: "Recuperando…",
+    notFound: "Nenhuma entrada armazenada nessa chave."
+  },
+  learn: {
+    title: "Aprender",
+    body: "Minere sessões passadas em busca de contexto repetido e proponha compressões. Nada é reescrito até você confirmar uma proposta.",
+    projectPath: "Projeto",
+    model: "Modelo",
+    agent: "Agente",
+    targets: "Alvos",
+    run: "Executar aprendizado",
+    running: "Aprendendo…",
+    stop: "Parar",
+    reportSummary: "{{sessionCount}} sessões, {{proposalCount}} propostas, {{durationSec}}s",
+    noProposals: "Nenhum contexto compressível nessas sessões.",
+    commit: "Confirmar {{count}} propostas",
+    committing: "Confirmando…",
+    apply: "Aplicar",
+    applying: "Aplicando…",
+    revert: "Reverter",
+    reverting: "Revertendo…",
+    diffSummary: "{{count}} arquivos alterados",
+    rawOutput: "Saída bruta"
+  },
+  quickStart: {
+    title: "Início rápido",
+    body: "Comece em modo auditoria, valide a economia com o teste de compressão e mude para otimizar quando o proxy estiver saudável e os resultados fizerem sentido.",
+    step1: "Aponte a URL base para um proxy Headroom em execução ou inicie o sidecar local abaixo.",
+    step2: "Mantenha o modo auditoria primeiro, para o Headroom medir antes de reescrever requisições.",
+    step3: "Teste com um log ou pacote de código real antes de habilitar no fluxo diário.",
+    currentTarget: "Alvo atual: {{url}}",
+    notReachable: "O Headroom ainda não está acessível. Inicie o sidecar ou edite a URL base.",
+    startSidecar: "Iniciar sidecar local",
+    editConnection: "Editar conexão",
+    copyInstall: "Copiar comando de instalação",
+    copyCommand: "Copiar comando",
+    installHint: "Execute isto em um terminal para instalar o runtime do Headroom. O desktop não instala por você.",
+    installCommand: "pip install \"headroom-ai[all]\"",
+    firstRunTitle: "Configuração inicial",
+    firstRunBody: "O Headroom é um proxy local de compressão de contexto. Escolha um modo para começar.",
+    modeAudit: "Auditoria",
+    modeAuditHint: "Somente medir — sem reescrever requisições.",
+    modeOptimize: "Otimizar",
+    modeOptimizeHint: "Aplicar transformações quando a economia fizer sentido.",
+    dismiss: "Ocultar este cartão",
+    reset: "Redefinir início rápido",
+    collapsedSummary: "Início rápido oculto. Abra a qualquer momento para repetir o percurso auditoria → teste → otimizar.",
+    switchToOptimize: "A economia parece boa. Mude para otimizar para comprimir de fato.",
+    switchingToOptimize: "Alternando…",
+    switchMode: "Mudar para otimizar",
+    learnWhy: "Por que isso importa",
+    learnWhyBody: "No modo auditoria o Headroom mede a economia mas nunca reescreve requisições. No modo otimizar ele aplica as transformações. Comece em auditoria, valide e então mude."
+  },
+  errorChooseProjectFolder: "Escolha uma pasta de projeto primeiro.",
+  errorPickOneProposal: "Escolha ao menos uma proposta para confirmar.",
+  errorHeadroomLearnFailed: "headroom learn falhou."
+};

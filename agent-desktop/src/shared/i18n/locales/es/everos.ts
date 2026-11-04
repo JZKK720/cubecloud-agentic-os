@@ -57,4 +57,25 @@ export default {
     "searchFailed": "Búsqueda fallida.",
     "recentFailed": "No se pudieron listar las memorias recientes."
   }
+,
+  windowsNote: {
+    title: "Nota sobre Windows",
+    body: "El EverOS local gestionado puede seguir requiriendo WSL o un host remoto en Windows. Si el sidecar local no arranca, sigue usando esta pantalla con una URL base de EverOS alojada en WSL o remota."
+  },
+  sidecar: {
+    title: "Sidecar local",
+    body: "Proceso EverOS gestionado escuchando en {{baseUrl}}.",
+    reason: "Motivo",
+    lastError: "Último error",
+    pid: "PID",
+    port: "Puerto",
+    crashCount: "Fallos",
+    uptime: "Tiempo activo",
+    start: "Iniciar",
+    stop: "Detener",
+    restart: "Reiniciar",
+    refreshLogs: "Actualizar registros",
+    clearLogs: "Limpiar registros",
+    logsSummary: "Final del registro ({{count}} líneas)"
+  }
 };

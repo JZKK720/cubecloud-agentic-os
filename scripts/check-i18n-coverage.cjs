@@ -24,17 +24,51 @@ const STRICT = process.argv.includes('--strict');
 // Match 'key' or "key" lines that look like i18n keys (followed by
 // a colon, but NOT a colon-then-//, which is a comment).  Dot or no
 // dot both pass — the key tree is the union.
-const KEY_LINE = /^[ \t]+(['"`])([A-Za-z0-9_.\-]+)\1\s*:\s*(?!\/\/)/gm;
+// A key is either quoted ('ns.key': "…") or a bare identifier (ns: { … } or
+// key: "…"). The original pattern only matched the quoted form, so a locale
+// file written with plain object syntax reported every one of its keys as
+// missing — the checker said `everos:14` for a file that had all 14.
+const KEY_LINE = /^[ \t]+(?:(['"`])([A-Za-z0-9_.\-]+)\1|([A-Za-z_][A-Za-z0-9_]*))\s*:\s*(?!\/\/)/gm;
+
+/**
+ * Flatten a locale file into dotted keys by actually evaluating the module.
+ *
+ * The previous implementation matched key-like lines with a regex, which cannot
+ * see nesting: `{ quickStart: { title: … } }` yielded `quickStart` but not
+ * `quickStart.title`, and a file written with bare identifiers yielded nothing
+ * at all. Both directions of error were measured — it reported `everos:14`
+ * missing for a file that had all 14, and simultaneously under-reported
+ * headroom by 10 keys. Evaluating the file (it is a plain object literal) makes
+ * the comparison exact.
+ */
+function flattenLocale(src) {
+  const out = new Set();
+  const walk = (node, prefix) => {
+    for (const [k, v] of Object.entries(node || {})) {
+      const key = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === "object" && !Array.isArray(v)) walk(v, key);
+      else out.add(key);
+    }
+  };
+  walk(src, "");
+  return out;
+}
 
 function collectKeys(file) {
-  const text = fs.readFileSync(file, 'utf8');
-  const out = new Set();
-  let m;
-  KEY_LINE.lastIndex = 0;
-  while ((m = KEY_LINE.exec(text))) {
-    out.add(m[2]);
+  const text = fs.readFileSync(file, "utf8");
+  // Strip `export default`, `as const`, and line comments, then evaluate.
+  const body = text
+    .replace(/export\s+default\s+/g, "module.exports = ")
+    .replace(/\s+as\s+const\b/g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+  const mod = { exports: {} };
+  try {
+    // eslint-disable-next-line no-new-func
+    new Function("module", "exports", body)(mod, mod.exports);
+  } catch {
+    return new Set();
   }
-  return out;
+  return flattenLocale(mod.exports);
 }
 
 const srcDir = path.join(LOCALES_DIR, SOURCE_LOCALE);

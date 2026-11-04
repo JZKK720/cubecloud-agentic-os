@@ -1,3 +1,4 @@
+// zh-CN — navigation
 export default {
   chat: "聊天",
   sessions: "会话",
@@ -23,4 +24,9 @@ export default {
   plans: "Plans",
   mcp: "MCP",
   settings: "设置",
-} as const;
+  group: {
+    work: "工作",
+    configure: "配置",
+    platform: "平台"
+  }
+};

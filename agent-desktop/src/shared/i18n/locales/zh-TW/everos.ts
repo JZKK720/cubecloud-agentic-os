@@ -58,4 +58,25 @@ export default {
     "recentFailed": "無法列出最近的記憶。"
   },
   "body": "EverOS 預設執行於 http://localhost:1995。設定後,所有需要長期記憶的操作都會指向該位址。"
+,
+  windowsNote: {
+    title: "Windows 提示",
+    body: "受管的本地 EverOS 在 Windows 上仍可能需要 WSL 或遠端主機。如果本地 sidecar 啟動失敗，請繼續使用此介面對接 WSL 託管或遠端的 EverOS 基礎 URL。"
+  },
+  sidecar: {
+    title: "本機 sidecar",
+    body: "正在監聽 {{baseUrl}} 的受管 EverOS 程序。",
+    reason: "原因",
+    lastError: "最近錯誤",
+    pid: "PID",
+    port: "連接埠",
+    crashCount: "當機次數",
+    uptime: "運作時間",
+    start: "啟動",
+    stop: "停止",
+    restart: "重新啟動",
+    refreshLogs: "重新整理日誌",
+    clearLogs: "清除日誌",
+    logsSummary: "日誌尾端（{{count}} 行）"
+  }
 };

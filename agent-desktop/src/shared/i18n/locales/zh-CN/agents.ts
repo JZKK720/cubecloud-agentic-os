@@ -1,3 +1,4 @@
+// zh-CN — agents
 export default {
   title: "档案",
   subtitle: "每个档案都是独立的 Hermes 工作区，拥有自己的配置、记忆和技能",
@@ -19,4 +20,6 @@ export default {
   deleteTitle: "删除代理",
   auto: "自动",
   local: "本地",
-} as const;
+  empty: "尚无智能体配置",
+  emptyHint: "新建一个配置以开始使用独立的 Hermes 工作区。"
+};

@@ -57,4 +57,25 @@ export default {
     "searchFailed": "搜索失败。",
     "recentFailed": "无法列出最近的记忆。"
   }
+,
+  windowsNote: {
+    title: "Windows 提示",
+    body: "受管本地 EverOS 在 Windows 上仍可能需要 WSL 或远程主机。如果本地 sidecar 启动失败，请继续使用此界面对接 WSL 托管或远程的 EverOS 基础 URL。"
+  },
+  sidecar: {
+    title: "本地 sidecar",
+    body: "正在监听 {{baseUrl}} 的受管 EverOS 进程。",
+    reason: "原因",
+    lastError: "最近错误",
+    pid: "PID",
+    port: "端口",
+    crashCount: "崩溃次数",
+    uptime: "运行时长",
+    start: "启动",
+    stop: "停止",
+    restart: "重启",
+    refreshLogs: "刷新日志",
+    clearLogs: "清除日志",
+    logsSummary: "日志尾部（{{count}} 行）"
+  }
 };

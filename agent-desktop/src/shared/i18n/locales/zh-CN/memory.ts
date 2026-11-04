@@ -1,40 +1,38 @@
-﻿export default {
-  // V2.10.44
+// zh-CN — memory
+export default {
   errorKeyAndInsightRequired: "请填写 Key 和洞察。",
   wiki: {
     setUpYourKnowledgeBase: "设置你的知识库",
     editThisPage: "编辑此页",
-    allTypes: "全部类型",
+    allTypes: "全部类型"
   },
   title: "记忆",
-  subtitle: "Hermes 鍦ㄤ笉鍚屼細璇濅箣闂磋浣忕殑鍏充簬浣犲拰鐜鐨勪俊鎭€?",
+  subtitle: "Hermes 在不同会话之间记住的关于你和环境的信息。",
   sessions: "会话",
   messages: "消息",
   memories: "记忆",
   providersTitle: "记忆提供商",
   agentMemory: "代理记忆",
   userProfile: "用户画像",
-  entries: "{{count}} 鏉¤褰?",
+  entries: "{{count}} 条记录",
   addMemory: "添加记忆",
   addFailed: "添加记录失败",
   updateFailed: "更新记录失败",
   saveFailed: "保存失败",
   entriesPlaceholder: "渚嬪锛氱敤鎴峰亸濂戒娇鐢?TypeScript銆傚缁堜娇鐢ㄤ弗鏍兼ā寮忋€?",
-  userProfilePlaceholder:
-    "渚嬪锛氬鍚?Alex銆傝祫娣卞紑鍙戣€呫€傚亸濂界畝娲佸洖绛斻€備娇鐢?macOS 鍜?zsh銆傛椂鍖猴細PST銆?",
-  noProvidersFound: "鏈湪褰撳墠瀹夎涓壘鍒颁换浣曞閮ㄨ蹇嗘彁渚涘晢銆?",
+  userProfilePlaceholder: "渚嬪锛氬鍚?Alex銆傝祫娣卞紑鍙戣€呫€傚亸濂界畝娲佸洖绛斻€備娇鐢?macOS 鍜?zsh銆傛椂鍖猴細PST銆?",
+  noProvidersFound: "未在当前安装中找到任何外部记忆提供商。",
   openProviderWebsite: "打开提供商网站",
-  noMemoriesYet: "杩樻病鏈夎蹇嗐€侶ermes 浼氬湪浣犺亰澶╂椂淇濆瓨閲嶈淇℃伅銆?",
+  noMemoriesYet: "尚无记忆。你聊天时 Hermes 会保存重要信息。",
   noMemoryEntries: "暂无记忆条目。",
-  noToolsetsFound: "鏈壘鍒板伐鍏烽泦銆?",
-  addManuallyHint: "浣犱篃鍙互浣跨敤涓婇潰鐨勬寜閽墜鍔ㄦ坊鍔犺蹇嗐€?",
+  noToolsetsFound: "未找到工具集。",
+  addManuallyHint: "你也可以使用上面的按钮手动添加记忆。",
   userProfileHint: "鍛婅瘔 Hermes 鍏充簬浣犵殑淇℃伅 鈥?濮撳悕銆佽鑹层€佸亸濂姐€佹矡閫氶鏍笺€?",
-  providersHint:
-    "鍙彃鎷旂殑璁板繂鎻愪緵鍟嗕负 Hermes 鎻愪緵楂樼骇闀挎湡璁板繂銆傚唴缃蹇?涓婃柟)濮嬬粓涓庢墍閫夋彁渚涘晢涓€璧锋縺娲汇€?",
+  providersHint: "可插拔的记忆提供商为 Hermes 提供高级长期记忆。内置项（上方）始终与所选提供商一起激活。",
   providersHintActive: "当前激活: <strong>{{provider}}</strong>",
-  providersHintInactive: "娌℃湁澶栭儴鎻愪緵鍟嗘縺娲?鈥?浠呬娇鐢ㄥ唴缃蹇嗐€?",
+  providersHintInactive: "没有启用外部提供商——仅使用内置记忆。",
   enterEnvKey: "输入 {{key}}",
-  chars: "{{count}} 瀛楃",
+  chars: "{{count}} 字符",
   cancel: "取消",
   save: "保存",
   edit: "编辑",
@@ -45,22 +43,19 @@
   active: "已激活",
   deactivate: "停用",
   activating: "激活中...",
-  activate: "激活",  wikiTab: "知识库",
+  activate: "激活",
+  wikiTab: "知识库",
   learningsTab: "学习记录",
-
   providers: {
-    honcho: "鍩轰簬 AI 鐨勮法浼氳瘽鐢ㄦ埛鐢诲儚寤烘ā锛屾敮鎸佽京璇侀棶绛斿拰璇箟鎼滅储",    hindsight: "闀挎湡璁板繂锛屽叿鏈夌煡璇嗗浘璋卞拰澶氱瓥鐣ユ绱㈠姛鑳?",
+    honcho: "基于 AI 的跨会话用户画像建模，支持辩证问答和语义搜索",
+    hindsight: "长期记忆，具有知识图谱和多策略检索功。",
     mem0: "鏈嶅姟绔?LLM 浜嬪疄鎻愬彇锛屾敮鎸佽涔夋悳绱㈠拰鑷姩鍘婚噸",
-    retaindb: "浜戠璁板繂 API锛屾敮鎸佹贩鍚堟悳绱㈠拰 7 绉嶈蹇嗙被鍨?",
+    retaindb: "云端记忆 API，支持混合搜索和 7 种记忆类。",
     supermemory: "语义长期记忆，支持档案回忆和实体提取",
-    holographic:
-      "鏈湴 SQLite 浜嬪疄瀛樺偍锛屾敮鎸?FTS5 鎼滅储鍜屼俊浠昏瘎鍒嗭紙鏃犻渶 API Key锛?",
+    holographic: "鏈湴 SQLite 浜嬪疄瀛樺偍锛屾敮鎸?FTS5 鎼滅储鍜屼俊浠昏瘎鍒嗭紙鏃犻渶 API Key锛?",
     openviking: "浼氳瘽绠＄悊鐨勮蹇嗭紝鏀寔鍒嗗眰妫€绱㈠拰鐭ヨ瘑娴忚",
-
-    byterover: "通过 brv CLI 进行分层检索的持久化知识树",
+    byterover: "通过 brv CLI 进行分层检索的持久化知识树"
   },
-
-  // Learnings (V2 Step 10 — gstack /learn)
   learnings: {
     subtitle: "跨会话观察到的持久模式、陷阱和偏好。",
     empty: "尚无学习记录。产生时会自动追加到这里。",
@@ -75,7 +70,7 @@
       avgConfidence: "平均置信度 {{value}}",
       byType: "按类型",
       bySource: "按来源",
-      topKeys: "热门键",
+      topKeys: "热门键"
     },
     add: "添加学习",
     addTitle: "添加一条学习",
@@ -100,11 +95,9 @@
     noSearchResults: "没有符合当前筛选条件的学习记录。",
     staleness: {
       label: "过期",
-      empty: "没有过期的学习记录。",
-    },
+      empty: "没有过期的学习记录。"
+    }
   },
-
-  // Knowledge (V2 Step 14 — gbrain knowledge MCP)
   knowledge: {
     searchPlaceholder: "在知识库中搜索…",
     search: "搜索",
@@ -124,6 +117,34 @@
     sourcesTitle: "来源 ({{count}})",
     freshness: "新鲜度: {{when}}",
     noSynthesis: "运行综合以查看大脑层的回答。",
-    citation: "引用",
+    citation: "引用"
   },
-} as const;
+  wikiEditor: {
+    noChanges: "没有需要保存的更改。",
+    saveFailed: "页面保存失败。",
+    saved: "已保存。",
+    discardConfirm: "你有未保存的更改。是否放弃并关闭编辑器？",
+    newFile: "新建页面",
+    unsaved: "未保存",
+    modeEdit: "编辑",
+    modeSplit: "分栏",
+    modePreview: "预览",
+    undoHint: "撤销（Ctrl+Z）",
+    closeHint: "关闭（Esc）",
+    conflictTitle: "磁盘上的页面已更改",
+    conflictBody: "你开始编辑后，此页面在磁盘上被修改了。请选择解决方式：",
+    conflictShowDisk: "查看磁盘版本",
+    conflictTakeTheirs: "从磁盘重新载入（放弃我的更改）",
+    conflictKeepMine: "保留我的更改（覆盖磁盘）",
+    conflictReloaded: "已从磁盘重新载入，你的编辑已丢弃。",
+    conflictOverwrite: "已保留你的编辑。保存时将覆盖磁盘版本。",
+    placeholder: "在此书写 Markdown…",
+    previewEmpty: "暂无可预览的内容。",
+    cancel: "取消",
+    save: "保存",
+    create: "创建",
+    saving: "正在保存…",
+    chars: "字符",
+    lines: "行"
+  }
+};
