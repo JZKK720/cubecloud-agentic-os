@@ -47,4 +47,7 @@ export default {
     media: "媒體",
     utility: "工具",
   },
+
+  addError_empty: "請提供 URL 或指令。",
+  addError_tooLong: "URL 或指令過長（最多 2048 個字元）。",
 } as const;

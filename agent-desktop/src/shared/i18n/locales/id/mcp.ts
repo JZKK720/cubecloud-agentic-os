@@ -48,4 +48,7 @@ export default {
     media: "Media",
     utility: "Utilitas",
   },
+
+  addError_empty: "Berikan URL atau perintah.",
+  addError_tooLong: "URL atau perintah terlalu panjang (maksimal 2048 karakter).",
 } as const;

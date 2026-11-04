@@ -48,4 +48,7 @@ export default {
     media: "メディア",
     utility: "ユーティリティ",
   },
+
+  addError_empty: "URL またはコマンドを入力してください。",
+  addError_tooLong: "URL またはコマンドが長すぎます（最大 2048 文字）。",
 } as const;

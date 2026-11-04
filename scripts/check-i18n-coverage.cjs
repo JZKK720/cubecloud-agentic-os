@@ -86,7 +86,17 @@ for (const lang of targetLocales) {
       (missing.length ? `MISSING-FILES=[${missing.join(',')}]  ` : '') +
       `missing-keys=${totalMissing}`
   );
-}
+        // Per-namespace breakdown. The one-line summary printed "missing-keys=14" for
+        // every locale, which read as one small gap while 17 namespaces were actually
+        // short ~230 strings between them — the summary under-reported and made the
+        // drift easy to keep deferring.
+        if (totalMissing) {
+          const parts = Object.entries(missingKeys)
+            .map(([f, ks]) => f.replace(/\.ts$/, '') + ':' + ks.length)
+            .sort((a, b) => Number(b.split(':')[1]) - Number(a.split(':')[1]));
+          lines.push('       ' + parts.join('  '));
+        }
+      }
 
 process.stdout.write(lines.join('\n') + '\n');
 process.stdout.write('\n');

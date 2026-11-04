@@ -243,6 +243,37 @@ import workspaceConsoleZhCn from "./locales/zh-CN/workspaceConsole";
 import workspaceZhTw from "./locales/zh-TW/workspace";
 import workspaceConsoleZhTw from "./locales/zh-TW/workspaceConsole";
 
+import worktreeZhCn from "./locales/zh-CN/worktree";
+import toolSuggestionsZhCn from "./locales/zh-CN/toolSuggestions";
+import worktreeZhTw from "./locales/zh-TW/worktree";
+import toolSuggestionsZhTw from "./locales/zh-TW/toolSuggestions";
+import worktreeJa from "./locales/ja/worktree";
+import toolSuggestionsJa from "./locales/ja/toolSuggestions";
+import worktreeId from "./locales/id/worktree";
+import toolSuggestionsId from "./locales/id/toolSuggestions";
+import worktreePtBr from "./locales/pt-BR/worktree";
+import toolSuggestionsPtBr from "./locales/pt-BR/toolSuggestions";
+import worktreePtPt from "./locales/pt-PT/worktree";
+import toolSuggestionsPtPt from "./locales/pt-PT/toolSuggestions";
+
+import foundryZhCn from "./locales/zh-CN/foundry";
+import foundryZhTw from "./locales/zh-TW/foundry";
+import foundryJa from "./locales/ja/foundry";
+import foundryId from "./locales/id/foundry";
+import foundryPtBr from "./locales/pt-BR/foundry";
+import foundryPtPt from "./locales/pt-PT/foundry";
+
+import codegraphZhCn from "./locales/zh-CN/codegraph";
+import codegraphZhTw from "./locales/zh-TW/codegraph";
+import codegraphJa from "./locales/ja/codegraph";
+import codegraphId from "./locales/id/codegraph";
+import codegraphPtBr from "./locales/pt-BR/codegraph";
+import codegraphPtPt from "./locales/pt-PT/codegraph";
+import codegraphEs from "./locales/es/codegraph";
+import worktreeEs from "./locales/es/worktree";
+import toolSuggestionsEs from "./locales/es/toolSuggestions";
+
+import foundryEs from "./locales/es/foundry";
 export const resources = {
   en: {
     translation: {
@@ -309,6 +340,10 @@ export const resources = {
       everos: everoses,      workspace: workspaceEs,      workspaceConsole: workspaceConsoleEs,      plans: plansEs,
       mcp: mcpEs,
       firstrun: firstrunEs,
+      codegraph: codegraphEs,
+      worktree: worktreeEs,
+      toolSuggestions: toolSuggestionsEs,
+      foundry: foundryEs,
     },
   },
   id: {
@@ -342,6 +377,10 @@ export const resources = {
       plans: plansId,
       mcp: mcpId,
       firstrun: firstrunId,
+      codegraph: codegraphId,
+      worktree: worktreeId,
+      foundry: foundryId,
+      toolSuggestions: toolSuggestionsId,
     },
   },
   "zh-CN": {
@@ -375,6 +414,10 @@ export const resources = {
       plans: plansZhCn,
       mcp: mcpZhCn,
       firstrun: firstrunZhCn,
+      codegraph: codegraphZhCn,
+      worktree: worktreeZhCn,
+      foundry: foundryZhCn,
+      toolSuggestions: toolSuggestionsZhCn,
     },
   },
   "zh-TW": {
@@ -408,6 +451,10 @@ export const resources = {
       swarm: swarmZhTw,
       knowledge: knowledgeZhTw,
       firstrun: firstrunZhTw,
+      codegraph: codegraphZhTw,
+      worktree: worktreeZhTw,
+      foundry: foundryZhTw,
+      toolSuggestions: toolSuggestionsZhTw,
     },
   },
   "pt-BR": {
@@ -441,6 +488,10 @@ export const resources = {
       swarm: swarmPtBr,
       knowledge: knowledgePtBr,
       firstrun: firstrunPtBr,
+      codegraph: codegraphPtBr,
+      worktree: worktreePtBr,
+      foundry: foundryPtBr,
+      toolSuggestions: toolSuggestionsPtBr,
     },
   },
   "pt-PT": {
@@ -474,6 +525,10 @@ export const resources = {
       swarm: swarmPtPt,
       knowledge: knowledgePtPt,
       firstrun: firstrunPtPt,
+      codegraph: codegraphPtPt,
+      worktree: worktreePtPt,
+      foundry: foundryPtPt,
+      toolSuggestions: toolSuggestionsPtPt,
     },
   },
   ja: {
@@ -507,6 +562,10 @@ export const resources = {
       swarm: swarmJa,
       knowledge: knowledgeJa,
       firstrun: firstrunJa,
+      codegraph: codegraphJa,
+      worktree: worktreeJa,
+      foundry: foundryJa,
+      toolSuggestions: toolSuggestionsJa,
     },
   },
 } satisfies Resource;

@@ -48,4 +48,7 @@ export default {
     media: "Mídia",
     utility: "Utilitário",
   },
+
+  addError_empty: "Informe uma URL ou comando.",
+  addError_tooLong: "URL ou comando muito longo (máx. 2048 caracteres).",
 } as const;
