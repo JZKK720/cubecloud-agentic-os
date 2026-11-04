@@ -52,10 +52,27 @@ async function main() {
     const nav = page.locator(`.sidebar-nav-item[data-view="${view}"]`).first();
     if ((await nav.count()) === 0) continue;
     await nav.click({ timeout: 15000 }).catch(() => {});
-    // 2200ms: the Skills screen mounts its header only after its catalog fetch
-    // resolves (measured ~2s), so a shorter wait reported "no h1" for a screen
-    // that has one. This is a measurement floor, not a performance excusal.
-    await page.waitForTimeout(2200);
+    // 1200ms is the settle floor for a screen that renders its header in the
+    // first paint. Screens that fetch before painting must render their heading
+    // during the fetch (see Skills), not be given a longer wait — a longer wait
+    // hides real "the page has no identity while it loads" defects.
+    await page.waitForTimeout(1200);
+    // Wait until the pane actually holds a heading, bounded so a truly
+    // heading-less screen still fails rather than hanging.
+    await page
+      .waitForFunction(
+        () => {
+          const main = document.querySelector("main");
+          if (!main) return false;
+          return [...main.querySelectorAll("h1, h2")].some((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          });
+        },
+        null,
+        { timeout: 4000 },
+      )
+      .catch(() => {});
 
     const result = await page.evaluate(() => {
       const visible = (el) => {

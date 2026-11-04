@@ -2124,6 +2124,7 @@ select:focus-visible {
   transition:
     background var(--transition),
     color var(--transition);
+  min-height: var(--target-min);
 }
 
 .sidebar-licensing-link:hover {
@@ -11076,8 +11077,8 @@ select:focus-visible {
    2px padding. WCAG 2.5.8 asks for 24x24. The negative margin keeps the
    visual footprint identical while the hit area grows. */
 padding: var(--space-1);
-min-width: 24px;
-min-height: 24px;
+min-width: var(--target-min);
+min-height: var(--target-min);
 display: inline-flex;
 align-items: center;
 justify-content: center;
@@ -11098,6 +11099,9 @@ border-radius: var(--radius-xs);
   cursor: pointer;
   text-align: left;
   padding: var(--space-1) 0;
+  min-height: var(--target-min);
+  display: flex;
+  align-items: center;
 }
 .tool-suggestions-expand:hover {
   text-decoration: underline;

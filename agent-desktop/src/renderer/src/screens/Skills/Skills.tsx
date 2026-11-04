@@ -179,8 +179,18 @@ function Skills({ profile }: SkillsProps): React.JSX.Element {
   ).sort();
 
   if (loading) {
+    // The header renders during the load, not after it. Previously this branch
+    // was a bare centred spinner, so for the ~2s the catalog fetch takes the
+    // screen had no <h1> at all and a screen-reader user landed on an
+    // unidentified page. The skeleton keeps the layout stable on arrival.
     return (
       <div className="skills-container">
+        <div className="skills-header">
+          <div>
+            <h1 className="skills-title">{t("skills.title")}</h1>
+            <p className="skills-subtitle">{t("skills.subtitle")}</p>
+          </div>
+        </div>
         <div className="skills-loading">
           <div className="loading-spinner" />
         </div>
