@@ -12,7 +12,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useI18n } from "./useI18n";
-import { Sparkles, X, Download } from "../assets/icons";
+import { Sparkles, X, Download, ChevronDown } from "../assets/icons";
 
 interface ToolSuggestion {
   id: string;
@@ -111,10 +111,13 @@ export default function ToolSuggestions(): React.JSX.Element | null {
           className="tool-suggestions-expand"
           onClick={() => setExpanded(true)}
         >
-          {t(
-            "toolSuggestions.expand",
-            { defaultValue: "CodeGraph · EverOS · Headroom · Agent-Reach →" },
-          )}
+          <span className="tool-suggestions-expand-label">
+            {t("toolSuggestions.expand", {
+              defaultValue: "See {{count}} integrations",
+              count: TOOL_SUGGESTIONS.length,
+            })}
+          </span>
+          <ChevronDown size={12} aria-hidden="true" />
         </button>
       ) : (
         <div className="tool-suggestions-list">

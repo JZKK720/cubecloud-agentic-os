@@ -55,12 +55,16 @@ function RuntimeNotice({
 
   const title =
     variant === "remote"
-      ? "Connected to remote runtime"
+      ? "Connected to a remote runtime"
       : "Local runtime is unreachable";
+  // The old copy said "Switch to a local runtime to use it, or retry if a
+  // remote gateway now exposes it" — two overlapping remedies in one sentence,
+  // both rendered again as buttons underneath. State the consequence, name the
+  // fix once, and let the actions carry the verbs.
   const description =
     variant === "remote"
-      ? `${feature} reads state that lives on this machine. Switch to a local runtime to use it, or retry if a remote gateway now exposes it.`
-      : `${feature} could not reach the local runtime. Reconnect and retry, or check the Gateway tab.`;
+      ? `${feature} reads state stored on this machine, so it is unavailable over a remote connection.`
+      : `${feature} could not reach the local runtime. Check the Gateway tab, then retry.`;
 
   return (
     <div

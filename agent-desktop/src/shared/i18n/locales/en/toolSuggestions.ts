@@ -7,7 +7,7 @@
 export default {
   title: "Enhance your agent",
   dismiss: "Dismiss",
-  expand: "CodeGraph · EverOS · Headroom · Agent-Reach →",
+  expand: "See {{count}} integrations",
   needsKey: "Needs API key",
   copy: "Copy",
   hint: "Paste the command in a terminal on the gateway machine. Tools are optional and can be installed anytime.",

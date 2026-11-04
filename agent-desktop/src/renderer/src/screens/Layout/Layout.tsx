@@ -29,7 +29,6 @@ import Swarm from "../Swarm/Swarm";
 import Knowledge from "../Knowledge/Knowledge";
 import RuntimeNotice from "../../components/RuntimeNotice";
 import VerifyWarningBanner from "../../components/VerifyWarningBanner";
-import ToolSuggestions from "../../components/ToolSuggestions";
 import cubecloudWordmark from "../../assets/cubecloud-wordmark.svg";
 import {
   ChatBubble,
@@ -272,10 +271,6 @@ function Layout({
   );
   // Remote-only mode — SSH tunnel has full access; only pure HTTP remote mode restricts screens
   const [remoteMode, setRemoteMode] = useState(false);
-  // User can dismiss the runtime banner per session. We keep it
-  // dismissable so the chrome doesn't get in the way of the screen
-  // underneath once the user has acknowledged the runtime state.
-  const [runtimeBannerDismissed, setRuntimeBannerDismissed] = useState(false);
   // MCP sidebar badge — shows enabled/total next to the MCP nav item.
   // null means "unknown / not loaded yet"; 0 is a real value.
   const [mcpCount, setMcpCount] = useState<{
@@ -426,9 +421,6 @@ function Layout({
   useEffect(() => {
     window.hermesAPI.isRemoteOnlyMode().then((isRemote) => {
       setRemoteMode(isRemote);
-      // Re-arm the runtime banner so it re-appears when the user
-      // changes connection modes via Settings.
-      setRuntimeBannerDismissed(false);
     });
   }, [view]);
 
@@ -584,8 +576,6 @@ function Layout({
           </div>
         </nav>
 
-        <ToolSuggestions />
-
         <div className="sidebar-footer">
           {updateState && (
             <button
@@ -649,10 +639,12 @@ function Layout({
           />
         </div>
 
-        {/* Runtime banner — surfaces connection state without blocking
-            the screens below. Only shown in pure remote mode; the
-            user can dismiss it for the current session. */}
-        {remoteMode && !runtimeBannerDismissed && (
+        {/* Connection status strip. Shown only in pure remote mode. It is not
+            dismissable: remote mode is a fact about the session, and a
+            dismissable banner implies a decision the user can make about it.
+            The strip disappears when the connection mode changes, which is the
+            only thing that should make it disappear. */}
+        {remoteMode && (
           <div className="layout-runtime-banner">
             <RuntimeNotice
               feature="Local-only data"
@@ -666,14 +658,6 @@ function Layout({
                   : undefined
               }
             />
-            <button
-              type="button"
-              className="layout-runtime-banner-dismiss"
-              onClick={() => setRuntimeBannerDismissed(true)}
-              aria-label="Dismiss runtime notice"
-            >
-              ×
-            </button>
           </div>
         )}
 

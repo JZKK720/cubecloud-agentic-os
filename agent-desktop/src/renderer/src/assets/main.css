@@ -49,6 +49,12 @@
   --agent-bubble: #2f2f2f;
   --agent-bubble-text: #ececec;
   --code-bg: #1a1a1a;
+  /* The un-highlighted code foreground. AgentMarkdown's fallback <pre> (shown
+     before the Prism bundle resolves, and permanently if it fails to load) was
+     hard-coded to one-dark's #abb2bf, which measured 2.13:1 on the light
+     theme's #f5f5f5 code surface. Named per theme so the fallback is readable
+     either way. */
+  --code-fg: #abb2bf;
   --scrollbar-thumb: #424242;
   --scrollbar-hover: #555555;
   --selection: rgba(0, 63, 122, 0.4);
@@ -128,6 +134,8 @@
   --agent-bubble: #f0f0f0;
   --agent-bubble-text: #111111;
   --code-bg: #f5f5f5;
+  /* Dark ink, not one-dark's #abb2bf: on this surface that measured 2.13:1. */
+  --code-fg: #2f363d;
   --scrollbar-thumb: #d4d4d4;
   --scrollbar-hover: #bbbbbb;
   --selection: rgba(0, 63, 122, 0.2);
@@ -573,34 +581,42 @@ select:focus-visible {
   justify-content: center;
 }
 
-/* Compact variant: used inside the layout's top-of-content runtime
-   banner so it doesn't dominate the screen below. */
+/* Compact variant: the connection status strip at the top of a screen's
+ * content. Deliberately quiet - a 1px rule and a muted line of text, not a
+ * boxed card. Connection state is ambient information; it should be readable
+ * at a glance and then ignorable, the way an editor's "Remote: SSH" status is.
+ * The earlier version was a full bordered card with its own dismiss X, which
+ * made a permanent, self-resolving state look like a dismissable alert and
+ * cost 60px of every screen until the user clicked it away. */
 .remote-notice--compact {
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
   text-align: left;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-bright);
-  border-radius: var(--radius-md);
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
   flex: 1 1 auto;
   min-width: 0;
 }
 
 .remote-notice--compact .remote-notice-icon {
   margin-bottom: 0;
-  opacity: 0.7;
-  color: var(--accent-text);
+  opacity: 0.85;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .remote-notice--compact .remote-notice-title {
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   margin: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .remote-notice--compact .remote-notice-desc {
@@ -608,6 +624,10 @@ select:focus-visible {
   color: var(--text-muted);
   max-width: none;
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .remote-notice--compact .remote-notice-actions {
@@ -619,38 +639,10 @@ select:focus-visible {
 .layout-runtime-banner {
   position: relative;
   display: flex;
-  align-items: stretch;
-  padding: var(--space-2) var(--space-7) var(--space-2) var(--space-4);
+  align-items: center;
+  padding: 0 var(--space-5);
   flex-shrink: 0;
   z-index: 2;
-}
-
-.layout-runtime-banner-dismiss {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  /* Was 24x24 — a 24px circle is a fine visual but a poor hit area, and this
-     is the dismiss for a persistent banner. Keep the 24px circle with a
-     transparent 32px padded hit box around it. */
-  width: var(--target-min);
-  height: var(--target-min);
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--text-lg);
-  line-height: var(--leading-none);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-
-.layout-runtime-banner-dismiss:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
 }
 
 /* ========================================================================
@@ -1991,7 +1983,10 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-3);
+  /* 8px vertical, not 12px: the sidebar carries 18 entries across three groups
+     and at 12px they were 45px tall, which put the Platform group 400px below
+     the fold. 37px still clears the 32px minimum target and fits 3 more items. */
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: all var(--transition);
@@ -10864,9 +10859,23 @@ select:focus-visible {
 }
 .tools-agent-reach-subtitle {
   color: var(--text-muted, #888);
-  font-size: 0.85em;
+  font-size: var(--text-sm);
   margin: 0;
   line-height: var(--leading-snug);
+}
+
+/* The tool hints name a shell command inline. `.tools-agent-reach-subtitle`
+   already shrinks to 12px, so the mono run must not shrink again or it drops
+   under the 10px floor the type audit enforces. */
+.tools-agent-reach-subtitle code,
+.tools-discovered-table code {
+  font-family: var(--font-mono);
+  font-size: inherit;
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-xs);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 .tools-agent-reach-status {
   display: flex;
@@ -11044,28 +11053,33 @@ select:focus-visible {
   font-size: 0.9em;
 }
 
-/* V2.10.67 — Ambient tool suggestions panel in sidebar */
+/* Ambient tool suggestions panel.
+ *
+ * Was a sidebar card below the nav. That placement was wrong: it promoted
+ * tools the user does not have yet from persistent navigation, pushed the last
+ * nav items below the fold, and made the sidebar read as part advert. It now
+ * lives at the bottom of the Tools screen, next to the tools it describes, so
+ * these rules style a full-width in-page section instead of a 240px column
+ * card. */
 .tool-suggestions-panel {
-  padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--border, #2a2a2a);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  /* The nav above this panel scrolls, and without an opaque background the
-     last nav row showed through the panel's top padding, so "Enhance your
-     agent" sat on top of a half-cut "MCP" label. */
-  background: var(--bg-secondary);
-  flex-shrink: 0;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 .tool-suggestions-header {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 .tool-suggestions-title {
-  font-size: 0.8em;
+  font-size: var(--text-base);
   font-weight: 600;
-  color: var(--text-muted, #888);
+  color: var(--text-primary);
   flex: 1;
 }
 .tool-suggestions-dismiss {
@@ -11095,13 +11109,30 @@ border-radius: var(--radius-xs);
   /* --accent is the deep navy FILL (white text sits on it); as text on a dark
      surface it measured 1.70:1. --accent-text is the readable step. */
   color: var(--accent-text);
-  font-size: 0.75em;
+  font-size: var(--text-xs);
   cursor: pointer;
   text-align: left;
   padding: var(--space-1) 0;
   min-height: var(--target-min);
   display: flex;
   align-items: center;
+  gap: var(--space-1);
+}
+
+/* The button label used to be a full sentence of tool names
+   ("CodeGraph · EverOS · Headroom · Agent-Reach →"), which wrapped to two lines
+   in a 240px sidebar and broke mid-hyphen after "Agent-". The count belongs
+   here; the names belong in the expanded list. */
+.tool-suggestions-expand-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-suggestions-expand svg {
+  flex-shrink: 0;
+  opacity: 0.75;
 }
 .tool-suggestions-expand:hover {
   text-decoration: underline;
@@ -14155,4 +14186,176 @@ border-radius: var(--radius-xs);
 .mcp-transport-stdio {
   background: var(--bg-tertiary);
   color: var(--text-muted);
+}
+
+
+/* ============================================================================
+ * Missing-class repairs.
+ *
+ * These rules were referenced from TSX but never defined. Nothing threw,
+ * nothing clipped and nothing failed contrast — the elements simply rendered
+ * as unstyled native HTML, which is exactly the defect class this stylesheet's
+ * coverage audit exists to catch. Each rule below is named after the class that
+ * was orphaned, not after a redesign.
+ * ==========================================================================*/
+
+/* --- Sidebar nav groups ---------------------------------------------------
+ * Layout.tsx splits the nav into work / configure / platform groups. The group
+ * wrappers and their eyebrow labels had no rules at all, so three sections ran
+ * together with no visual separation and the group headings inherited body
+ * text: 14px, weight 400, full-strength --text-primary — indistinguishable from
+ * a nav item. */
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.nav-group + .nav-group {
+  margin-top: var(--space-2);
+}
+
+.nav-group-label {
+  margin: var(--space-1) 0 var(--space-1);
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* The platform group is the last one and sits above the footer; the extra
+ * top margin keeps it from reading as part of "configure". */
+.nav-group-platform {
+  margin-top: var(--space-3);
+}
+
+/* --- Spinner animation ----------------------------------------------------
+ * `animate-spin` was applied to the connection-test spinner and to nothing
+ * else defined it, so the icon rendered static while the UI said "testing
+ * connection" — a frozen control that looks broken rather than busy. */
+.animate-spin,
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+/* --- Settings field error variant ----------------------------------------
+ * `.settings-field-hint--error` marked validation failures in the same
+ * --text-muted grey as the neutral helper text, so an error looked like a hint.
+ * Uses --error, which is theme-aware and already the convention for error text. */
+.settings-field-hint--error {
+  color: var(--error);
+  font-weight: 500;
+}
+
+/* --- Platform runtime icon ------------------------------------------------
+ * The Docker runtime cards put a container glyph beside a label block with no
+ * rule to stop it from being squeezed by the flex row. */
+.settings-platform-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+/* --- Agent-Reach refresh button ------------------------------------------
+ * Sits in a panel header beside a heading; without this it inherits the button
+ * box but the icon and label collide because there is no gap between them. */
+.tools-agent-reach-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+/* --- Empty states ---------------------------------------------------------
+ * Agents and Tools render an empty-state block when the list is empty. Neither
+ * had a rule, so "no profiles yet" rendered as two unstyled paragraphs pinned
+ * to the left edge of a grid whose tracks are 200–260px wide. The grid is the
+ * wrong parent for a full-width message, so the block spans all tracks. */
+.agents-empty,
+.tools-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+.agents-empty-text,
+.tools-empty-text {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  color: var(--text-secondary);
+}
+
+.agents-empty-hint,
+.tools-empty-hint {
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--text-muted);
+  max-width: 46ch;
+}
+
+/* --- Plan brief options wrapper ------------------------------------------
+ * QuestionBrief renders `<section class="plan-tune-brief__options">` around the
+ * `<ul class="plan-tune-brief__option-list">`. The wrapper had no rule while its
+ * siblings (__stakes, __recommendation) are both bordered call-outs, so the
+ * prose/cons block lost its grouping. */
+.plan-tune-brief__options {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+
+/* --- Setup step indicator label ------------------------------------------
+ * Setup.tsx gives each step a number chip plus a label span. The chip had a
+ * rule; the label did not, so long labels did not truncate and pushed the row
+ * past its max-width on narrow viewports. */
+.setup-step-indicator-label,
+.welcome-step-indicator-label {
+  min-width: 0;
+  line-height: var(--leading-snug);
+}
+
+/* --- Welcome wire grid ----------------------------------------------------
+ * Four runtime-wiring buttons (Hermes, Raven, SSH presets) were emitted into a
+ * `div` with no rule at all, so they stacked as inline-flow buttons of unequal
+ * width inside a centred flex column — the primary and secondary actions did
+ * not share an edge. A two-track grid keeps them aligned and stacks cleanly. */
+.welcome-wire-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.welcome-wire-grid .btn {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+@media (min-width: 520px) {
+  .welcome-wire-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* --- Panel screen roots ---------------------------------------------------
+ * Headroom and EverOS use `screen headroom-screen` / `screen everos-screen`.
+ * No rule targeted either suffix, so they were inert modifiers. They are kept
+ * as stable hooks for the design audit and given the one thing their content
+ * needs: a scrolling body rather than a clipped one. */
+.headroom-screen,
+.everos-screen {
+  min-width: 0;
+  min-height: 0;
 }
