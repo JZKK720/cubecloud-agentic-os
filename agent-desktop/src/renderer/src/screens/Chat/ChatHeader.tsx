@@ -174,11 +174,11 @@ export const ChatHeader = memo(function ChatHeader({
   return (
     <div className="chat-header">
       <div className="chat-header-left">
-        <div className="chat-header-title">
+        <h1 className="chat-header-title">
           {sessionId
             ? t("chat.sessionTitle", { id: sessionId.slice(-6) })
             : t("chat.title")}
-        </div>
+        </h1>
         {usage && <UsageBadge usage={usage} />}
         {pendingApprovals != null && pendingApprovals > 0 && (
           <button

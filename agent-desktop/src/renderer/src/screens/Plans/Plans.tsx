@@ -311,7 +311,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
     <div className="plans-root">
       <header className="plans-header">
         <div className="plans-title-block">
-          <h2>{t("plans.title")}</h2>
+          <h1>{t("plans.title")}</h1>
           <p className="plans-subtitle">{t("plans.subtitle")}</p>
         </div>
         <button

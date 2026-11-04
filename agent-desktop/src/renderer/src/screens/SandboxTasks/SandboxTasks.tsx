@@ -167,7 +167,7 @@ export default function SandboxTasks({
   return (
     <div className="screen sandbox-tasks-screen">
       <div className="sandbox-tasks-header">
-        <h2>{t("sandboxTasks.title", { defaultValue: "Sandbox Tasks" })}</h2>
+        <h1>{t("sandboxTasks.title", { defaultValue: "Sandbox Tasks" })}</h1>
         <p className="sandbox-tasks-subtitle">
           {t(
             "sandboxTasks.subtitle",

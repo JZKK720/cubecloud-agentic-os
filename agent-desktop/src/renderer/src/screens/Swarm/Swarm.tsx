@@ -131,7 +131,7 @@ function Swarm(): React.JSX.Element {
     <div className="swarm-container">
       <div className="swarm-header">
         <div>
-          <h2 className="swarm-title">{t("swarm.title")}</h2>
+          <h1 className="swarm-title">{t("swarm.title")}</h1>
           <p className="swarm-subtitle">{t("swarm.subtitle")}</p>
         </div>
         <div className="swarm-header-actions">

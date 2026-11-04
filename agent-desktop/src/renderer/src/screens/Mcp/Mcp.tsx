@@ -160,7 +160,7 @@ export default function Mcp({ profile }: McpProps): React.JSX.Element {
     <div className="mcp-container">
       <div className="mcp-header">
         <div className="mcp-header-text">
-          <h2 className="mcp-title">{t("mcp.title")}</h2>
+          <h1 className="mcp-title">{t("mcp.title")}</h1>
           <p className="mcp-subtitle">{t("mcp.subtitle")}</p>
         </div>
         <div className="mcp-header-actions">

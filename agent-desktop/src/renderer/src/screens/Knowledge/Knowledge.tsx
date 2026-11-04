@@ -114,7 +114,7 @@ function Knowledge(): React.JSX.Element {
     <div className="knowledge-container">
       <div className="knowledge-header">
         <div>
-          <h2 className="knowledge-title">{t("knowledge.title")}</h2>
+          <h1 className="knowledge-title">{t("knowledge.title")}</h1>
           <p className="knowledge-subtitle">{t("knowledge.subtitle")}</p>
         </div>
         <button

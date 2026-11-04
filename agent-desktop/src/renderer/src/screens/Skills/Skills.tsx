@@ -236,7 +236,7 @@ function Skills({ profile }: SkillsProps): React.JSX.Element {
 
       <div className="skills-header">
         <div>
-          <h2 className="skills-title">{t("skills.title")}</h2>
+          <h1 className="skills-title">{t("skills.title")}</h1>
           <p className="skills-subtitle">{t("skills.subtitle")}</p>
         </div>
         <button className="btn btn-secondary btn-sm" onClick={loadAll}>
