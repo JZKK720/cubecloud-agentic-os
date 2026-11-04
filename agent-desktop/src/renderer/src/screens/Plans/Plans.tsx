@@ -334,7 +334,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
       <div className="plans-body">
         <aside className="plans-sidebar">
           <section className="plans-list">
-            <h3 className="plans-section-title">{t("plans.savedPlans")}</h3>
+            <h2 className="plans-section-title">{t("plans.savedPlans")}</h2>
             {plans.length === 0 && (
               <p className="plans-empty">{t("plans.empty")}</p>
             )}
@@ -371,7 +371,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
           </section>
 
           <section className="plans-composer">
-            <h3 className="plans-section-title">{t("plans.composer")}</h3>
+            <h2 className="plans-section-title">{t("plans.composer")}</h2>
             <input
               className="plans-title-input"
               type="text"
@@ -440,7 +440,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
           {selected ? (
             <div className="plans-detail-content">
               <header className="plans-detail-header">
-                <h3>{selected.title}</h3>
+                <h2>{selected.title}</h2>
                 <div className="plans-detail-actions">
                   <button
                     type="button"
@@ -523,7 +523,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
               </ol>
               {briefs && briefs.length > 0 && (
                 <div className="plans-briefs">
-                  <h4>{t("plans.briefsTitle")}</h4>
+                  <h3>{t("plans.briefsTitle")}</h3>
                   <p className="plans-briefs-hint">
                     {t("plans.briefsHint")}
                   </p>
@@ -636,7 +636,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
               )}
               {dispatchResult && (
                 <div className="plans-dispatch-result">
-                  <h4>{t("plans.dispatchResult")}</h4>
+                  <h3>{t("plans.dispatchResult")}</h3>
                   <p>
                     {t("plans.dispatchResultSummary", {
                       count: dispatchResult.stepResults.length,

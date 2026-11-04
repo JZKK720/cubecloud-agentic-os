@@ -154,6 +154,17 @@ export function addModel(
 ): SavedModel {
   const models = readModels();
 
+  // Refuse to persist an entry that cannot be rendered or selected. A probe
+  // calling this with empty arguments used to write `{id, baseUrl:"",
+  // createdAt}`, and the Models grid then drew a completely blank card (no
+  // name, no provider badge, no model id) that the user could not identify or
+  // remove. Measured 2026-11-04: two such entries were live in models.json.
+  if (!name.trim() || !provider.trim() || !model.trim()) {
+    throw new Error(
+      "addModel requires a name, a provider and a model id; refusing to store an empty entry",
+    );
+  }
+
   // Dedup: if same model ID + provider exists, return existing
   const existing = models.find(
     (m) => m.model === model && m.provider === provider,

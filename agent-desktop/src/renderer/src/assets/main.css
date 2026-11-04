@@ -11050,6 +11050,11 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  /* The nav above this panel scrolls, and without an opaque background the
+     last nav row showed through the panel's top padding, so "Enhance your
+     agent" sat on top of a half-cut "MCP" label. */
+  background: var(--bg-secondary);
+  flex-shrink: 0;
 }
 .tool-suggestions-header {
   display: flex;

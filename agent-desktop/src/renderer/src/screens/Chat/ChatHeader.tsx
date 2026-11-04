@@ -238,6 +238,8 @@ export const ChatHeader = memo(function ChatHeader({
           <button
             className={`btn-ghost chat-fast-btn ${fastMode ? "chat-fast-active" : ""}`}
             onClick={onToggleFast}
+            aria-label={t("chat.fastMode")}
+            aria-pressed={fastMode}
           >
             <Zap size={14} />
           </button>
