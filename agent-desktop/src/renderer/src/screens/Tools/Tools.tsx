@@ -591,7 +591,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
   return (
     <div className="tools-container">
       <div className="tools-header">
-        <h2 className="tools-title">{t("tools.title")}</h2>
+        <h1 className="tools-title">{t("tools.title")}</h1>
         <p className="tools-subtitle">{t("tools.subtitle")}</p>
       </div>
 
@@ -633,9 +633,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             {t("tools.agentReachTitle", { defaultValue: "Internet Capabilities (Agent-Reach)" })}
-          </h3>
+          </h2>
           <button
             className="btn btn-secondary tools-agent-reach-refresh"
             onClick={loadAgentReach}
@@ -701,9 +701,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             Last 30 Days (Research Engine)
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           AI-agent-led research engine that aggregates what people are
@@ -742,9 +742,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             {t("tools.panels.gbrain.title")}
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.gbrain.subtitle")}
@@ -783,9 +783,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             AI Workspace (cubecloud-agent)
-          </h3>
+          </h2>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {workspaceSupervisor?.running ? (
               <button
@@ -854,9 +854,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             Laya (decision engine)
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.laya.subtitle", {
@@ -893,9 +893,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             WeKnora (knowledge / RAG)
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.weknora.subtitle", {
@@ -926,9 +926,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             {t("tools.panels.governance.title", { defaultValue: "Workspace governance" })}
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.governance.subtitle", {
@@ -967,9 +967,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             OpenViking (context database)
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.openviking.subtitle", {
@@ -1000,9 +1000,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             {t("tools.panels.browserHarness.title")}
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.browserHarness.subtitle")}
@@ -1056,9 +1056,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             {t("tools.panels.officecli.title")}
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.officecli.subtitle")}
@@ -1094,11 +1094,11 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             {t("tools.panels.foundry.title", {
               defaultValue: "Helix Foundry (data ontology)",
             })}
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.foundry.subtitle", {
@@ -1180,9 +1180,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
-          <h3 className="tools-agent-reach-title">
+          <h2 className="tools-agent-reach-title">
             {t("tools.panels.graphify.title")}
-          </h3>
+          </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
           {t("tools.panels.graphify.subtitle")}

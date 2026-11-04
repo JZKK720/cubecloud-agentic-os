@@ -47,7 +47,7 @@ export default function WorkspaceConsole(): React.JSX.Element {
     <div className="screen workspace-console">
       <div className="workspace-console-header">
         <div>
-          <h2>{t("workspaceConsole.title", { defaultValue: "AI Workspace" })}</h2>
+          <h1>{t("workspaceConsole.title", { defaultValue: "AI Workspace" })}</h1>
           <p className="workspace-console-subtitle">
             {t("workspaceConsole.subtitle", {
               defaultValue:
