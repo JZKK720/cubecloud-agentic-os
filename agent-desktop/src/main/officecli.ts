@@ -125,6 +125,43 @@ export function allowedRoots(): string[] {
 }
 
 /**
+ * True when `value` is rooted somewhere that is not relative to an allowed
+ * root: an absolute POSIX path, a Windows drive path (absolute or
+ * drive-relative), a UNC share (`\\\\server\\share` or `//server/share`), a
+ * rooted path with a single leading separator (current drive on Windows), a
+ * `file:`/`smb:` URL, or a device path (`\\?\`, `\\.\`). Also true for a value whose
+ * first character needs implicit path resolution — leading whitespace is
+ * tolerated because callers trim. HTTP(S) URLs are deliberately not paths.
+ *
+ * This is the single predicate for "this string names a place on disk rather
+ * than a value inside a document". `looksLikePath`, `sanitizeJsonValue` and
+ * `isDocumentSelector` all derive from it so the three cannot disagree.
+ */
+export function isRootedPath(value: string): boolean {
+  if (typeof value !== "string") return false;
+  const t = value.trim();
+  if (!t) return false;
+  if (t.startsWith("/") || t.startsWith("\\")) return true;
+  if (/^[A-Za-z]:/.test(t)) return true; // C:\, C:/, and drive-relative C:foo
+  // file:, smb:, ftp:, webdav: ... a URL scheme whose payload is a path or
+  // remote share. http(s) URLs are not paths and pass through.
+  const scheme = t.match(/^([A-Za-z][A-Za-z0-9+.-]*):\/\//);
+  if (scheme && !/^https?$/i.test(scheme[1])) return true;
+  return false;
+}
+
+/**
+ * Normalize one path segment the way Windows compares path components:
+ * strip trailing dots and spaces (NTFS silently discards them), normalize
+ * Unicode, and lowercase. Used before denylist lookups so `/windows./` and
+ * `/etc .` cannot masquerade as non-root segments.
+ */
+function normalizeSegment(segment: string): string {
+  const stripped = segment.replace(/[.\s]+$/u, "").normalize("NFC");
+  return stripped.toLowerCase();
+}
+
+/**
  * Resolve `input` to an absolute path and confirm it is inside one of `roots`.
  * Returns the resolved path, or null when the path escapes every root.
  *
@@ -136,6 +173,11 @@ export function resolveWithinRoots(input: string, roots: string[]): string | nul
   if (!input || typeof input !== "string") return null;
   const trimmed = input.trim();
   if (!trimmed) return null;
+  // Reject URLs and URIs outright: resolve() does not understand them, and a
+  // `file:///etc/passwd` here must never be treated as a relative path.
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(trimmed) && !/^[A-Za-z]:[\\/]/.test(trimmed)) {
+    return null;
+  }
 
   const candidate = isAbsolute(trimmed)
     ? resolve(trimmed)
@@ -161,10 +203,8 @@ export function resolveWithinRoots(input: string, roots: string[]): string | nul
 function looksLikePath(arg: string): boolean {
   const t = arg.trim();
   if (!t) return false;
+  if (isRootedPath(t)) return true;
   return (
-    /^[A-Za-z]:[\\/]/.test(t) ||
-    t.startsWith("\\\\") ||
-    t.startsWith("/") ||
     t.startsWith("./") ||
     t.startsWith("../") ||
     t.startsWith(".\\") ||
@@ -214,12 +254,13 @@ export function isDocumentSelector(arg: string): boolean {
   if (escapesParent(t)) return false;
   // Selectors never contain a backslash (that is a Windows path separator).
   if (t.includes("\\")) return false;
-  const rawFirst = t.split("/")[1] ?? "";
-  const firstSegment = rawFirst.replace(/\[.*$/, "").toLowerCase();
   const segments = t.split("/").filter(Boolean);
-  const firstSegmentNoPredicate = (segments[0] ?? "").replace(/\[.*$/, "").toLowerCase();
   if (segments.length === 0) return false;
-  if (FS_ROOT_SEGMENTS.has(firstSegment) || FS_ROOT_SEGMENTS.has(firstSegmentNoPredicate)) return false;
+  // Normalize each segment before the denylist lookup: NTFS silently drops
+  // trailing dots/spaces, so `/windows./...` and `/etc ./...` are the same
+  // place as `/windows/...` on a real filesystem.
+  const normalized = segments.map((seg) => normalizeSegment(seg.replace(/\[.*$/, "")));
+  if (normalized.some((seg) => FS_ROOT_SEGMENTS.has(seg))) return false;
   // A predicate must balance, and its leading segment must not be an OS
   // root — "/etc[0]" is not a selector we want to honour.
   if (t.includes("[")) {
@@ -266,14 +307,22 @@ function looksLikeJson(arg: string): boolean {
   return t.startsWith("{") || t.startsWith("[");
 }
 
-/** Rewrite path-like strings inside a JSON payload so they stay inside the roots. */
+/**
+ * Rewrite path-like strings inside a JSON payload so they stay inside the
+ * roots. Uses the same predicate as the argv path: any string that is a
+ * rooted filesystem path (POSIX, Windows drive, drive-relative, UNC, device,
+ * URL) or contains a `..` segment must resolve inside the roots. Object keys
+ * that look like paths are rejected outright — we cannot rewrite them
+ * without silently changing the payload's shape.
+ */
 function sanitizeJsonValue(
   value: unknown,
   roots: string[],
 ): { ok: true; value: unknown } | { ok: false; error: string } {
   if (typeof value === "string") {
-    if (escapesParent(value) || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("/")) {
-      const resolved = resolveWithinRoots(value, roots);
+    const t = value.trim();
+    if (escapesParent(t) || isRootedPath(t)) {
+      const resolved = resolveWithinRoots(t, roots);
       if (!resolved) {
         return { ok: false, error: `path inside JSON payload outside allowed roots: ${value}` };
       }
@@ -293,6 +342,12 @@ function sanitizeJsonValue(
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+      const k = key.trim();
+      // Object keys are never rewritten (that would silently change the
+      // payload's shape), so a key that is a rooted path is rejected outright.
+      if (isRootedPath(k) || escapesParent(k)) {
+        return { ok: false, error: `path-like key inside JSON payload not allowed: ${key}` };
+      }
       const r = sanitizeJsonValue(v, roots);
       if (!r.ok) return r;
       out[key] = r.value;

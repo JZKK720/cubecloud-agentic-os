@@ -20,6 +20,7 @@ import {
   validateInvocation,
   resolveWithinRoots,
   isDocumentSelector,
+  isRootedPath,
   runOfficeCli,
   OFFICECLI_VERBS,
 } from "../src/main/officecli";
@@ -130,6 +131,59 @@ describe("officecli validator", () => {
 
   it("contains paths with ../ inside mixed separators", () => {
     expect(resolveWithinRoots("../../etc", [HOME])).toBeNull();
+  });
+
+  // --- adversarial pass (2026-11-28): each of these bypassed containment
+  // before the fix. Keep them here so a regression fails loudly.
+
+  it("rejects Windows-normalized OS-root selector paths (trailing dot/space)", () => {
+    for (const arg of ["/windows./system32/drivers/etc/hosts", "/etc ./passwd", "/usr./bin/x[1]", "/Program Files./x[1]"]) {
+      expect(isDocumentSelector(arg), arg).toBe(false);
+      const r = validateArgs("get", [arg], [HOME]);
+      expect(r.ok, arg).toBe(false);
+    }
+  });
+
+  it("rejects UNC, drive-relative and single-backslash rooted args", () => {
+    for (const arg of ["\\\\server\\share\\doc.docx", "C:relative.docx", "\\Windows\\win.ini"]) {
+      const r = validateArgs("set", ["--flag", arg], [HOME]);
+      expect(r.ok, JSON.stringify(arg)).toBe(false);
+    }
+    expect(isRootedPath("\\\\server\\share\\doc.docx")).toBe(true);
+    expect(isRootedPath("C:relative.docx")).toBe(true);
+    expect(isRootedPath("\\Windows\\win.ini")).toBe(true);
+  });
+
+  it("rejects URL-scheme paths passed as arguments", () => {
+    expect(isRootedPath("file:///etc/passwd")).toBe(true);
+    expect(isRootedPath("smb://server/share/x.docx")).toBe(true);
+    // http(s) is not a filesystem path and must not be rerouted to the containment check
+    expect(isRootedPath("https://example.com/x.docx")).toBe(false);
+    expect(resolveWithinRoots("file:///etc/passwd", [HOME])).toBeNull();
+  });
+
+  it("rejects UNC, URL and drive-relative paths inside a JSON batch payload", () => {
+    for (const bad of [
+      { command: "set", path: "\\\\server\\share\\secret.docx" },
+      { command: "set", path: "file:///etc/passwd" },
+      { command: "set", path: "C:relative.docx" },
+      { command: "set", path: "  /etc/passwd" },
+    ]) {
+      const r = validateArgs("batch", [JSON.stringify(bad)], [HOME]);
+      expect(r.ok, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("rejects a rooted path used as a JSON object key", () => {
+    const r = validateArgs("batch", [JSON.stringify({ "C:\\\\Windows\\win.ini": "x" })], [HOME]);
+    expect(r.ok).toBe(false);
+  });
+
+  it("still accepts an in-root JSON payload with nested paths", () => {
+    const p = path.join(HOME, "nested", "in.xlsx");
+    const payload = JSON.stringify({ outer: [{ path: p }, { ok: 1 }], note: "plain text" });
+    const r = validateArgs("batch", [payload], [HOME]);
+    expect(r.ok).toBe(true);
   });
 
   it("every exposed verb is lowercase and whitelisted", () => {
