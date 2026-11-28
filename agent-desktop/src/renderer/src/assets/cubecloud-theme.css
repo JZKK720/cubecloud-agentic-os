@@ -378,3 +378,9 @@
   font-weight: 600;
   color: var(--color-text-warning, #b45309);
 }
+
+/* Suspense fallback shown while a lazily-loaded screen chunk downloads. */
+.cc-pane-loading {
+  flex: 1;
+  min-height: 0;
+}

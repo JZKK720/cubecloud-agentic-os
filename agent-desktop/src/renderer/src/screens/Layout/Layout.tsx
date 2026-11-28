@@ -1,31 +1,15 @@
-import { useState, useCallback, useEffect } from "react";
-import Chat, { ChatMessage } from "../Chat/Chat";
+import { useState, useCallback, useEffect, lazy, Suspense } from "react";
+// Screens are code-split: each screen chunk is fetched on first visit, not
+// eagerly with the app shell. Type-only imports (ChatMessage,
+// WorkspaceChatDraft) stay static so the type system sees them without
+// pulling the implementation into the entry chunk.
+import type { ChatMessage } from "../Chat/types";
+import type { WorkspaceChatDraft } from "../Workspace/Workspace";
 import type { Attachment } from "../../../../shared/attachments";
 import {
   dbItemsToChatMessages,
   type DbHistoryItem,
 } from "../Chat/sessionHistory";
-import Sessions from "../Sessions/Sessions";
-import Agents from "../Agents/Agents";
-import Settings from "../Settings/Settings";
-import Skills from "../Skills/Skills";
-import Memory from "../Memory/Memory";
-import Tools from "../Tools/Tools";
-import Gateway from "../Gateway/Gateway";
-import Models from "../Models/Models";
-import Providers from "../Providers/Providers";
-import Plans from "../Plans/Plans";
-import Mcp from "../Mcp/Mcp";
-import Workspace, { type WorkspaceChatDraft } from "../Workspace/Workspace";
-import WorkspaceConsole from "../WorkspaceConsole/WorkspaceConsole";
-import Schedules from "../Schedules/Schedules";
-import Soul from "../Soul/Soul";
-import CodeGraph from "../CodeGraph/CodeGraph";
-import EverOS from "../EverOS/EverOS";
-import Headroom from "../Headroom/Headroom";
-import SandboxTasks from "../SandboxTasks/SandboxTasks";
-import Swarm from "../Swarm/Swarm";
-import Knowledge from "../Knowledge/Knowledge";
 import VerifyWarningBanner from "../../components/VerifyWarningBanner";
 import cubecloudMark from "../../assets/logo-pack/120X120 反白.svg";
 import {
@@ -51,6 +35,33 @@ import HomeScreen from "../Home/Home";
 import RuntimeHub from "../RuntimeHub/Runtime";
 import { RUNTIME_CARD_BY_VIEW, RUNTIME_GROUPS } from "../RuntimeHub/catalog";
 import { useRuntimePins } from "../RuntimeHub/useRuntimePins";
+
+// Lazy screen imports — keep the entry chunk small. Each screen becomes its
+// own chunk. Chat loads on mount (it is the primary surface); the rest load
+// on first visit. Home/RuntimeHub stay eager because they are the default
+// landing surface and the pinned-rail target.
+const Chat = lazy(() => import("../Chat/Chat"));
+const Sessions = lazy(() => import("../Sessions/Sessions"));
+const Agents = lazy(() => import("../Agents/Agents"));
+const Settings = lazy(() => import("../Settings/Settings"));
+const Skills = lazy(() => import("../Skills/Skills"));
+const Memory = lazy(() => import("../Memory/Memory"));
+const Tools = lazy(() => import("../Tools/Tools"));
+const Gateway = lazy(() => import("../Gateway/Gateway"));
+const Models = lazy(() => import("../Models/Models"));
+const Providers = lazy(() => import("../Providers/Providers"));
+const Plans = lazy(() => import("../Plans/Plans"));
+const Mcp = lazy(() => import("../Mcp/Mcp"));
+const Workspace = lazy(() => import("../Workspace/Workspace"));
+const WorkspaceConsole = lazy(() => import("../WorkspaceConsole/WorkspaceConsole"));
+const Schedules = lazy(() => import("../Schedules/Schedules"));
+const Soul = lazy(() => import("../Soul/Soul"));
+const CodeGraph = lazy(() => import("../CodeGraph/CodeGraph"));
+const EverOS = lazy(() => import("../EverOS/EverOS"));
+const Headroom = lazy(() => import("../Headroom/Headroom"));
+const SandboxTasks = lazy(() => import("../SandboxTasks/SandboxTasks"));
+const Swarm = lazy(() => import("../Swarm/Swarm"));
+const Knowledge = lazy(() => import("../Knowledge/Knowledge"));
 type View =
   | "home"
   | "chat"
@@ -490,6 +501,7 @@ function Layout({
   return (
     <AppShell variant="section" className="cc-shell" sideNav={sideNav} contentPadding={0}>
       <div className="content">
+        <Suspense fallback={<div className="cc-pane-loading" aria-busy="true" />}>
         {visitedViews.has("home") && (
           <div style={paneStyle("home")}>
             <HomeScreen onNavigate={(dest) => goTo(dest as View)} />
@@ -666,6 +678,7 @@ function Layout({
             <Settings profile={activeProfile} />
           </div>
         )}
+        </Suspense>
 
         {showLegalModal && (
           <div className="legal-modal-overlay" onClick={closeLegalModal}>
