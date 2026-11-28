@@ -173,11 +173,12 @@ export function resolveWithinRoots(input: string, roots: string[]): string | nul
   if (!input || typeof input !== "string") return null;
   const trimmed = input.trim();
   if (!trimmed) return null;
-  // Reject URLs and URIs outright: resolve() does not understand them, and a
-  // `file:///etc/passwd` here must never be treated as a relative path.
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(trimmed) && !/^[A-Za-z]:[\\/]/.test(trimmed)) {
-    return null;
-  }
+  // URLs are never paths we can contain.
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(trimmed)) return null;
+  // Rooted in a convention this OS does not resolve natively (UNC/drive-
+  // relative on POSIX, POSIX root on Windows). We cannot verify containment
+  // for these, so fail closed rather than resolve them against a root.
+  if (isRootedPath(trimmed) && !isAbsolute(trimmed)) return null;
 
   const candidate = isAbsolute(trimmed)
     ? resolve(trimmed)
