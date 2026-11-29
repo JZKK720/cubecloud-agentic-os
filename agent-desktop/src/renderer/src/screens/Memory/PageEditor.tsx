@@ -282,6 +282,7 @@ export function PageEditor({
         }}
         purpose="required"
         variant="fullscreen"
+        padding={0}
       >
         <div className="wiki-editor-modal wiki-editor-modal--loading">
           <div className="loading-spinner" />
@@ -298,6 +299,7 @@ export function PageEditor({
       }}
       purpose="form"
       variant="fullscreen"
+      padding={0}
       aria-label={relPath}
     >
       <div className="wiki-editor-modal">
