@@ -384,3 +384,30 @@
   flex: 1;
   min-height: 0;
 }
+
+/* Wrapper for the Astryx <Dialog> image lightbox (MediaImage, MessageRow).
+   The dialog itself is padding-free; this centres the image and keeps it
+   inside the viewport. */
+.cc-image-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.9);
+  min-height: 240px;
+}
+.cc-image-preview .chat-image-preview-image {
+  max-width: 100%;
+  max-height: 82vh;
+  border-radius: 0;
+}
+
+/* Heading used inside Astryx <Dialog> headers. DialogHeader's own title
+   renders an h2 sized for the theme; the Cubecloud dialogs pass a plain
+   heading as the header slot, so match that type scale here. */
+.cc-dialog-title {
+  margin: 0;
+  font-size: var(--font-size-lg, 16px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text-primary, var(--text-primary));
+}

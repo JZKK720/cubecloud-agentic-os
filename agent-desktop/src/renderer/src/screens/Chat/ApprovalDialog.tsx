@@ -12,7 +12,14 @@
 // read as a gate when it was only ever a notification.
 
 import { useState } from "react";
-import { X } from "../../assets/icons";
+import { Dialog } from "@astryxdesign/core/Dialog";
+import {
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  Stack,
+} from "@astryxdesign/core/Layout";
+import { Button } from "@astryxdesign/core/Button";
 import { useI18n } from "../../components/useI18n";
 
 export interface ApprovalDialogEntry {
@@ -65,106 +72,116 @@ export function ApprovalDialog({
   }
 
   return (
-    <div className="models-modal-overlay" onClick={onClose}>
-      <div
-        className="models-modal approval-dialog"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="models-modal-header">
-          <h2 className="models-modal-title">{t("chat.approval.title")}</h2>
-          <button
-            className="btn-ghost"
-            onClick={onClose}
-            aria-label={t("common.close")}
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div className="models-modal-body">
-          {nothing && (
-            <p className="approval-dialog-empty">{t("chat.approval.empty")}</p>
-          )}
+    <Dialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      purpose="form"
+      width={640}
+    >
+      <Layout
+        header={
+          <h2 className="cc-dialog-title">{t("chat.approval.title")}</h2>
+        }
+        content={
+          <LayoutContent isScrollable>
+            {nothing && (
+              <p className="approval-dialog-empty">{t("chat.approval.empty")}</p>
+            )}
 
-          {pending.length > 0 && (
-            <>
-              <p className="approval-dialog-hint">{t("chat.approval.hint")}</p>
-              <ul className="approval-dialog-list">
-                {pending.map((entry) => (
-                  <li key={entry.id} className="approval-dialog-item">
-                    <div className="approval-dialog-item-head">
-                      <span className="approval-dialog-tool">
-                        {entry.toolName}
-                      </span>
-                      <span className="approval-dialog-reason">
-                        {entry.reason}
-                      </span>
-                    </div>
-                    {entry.command && (
-                      <code className="approval-dialog-command">
-                        {entry.command}
-                      </code>
-                    )}
-                    <div className="approval-dialog-actions">
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={busyId === entry.id}
-                        onClick={() => void handleDecision(entry.id, true)}
-                      >
-                        {busyId === entry.id
-                          ? t("chat.approval.working")
-                          : t("chat.approval.approve")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={busyId === entry.id}
-                        onClick={() => void handleDecision(entry.id, false)}
-                      >
-                        {t("chat.approval.deny")}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+            {pending.length > 0 && (
+              <>
+                <p className="approval-dialog-hint">{t("chat.approval.hint")}</p>
+                <ul className="approval-dialog-list">
+                  {pending.map((entry) => (
+                    <li key={entry.id} className="approval-dialog-item">
+                      <div className="approval-dialog-item-head">
+                        <span className="approval-dialog-tool">
+                          {entry.toolName}
+                        </span>
+                        <span className="approval-dialog-reason">
+                          {entry.reason}
+                        </span>
+                      </div>
+                      {entry.command && (
+                        <code className="approval-dialog-command">
+                          {entry.command}
+                        </code>
+                      )}
+                      <Stack direction="horizontal" gap={2}>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          isDisabled={busyId === entry.id}
+                          isLoading={busyId === entry.id}
+                          label={
+                            busyId === entry.id
+                              ? t("chat.approval.working")
+                              : t("chat.approval.approve")
+                          }
+                          onClick={() => void handleDecision(entry.id, true)}
+                        />
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          isDisabled={busyId === entry.id}
+                          label={t("chat.approval.deny")}
+                          onClick={() => void handleDecision(entry.id, false)}
+                        />
+                      </Stack>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
-          {observed.length > 0 && (
-            <>
-              <h3 className="approval-dialog-section">
-                {t("chat.approval.postHocTitle")}
-              </h3>
-              <p className="approval-dialog-hint">
-                {t("chat.approval.postHocHint")}
-              </p>
-              <ul className="approval-dialog-list">
-                {observed.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="approval-dialog-item approval-dialog-item--observed"
-                  >
-                    <div className="approval-dialog-item-head">
-                      <span className="approval-dialog-tool">
-                        {entry.toolName}
-                      </span>
-                      <span className="approval-dialog-reason">
-                        {entry.reason}
-                      </span>
-                    </div>
-                    {entry.command && (
-                      <code className="approval-dialog-command">
-                        {entry.command}
-                      </code>
-                    )}
-                    {/* No action buttons: the tool already ran. */}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+            {observed.length > 0 && (
+              <>
+                <h3 className="approval-dialog-section">
+                  {t("chat.approval.postHocTitle")}
+                </h3>
+                <p className="approval-dialog-hint">
+                  {t("chat.approval.postHocHint")}
+                </p>
+                <ul className="approval-dialog-list">
+                  {observed.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="approval-dialog-item approval-dialog-item--observed"
+                    >
+                      <div className="approval-dialog-item-head">
+                        <span className="approval-dialog-tool">
+                          {entry.toolName}
+                        </span>
+                        <span className="approval-dialog-reason">
+                          {entry.reason}
+                        </span>
+                      </div>
+                      {entry.command && (
+                        <code className="approval-dialog-command">
+                          {entry.command}
+                        </code>
+                      )}
+                      {/* No action buttons: the tool already ran. */}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter hasDivider>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("common.close")}
+              onClick={onClose}
+            />
+          </LayoutFooter>
+        }
+      />
+    </Dialog>
   );
 }

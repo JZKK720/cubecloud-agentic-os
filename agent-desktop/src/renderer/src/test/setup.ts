@@ -55,6 +55,37 @@ if (typeof globalThis.localStorage === "undefined") {
   }
 }
 
+// jsdom has no HTMLDialogElement.showModal/show/close implementation, but
+// Astryx's Dialog (used by ConfirmDialog / AlertDialog) calls showModal()
+// in a layout effect. Polyfill just enough of the dialog lifecycle for the
+// components to mount: open state, close(), and the close event Astryx
+// listens for. Deliberately does NOT implement modality/backdrop/focusing
+// behaviour — those are browser concerns, not test ones.
+if (
+  typeof window !== "undefined" &&
+  window.HTMLDialogElement &&
+  typeof window.HTMLDialogElement.prototype.showModal !== "function"
+) {
+  const proto = window.HTMLDialogElement.prototype as HTMLDialogElement & {
+    showModal: () => void;
+    show: () => void;
+    close: (returnValue?: string) => void;
+  };
+  proto.show = function show(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  proto.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  proto.close = function close(this: HTMLDialogElement, returnValue?: string) {
+    this.open = false;
+    if (returnValue !== undefined) {
+      this.returnValue = returnValue;
+    }
+    this.dispatchEvent(new Event("close"));
+  };
+}
+
 // Vitest 4 needs the lifecycle hook to be registered as a global
 // (the project already has `globals: true` in vitest.config.ts);
 // pulling `afterEach` from "vitest" causes the well-known

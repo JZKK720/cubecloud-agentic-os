@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { X } from "../assets/icons";
+import { Dialog } from "@astryxdesign/core/Dialog";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { Button } from "@astryxdesign/core/Button";
 import { useI18n } from "./useI18n";
 
 interface OAuthLoginModalProps {
@@ -74,49 +76,56 @@ function OAuthLoginModal({
   }
 
   return (
-    <div className="models-modal-overlay" onClick={handleClose}>
-      <div className="models-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="models-modal-header">
-          <h2 className="models-modal-title">
+    <Dialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) handleClose();
+      }}
+      purpose="required"
+      width={560}
+    >
+      <Layout
+        header={
+          <h2 className="cc-dialog-title">
             {t("providers.oauth.signIn")} — {providerLabel}
           </h2>
-          <button
-            className="btn-ghost"
-            onClick={handleClose}
-            aria-label={t("common.close")}
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div className="models-modal-body">
-          {status === "running" && (
-            <p className="oauth-login-status">
-              {t("providers.oauth.runningHint")}
-            </p>
-          )}
-          {status === "success" && (
-            <div className="oauth-login-result oauth-login-result-success">
-              ✓&nbsp;{t("providers.oauth.successHint")}
-            </div>
-          )}
-          {status === "error" && (
-            <div className="oauth-login-result oauth-login-result-error">
-              ✗&nbsp;{error}
-            </div>
-          )}
-          {log && (
-            <pre className="settings-hermes-doctor" ref={logRef}>
-              {log}
-            </pre>
-          )}
-        </div>
-        <div className="models-modal-footer">
-          <button className="btn btn-primary btn-sm" onClick={handleClose}>
-            {status === "running" ? t("common.cancel") : t("common.close")}
-          </button>
-        </div>
-      </div>
-    </div>
+        }
+        content={
+          <LayoutContent isScrollable>
+            {status === "running" && (
+              <p className="oauth-login-status">
+                {t("providers.oauth.runningHint")}
+              </p>
+            )}
+            {status === "success" && (
+              <div className="oauth-login-result oauth-login-result-success">
+                ✓&nbsp;{t("providers.oauth.successHint")}
+              </div>
+            )}
+            {status === "error" && (
+              <div className="oauth-login-result oauth-login-result-error">
+                ✗&nbsp;{error}
+              </div>
+            )}
+            {log && (
+              <pre className="settings-hermes-doctor" ref={logRef}>
+                {log}
+              </pre>
+            )}
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter hasDivider>
+            <Button
+              variant="primary"
+              size="sm"
+              label={status === "running" ? t("common.cancel") : t("common.close")}
+              onClick={handleClose}
+            />
+          </LayoutFooter>
+        }
+      />
+    </Dialog>
   );
 }
 

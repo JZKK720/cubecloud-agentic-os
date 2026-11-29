@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { Dialog } from "@astryxdesign/core/Dialog";
 import { useI18n } from "../../components/useI18n";
 import { AgentMarkdown } from "../../components/AgentMarkdown";
 import {
@@ -273,22 +274,33 @@ export function PageEditor({
 
   if (loading) {
     return (
-      <div className="wiki-editor-overlay">
+      <Dialog
+        isOpen
+        onOpenChange={() => {
+          // Still loading: nothing to lose, close silently.
+          onClose(false);
+        }}
+        purpose="required"
+        variant="fullscreen"
+      >
         <div className="wiki-editor-modal wiki-editor-modal--loading">
           <div className="loading-spinner" />
         </div>
-      </div>
+      </Dialog>
     );
   }
 
   return (
-    <div
-      className="wiki-editor-overlay"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleCancel();
+    <Dialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) handleCancel();
       }}
+      purpose="form"
+      variant="fullscreen"
+      aria-label={relPath}
     >
-      <div className="wiki-editor-modal" role="dialog" aria-label={relPath}>
+      <div className="wiki-editor-modal">
         <div className="wiki-editor-header">
           <div className="wiki-editor-header-path">
             <Edit3 size={14} />
@@ -455,6 +467,6 @@ export function PageEditor({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

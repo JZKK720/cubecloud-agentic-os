@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback, memo } from "react";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Plus, Search, X, ChatBubble, Trash } from "../../assets/icons";
 import { useI18n } from "../../components/useI18n";
 
@@ -482,57 +483,23 @@ function Sessions({
         </div>
       )}
       {pendingDeleteSessionId && (
-        <div
-          className="sessions-confirm-overlay"
-          onClick={cancelDelete}
-          role="presentation"
-        >
-          <div
-            className="sessions-confirm-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="sessions-delete-confirm-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sessions-confirm-header">
-              <h3 id="sessions-delete-confirm-title">
-                {t("sessions.deleteConfirmTitle")}
-              </h3>
-              <button
-                type="button"
-                className="btn-ghost sessions-confirm-close"
-                onClick={cancelDelete}
-                disabled={!!deletingSessionId}
-                aria-label={t("sessions.deleteClose")}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="sessions-confirm-body">
-              <p>{t("sessions.deleteConfirm")}</p>
-            </div>
-            <div className="sessions-confirm-footer">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={cancelDelete}
-                disabled={!!deletingSessionId}
-              >
-                {t("sessions.deleteCancel")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => void confirmDelete(pendingDeleteSessionId)}
-                disabled={!!deletingSessionId}
-              >
-                {deletingSessionId
-                  ? t("sessions.deleteDeleting")
-                  : t("sessions.deleteConfirmAction")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AlertDialog
+          isOpen
+          onOpenChange={(open) => {
+            if (!open) cancelDelete();
+          }}
+          title={t("sessions.deleteConfirmTitle")}
+          description={t("sessions.deleteConfirm")}
+          cancelLabel={t("sessions.deleteCancel")}
+          actionLabel={
+            deletingSessionId
+              ? t("sessions.deleteDeleting")
+              : t("sessions.deleteConfirmAction")
+          }
+          actionVariant="destructive"
+          isActionLoading={!!deletingSessionId}
+          onAction={() => void confirmDelete(pendingDeleteSessionId)}
+        />
       )}
     </div>
   );

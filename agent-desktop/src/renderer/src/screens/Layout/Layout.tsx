@@ -24,6 +24,10 @@ import {
 import {
   AppShell,
   Button,
+  Dialog,
+  Layout as AstryxLayout,
+  LayoutContent,
+  LayoutFooter,
   SideNav,
   SideNavHeading,
   SideNavItem,
@@ -681,67 +685,72 @@ function Layout({
         </Suspense>
 
         {showLegalModal && (
-          <div className="legal-modal-overlay" onClick={closeLegalModal}>
-            <div
-              className="legal-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="legal-modal-title"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="legal-modal-header">
+          <Dialog
+            isOpen
+            onOpenChange={(open) => {
+              if (!open) closeLegalModal();
+            }}
+            purpose="info"
+            width="min(92vw, 720px)"
+          >
+            <AstryxLayout
+              header={
                 <div>
                   <p className="legal-modal-eyebrow">
                     Cubecloud legal boundary
                   </p>
-                  <h2 id="legal-modal-title" className="legal-modal-title">
+                  <h2 className="legal-modal-title">
                     Copyright, license, and clean-room status
                   </h2>
                 </div>
-                <button
-                  className="btn-ghost"
-                  type="button"
-                  onClick={closeLegalModal}
-                >
-                  Close
-                </button>
-              </div>
+              }
+              content={
+                <LayoutContent isScrollable>
+                  <div className="legal-modal-callout">
+                    The current root LICENSE still governs inherited code. The way
+                    out is path-by-path replacement, not relabeling.
+                  </div>
 
-              <div className="legal-modal-body">
-                <div className="legal-modal-callout">
-                  The current root LICENSE still governs inherited code. The way
-                  out is path-by-path replacement, not relabeling.
-                </div>
+                  <section className="legal-modal-section">
+                    <h3>Current status</h3>
+                    <ul className="legal-modal-list">
+                      {LEGAL_STATUS_POINTS.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </section>
 
-                <section className="legal-modal-section">
-                  <h3>Current status</h3>
-                  <ul className="legal-modal-list">
-                    {LEGAL_STATUS_POINTS.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </section>
+                  <section className="legal-modal-section">
+                    <h3>Active replacement track</h3>
+                    <ul className="legal-modal-list">
+                      {LEGAL_REPLACEMENT_TRACK.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </section>
 
-                <section className="legal-modal-section">
-                  <h3>Active replacement track</h3>
-                  <ul className="legal-modal-list">
-                    {LEGAL_REPLACEMENT_TRACK.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </section>
-
-                <section className="legal-modal-section">
-                  <h3>Working documents</h3>
-                  <ul className="legal-modal-docs">
-                    {LEGAL_WORKING_DOCS.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
-            </div>
-          </div>
+                  <section className="legal-modal-section">
+                    <h3>Working documents</h3>
+                    <ul className="legal-modal-docs">
+                      {LEGAL_WORKING_DOCS.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </section>
+                </LayoutContent>
+              }
+              footer={
+                <LayoutFooter hasDivider>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label="Close"
+                    onClick={closeLegalModal}
+                  />
+                </LayoutFooter>
+              }
+            />
+          </Dialog>
         )}
       </div>
     </AppShell>

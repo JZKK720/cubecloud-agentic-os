@@ -135,7 +135,7 @@ describe("Sessions tab — delete affordance (#408)", () => {
       fireEvent.click(deleteBtn);
     });
 
-    expect(screen.getByRole("dialog")).toHaveTextContent(
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
       "sessions.deleteConfirm",
     );
     await act(async () => {
@@ -172,14 +172,14 @@ describe("Sessions tab — delete affordance (#408)", () => {
       fireEvent.click(deleteBtn);
     });
 
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "sessions.deleteCancel" }),
       );
     });
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(api.deleteSession).not.toHaveBeenCalled();
   });
 
@@ -213,6 +213,6 @@ describe("Sessions tab — delete affordance (#408)", () => {
     });
 
     expect(onResume).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });

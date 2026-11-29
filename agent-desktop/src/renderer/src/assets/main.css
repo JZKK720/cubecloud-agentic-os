@@ -1595,39 +1595,6 @@ select:focus-visible {
   display: none !important;
 }
 
-.legal-modal-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 45;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: 20px;
-  background: rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(4px);
-}
-
-.legal-modal {
-  width: min(460px, calc(100vw - 290px));
-  max-height: min(720px, calc(100vh - 80px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--border-bright);
-  border-radius: 18px;
-  background: var(--bg-secondary);
-  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.25);
-}
-
-.legal-modal-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 20px 14px;
-  border-bottom: 1px solid var(--border);
-}
-
 .legal-modal-eyebrow {
   margin: 0 0 6px;
   font-size: 11px;
@@ -1644,14 +1611,8 @@ select:focus-visible {
   line-height: 1.3;
 }
 
-.legal-modal-body {
-  overflow-y: auto;
-  padding: 18px 20px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
+/* The dialog shell, header row, and scroll container moved to Astryx
+   <Dialog>; only the body copy styling below is still ours. */
 .legal-modal-callout {
   padding: 14px 16px;
   border: 1px solid var(--border-bright);
@@ -1699,17 +1660,6 @@ select:focus-visible {
    * floating chip. */
   .corner-legal-button {
     display: none !important;
-  }
-
-  .legal-modal-overlay {
-    padding: 12px;
-    align-items: stretch;
-    justify-content: stretch;
-  }
-
-  .legal-modal {
-    width: 100%;
-    max-height: none;
   }
 }
 
@@ -3411,17 +3361,6 @@ select:focus-visible {
   background: rgba(0, 0, 0, 0.35);
 }
 
-.chat-image-preview-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.85);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 200;
-  cursor: zoom-out;
-}
-
 .chat-image-preview-image {
   max-width: 90vw;
   max-height: 90vh;
@@ -3679,11 +3618,6 @@ select:focus-visible {
   color: var(--text-secondary);
   word-break: break-all;
   white-space: pre-wrap;
-}
-
-.approval-dialog-actions {
-  display: flex;
-  gap: 8px;
 }
 
 .chat-token-counter {
@@ -5409,64 +5343,6 @@ select:focus-visible {
   background: var(--bg-tertiary);
   color: var(--danger, #e06c75);
   opacity: 1;
-}
-
-.sessions-confirm-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 120;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.58);
-  animation: fadeIn 0.15s ease;
-}
-
-.sessions-confirm-modal {
-  width: min(440px, 100%);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-primary);
-  box-shadow: var(--shadow-lg);
-  animation: slideUp 0.2s ease;
-}
-
-.sessions-confirm-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sessions-confirm-header h3 {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.sessions-confirm-close {
-  padding: 6px;
-}
-
-.sessions-confirm-body {
-  padding: 18px;
-}
-
-.sessions-confirm-body p {
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.55;
-}
-
-.sessions-confirm-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 14px 18px 16px;
-  border-top: 1px solid var(--border);
 }
 
 .sessions-tag {
@@ -8349,48 +8225,6 @@ select:focus-visible {
   padding: 48px;
 }
 
-.models-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 200;
-}
-
-.models-modal {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-bright);
-  border-radius: var(--radius-lg);
-  width: 440px;
-  max-width: 90vw;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
-  overflow: hidden;
-}
-
-.models-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.models-modal-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.models-modal-body {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .models-modal-field {
   display: flex;
   flex-direction: column;
@@ -8413,16 +8247,6 @@ select:focus-visible {
   font-weight: 400;
   color: var(--text-muted);
   font-style: italic;
-}
-
-/* ConfirmDialog — destructive-action confirmation (ConfirmDialog.tsx).
-   Reuses the models-modal shell and its footer row; only the body copy
-   needs its own treatment. */
-.confirm-dialog-body {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
 }
 
 /* Tighten the Models page heading so the subtitle hugs the title.
@@ -8448,14 +8272,6 @@ select:focus-visible {
 
 .models-modal-field select.input {
   appearance: auto;
-}
-
-.models-modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
 }
 
 .models-error {
@@ -9422,27 +9238,14 @@ select:focus-visible {
  * mtime-based conflict detection, and undo history.
  * ============================================================= */
 
-.wiki-editor-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 32px 24px;
-  backdrop-filter: blur(2px);
-}
-
+/* The overlay/backdrop moved to Astryx <Dialog variant="fullscreen">;
+   the shell below sizes the editor inside it. */
 .wiki-editor-modal {
   background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  width: min(1100px, 100%);
-  height: min(80vh, 720px);
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
   overflow: hidden;
 }
 
