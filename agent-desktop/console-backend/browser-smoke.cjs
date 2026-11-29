@@ -45,6 +45,16 @@ const BASE = process.env.CONSOLE_E2E_URL || "http://127.0.0.1:6770";
   console.log("connect door visible — connecting");
   await connect.click();
 
+  // Connected → "Enter the console" door.
+  const enter = page.getByRole("button", { name: /enter the console/i }).first();
+  try {
+    await enter.waitFor({ state: "visible", timeout: 30000 });
+    console.log("connected — entering console");
+    await enter.click();
+  } catch {
+    console.log("(no separate enter step — continuing)");
+  }
+
   const settings = page.getByRole("button", { name: "Settings" }).first();
   try {
     await settings.waitFor({ state: "visible", timeout: 45000 });
