@@ -1,0 +1,294 @@
+// Container end-to-end check for the console kernel.
+//
+// Why this exists: ci.yml proves the image builds, boots, and answers
+// /health with a route table that contains `dataflowHealth`. That is a
+// liveness check. It does not prove the container can serve the shell, that
+// the transport gate actually gates, or that an AG-UI run reaches a terminal
+// event. A container that boots and answers /health while refusing every
+// turn would pass CI today.
+//
+// This script closes that gap. It runs against any reachable kernel — the
+// compose stack in CI, or `docker compose -p cubecloud-console -f
+// compose.console.yaml up -d` locally.
+//
+// Usage:
+//   CONSOLE_KERNEL_TOKEN=<token> node console-backend/e2e-container.cjs
+//   CONSOLE_E2E_URL=http://127.0.0.1:6771 CONSOLE_KERNEL_TOKEN=<token> \
+//     node console-backend/e2e-container.cjs
+//
+//   CONSOLE_E2E_EXPECT_TEXT=1  also require the turn to produce assistant
+//                              text. Only set this when a runtime gateway is
+//                              actually attached: without one the kernel
+//                              emits RUN_STARTED -> RUN_FINISHED with no text,
+//                              which is a correct "no runtime" answer, not a
+//                              failure.
+//
+// Exit 0 = pass (or correctly reported skip), 1 = fail.
+//
+// The token is never printed. Only PASS/FAIL and, on failure, the response
+// status plus a redacted body.
+
+const BASE = (process.env.CONSOLE_E2E_URL || "http://127.0.0.1:6770").replace(
+  /\/+$/,
+  "",
+);
+const TOKEN = process.env.CONSOLE_KERNEL_TOKEN || "";
+const EXPECT_TEXT = process.env.CONSOLE_E2E_EXPECT_TEXT === "1";
+const TURN_TIMEOUT_MS = Number(process.env.CONSOLE_E2E_TURN_TIMEOUT_MS || 120_000);
+
+let failures = 0;
+const results = [];
+
+function pass(name, detail) {
+  results.push({ name, verdict: "PASS", detail });
+  console.log(`PASS  ${name}${detail ? ` — ${detail}` : ""}`);
+}
+
+function skip(name, detail) {
+  results.push({ name, verdict: "SKIP", detail });
+  console.log(`SKIP  ${name}${detail ? ` — ${detail}` : ""}`);
+}
+
+function fail(name, detail) {
+  failures += 1;
+  results.push({ name, verdict: "FAIL", detail });
+  console.log(`FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
+}
+
+function check(name, condition, detail) {
+  if (condition) pass(name, detail);
+  else fail(name, detail);
+  return condition;
+}
+
+async function getJson(path) {
+  const res = await fetch(`${BASE}${path}`);
+  const body = await res.text();
+  return { status: res.status, body };
+}
+
+async function postTurn(headers, payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TURN_TIMEOUT_MS);
+  try {
+    return await fetch(`${BASE}/api/ag-ui/run`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Parse an SSE body into the ordered list of AG-UI event objects. */
+function parseEvents(raw) {
+  const events = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) continue;
+    const json = trimmed.slice("data:".length).trim();
+    if (!json) continue;
+    try {
+      events.push(JSON.parse(json));
+    } catch {
+      // A non-JSON data line is itself a protocol defect; surface it rather
+      // than silently dropping it.
+      events.push({ type: "__UNPARSEABLE__", raw: json });
+    }
+  }
+  return events;
+}
+
+async function main() {
+  console.log(`kernel   : ${BASE}`);
+  console.log(`token    : ${TOKEN ? "supplied" : "absent"}`);
+  console.log(`turn text: ${EXPECT_TEXT ? "required" : "shape only"}`);
+  console.log("");
+
+  // ── 1. Liveness + route registry ────────────────────────────────
+  let health;
+  try {
+    health = await getJson("/health");
+  } catch (err) {
+    fail(
+      "kernel is reachable",
+      `${BASE} refused the connection (${err?.cause?.code || err?.message || err}) — is the container up?`,
+    );
+    return finish();
+  }
+  check("kernel is reachable", true, "GET /health responded");
+
+  let healthBody = null;
+  try {
+    healthBody = JSON.parse(health.body);
+  } catch {
+    /* handled by the assertion below */
+  }
+  check(
+    "GET /health returns 200",
+    health.status === 200,
+    `status=${health.status}`,
+  );
+  if (!check("GET /health is JSON", healthBody !== null)) return finish();
+  check("health.status is ok", healthBody.status === "ok", healthBody.status);
+  check(
+    "route table is non-empty",
+    Array.isArray(healthBody.routes) && healthBody.routes.length > 0,
+    `${healthBody.routes?.length ?? 0} routes`,
+  );
+
+  // ── 2. The shell is actually served ─────────────────────────────
+  const index = await getJson("/");
+  check("GET / serves the shell", index.status === 200, `status=${index.status}`);
+
+  const shimRef = index.body.match(/src="([^"]*shim\.js)"/);
+  check("shell references /shim.js", shimRef !== null, shimRef?.[1]);
+
+  const assetRef = index.body.match(/src="(\.?\/assets\/[^"]+\.js)"/);
+  if (assetRef) {
+    const assetPath = assetRef[1].replace(/^\./, "");
+    const asset = await fetch(`${BASE}${assetPath}`);
+    // Measure the decoded body, not content-length: the kernel streams
+    // assets, so no content-length header is sent and the header-based
+    // size reads 0 for a perfectly valid response.
+    const bytes = (await asset.arrayBuffer()).byteLength;
+    check(
+      "the built renderer bundle is served",
+      asset.ok && bytes > 100_000,
+      `${assetPath} status=${asset.status} bytes=${bytes}`,
+    );
+  } else {
+    fail("the built renderer bundle is served", "no /assets/*.js in the shell");
+  }
+
+  const shim = await fetch(`${BASE}/shim.js`);
+  const shimBody = await shim.text();
+  check(
+    "GET /shim.js serves the bridge",
+    shim.ok && shimBody.length > 1_000,
+    `status=${shim.status} bytes=${shimBody.length}`,
+  );
+
+  // ── 3. The transport gate gates ─────────────────────────────────
+  const turnPayload = {
+    messages: [{ id: "e2e-1", role: "user", content: "ping" }],
+    threadId: "e2e-thread",
+    runId: "e2e-run",
+  };
+
+  if (!TOKEN) {
+    skip(
+      "transport gate rejects a missing token",
+      "no CONSOLE_KERNEL_TOKEN supplied; kernel issues a per-boot cookie token",
+    );
+    skip("transport gate rejects a wrong token", "no token to compare against");
+  } else {
+    const noToken = await postTurn({}, turnPayload);
+    check(
+      "transport gate rejects a missing token",
+      noToken.status === 401,
+      `status=${noToken.status}`,
+    );
+    const badToken = await postTurn(
+      { "x-console-token": "not-the-token" },
+      turnPayload,
+    );
+    check(
+      "transport gate rejects a wrong token",
+      badToken.status === 401,
+      `status=${badToken.status}`,
+    );
+    const crossOrigin = await postTurn(
+      { "x-console-token": TOKEN, origin: "https://evil.example" },
+      turnPayload,
+    );
+    check(
+      "transport gate rejects a cross-origin caller",
+      crossOrigin.status === 403,
+      `status=${crossOrigin.status}`,
+    );
+  }
+
+  // ── 4. A real AG-UI run reaches a terminal event ────────────────
+  const headers = TOKEN ? { "x-console-token": TOKEN } : {};
+  let turnRes;
+  try {
+    turnRes = await postTurn(headers, turnPayload);
+  } catch (err) {
+    fail(
+      "AG-UI run completes",
+      err?.name === "AbortError"
+        ? `timed out after ${TURN_TIMEOUT_MS}ms`
+        : String(err?.message || err),
+    );
+    return finish();
+  }
+
+  if (!check("AG-UI run is accepted", turnRes.status === 200, `status=${turnRes.status}`)) {
+    const body = await turnRes.text();
+    console.log(`      body: ${body.slice(0, 400)}`);
+    return finish();
+  }
+
+  const events = parseEvents(await turnRes.text());
+  const types = events.map((e) => e.type);
+
+  check(
+    "no unparseable SSE frames",
+    !types.includes("__UNPARSEABLE__"),
+    `${events.filter((e) => e.type === "__UNPARSEABLE__").length} bad frame(s)`,
+  );
+  check("run opens with RUN_STARTED", types[0] === "RUN_STARTED", types[0]);
+  check(
+    "run closes with RUN_FINISHED",
+    types[types.length - 1] === "RUN_FINISHED",
+    types[types.length - 1],
+  );
+  check(
+    "RUN_STARTED carries the protocol version",
+    typeof events[0]?.protocolVersion === "string",
+    events[0]?.protocolVersion,
+  );
+
+  const text = events
+    .filter((e) => e.type === "TEXT_MESSAGE_CONTENT")
+    .map((e) => e.delta ?? "")
+    .join("");
+
+  if (EXPECT_TEXT) {
+    check(
+      "the turn produced assistant text",
+      text.trim().length > 0,
+      `${text.trim().length} chars: ${JSON.stringify(text.trim().slice(0, 80))}`,
+    );
+  } else if (text.trim().length > 0) {
+    pass(
+      "runtime produced assistant text",
+      `${text.trim().length} chars: ${JSON.stringify(text.trim().slice(0, 80))}`,
+    );
+  } else {
+    skip(
+      "runtime produced assistant text",
+      "no runtime attached; RUN_STARTED -> RUN_FINISHED is the correct answer",
+    );
+  }
+
+  finish();
+}
+
+function finish() {
+  console.log("");
+  const passed = results.filter((r) => r.verdict === "PASS").length;
+  const skipped = results.filter((r) => r.verdict === "SKIP").length;
+  console.log(
+    `${failures === 0 ? "E2E PASS" : "E2E FAIL"} — ${passed} passed, ${skipped} skipped, ${failures} failed`,
+  );
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error(`E2E FAIL — ${err?.stack || err}`);
+  process.exit(1);
+});

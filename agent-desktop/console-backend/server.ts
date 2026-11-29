@@ -226,8 +226,10 @@ async function main(): Promise<void> {
   // additionally gates non-browser callers. The token is generated per
   // boot and delivered to the shim through /shim.js, so no renderer code
   // changes. An operator override (CONSOLE_KERNEL_TOKEN) wins for
-  // multi-process setups; `CONSOLE_KERNEL_TOKEN=""` disables the token
-  // gate (Origin protection stays on).
+  // multi-process setups. Note there is NO way to disable the gate: an
+  // empty or missing value falls back to a random per-boot token, so an
+  // external client must be given the value explicitly. Non-browser callers
+  // present it in the `x-console-token` header.
   const authToken =
     process.env.CONSOLE_KERNEL_TOKEN?.trim() ||
     randomBytes(32).toString("hex");

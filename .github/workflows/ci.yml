@@ -258,6 +258,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Pinned deliberately. selftest.cjs boots server.ts through
+      # --experimental-strip-types, which needs Node >= 22.6; runner images
+      # older than that would fail with an unknown-flag error that looks like
+      # a code defect.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Build the kernel image
         run: docker compose -p ci-smoke -f compose.console.yaml build
 
@@ -324,13 +333,29 @@ jobs:
             echo "ok: AG-UI streamed RUN_STARTED -> content -> RUN_FINISHED"
           fi
 
-      # "Up" and "can think" are different states, and this job exists
-      # because the difference was invisible. The kernel boots healthy with
-      # no runtime reachable at all: health is its own process, not the
-      # gateway's. This step asserts the transport *selection* is right by
-      # proving the kernel resolves the configured runtime URL rather than
-      # its own loopback — the defect that produced `spawn … ENOENT` from a
-      # container that ships no Hermes binary.
+      # The steps above prove /api works. They say nothing about the surface a
+      # human actually loads: the SPA, its bundle, and the shim bridge. A
+      # container that answers /health and streams a turn but 404s the shell is
+      # unusable in a browser and would still pass everything above. This step
+      # also pins the security floor — a wrong token and a cross-origin caller
+      # must be refused, not merely "not observed".
+      - name: Assert the shell is served and the transport gate gates
+        env:
+          CONSOLE_E2E_URL: http://127.0.0.1:6770
+          CONSOLE_KERNEL_TOKEN: ci-smoke-token
+        run: |
+          set -euo pipefail
+          # No runtime is attached on a GitHub runner, so an empty turn is the
+          # correct answer here; do not require assistant text.
+          node agent-desktop/console-backend/e2e-container.cjs
+
+      # The kernel's own documented live selftest. It boots a real child
+      # process and exercises the supervisor, probe, kernelHome, and SSE
+      # routes — coverage the container steps do not reach.
+      - name: Run the kernel live selftest
+        working-directory: agent-desktop
+        run: node console-backend/selftest.cjs
+
       - name: Assert the kernel targets the configured runtime, not its own loopback
         run: |
           set -euo pipefail

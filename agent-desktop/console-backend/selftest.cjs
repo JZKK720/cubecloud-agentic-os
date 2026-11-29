@@ -8,10 +8,18 @@
 
 const { spawnSync, spawn } = require("child_process");
 const path = require("path");
+const { pathToFileURL } = require("url");
+const { resolve } = path;
 
 const agentDir = path.resolve(__dirname, "..");
 const PORT = 6799;
 const BASE = `http://127.0.0.1:${PORT}`;
+// The kernel always gates /api/* with a token: `CONSOLE_KERNEL_TOKEN?.trim()
+// || randomBytes(32)` means an unset value still yields a random per-boot
+// token, so an unauthenticated client gets 401. The selftest owns the child's
+// environment, so it sets a known value and presents it.
+const TOKEN = "selftest-token";
+const AUTH = { "x-console-token": TOKEN };
 
 function fail(msg) {
   console.error(`SELFTEST FAIL — ${msg}`);
@@ -28,12 +36,19 @@ const child = spawn(
   [
     "--experimental-strip-types",
     "--import",
-    "file:///D:/users/joeyzh/github-pr/cubecloud-agentic-os-c0-kernel/agent-desktop/console-backend/register-loader.mjs",
+    // Resolve the loader from this file's own directory. The previous value
+    // was an absolute path from the author's machine, so the script could
+    // only ever run on one checkout.
+    pathToFileURL(resolve(__dirname, "register-loader.mjs")).href,
     "console-backend/server.ts",
   ],
   {
     cwd: agentDir,
-    env: { ...process.env, CONSOLE_KERNEL_PORT: String(PORT) },
+    env: {
+      ...process.env,
+      CONSOLE_KERNEL_PORT: String(PORT),
+      CONSOLE_KERNEL_TOKEN: TOKEN,
+    },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   },
@@ -71,6 +86,7 @@ async function waitForHealth(tries = 40) {
   // 2. Supervisor status (safe-by-default: no CLI touched, no spawn).
   const supRes = await fetch(`${BASE}/api/console/workspaceSupervisorStatus`, {
     method: "POST",
+    headers: AUTH,
     body: "[]",
   });
   const sup = await supRes.json();
@@ -82,6 +98,7 @@ async function waitForHealth(tries = 40) {
   // 3. workspaceProbeUrl — pure function route.
   const urlRes = await fetch(`${BASE}/api/console/workspaceProbeUrl`, {
     method: "POST",
+    headers: AUTH,
   });
   const url = await urlRes.json();
   if (url !== "http://127.0.0.1:6767") {
@@ -92,6 +109,7 @@ async function waitForHealth(tries = 40) {
   // 4. kernelHome (C1) — homer resolution served by the kernel.
   const homeRes = await fetch(`${BASE}/api/console/kernelHome`, {
     method: "POST",
+    headers: AUTH,
   });
   const home = await homeRes.json();
   if (!home.success || typeof home.hermesHome !== "string" || !home.hermesHome) {
@@ -102,7 +120,9 @@ async function waitForHealth(tries = 40) {
   // 5. SSE push transport (Phase A): /api/events/<channel> must open
   // an event stream. The emit path (emitKernelEvent → sink.write) is
   // the same code the chat/progress handlers use.
-  const sse = await fetch(`${BASE}/api/events/install-progress`);
+  const sse = await fetch(`${BASE}/api/events/install-progress`, {
+    headers: AUTH,
+  });
   const ct = sse.headers.get("content-type") ?? "";
   if (!ct.includes("text/event-stream")) {
     fail(`SSE endpoint content-type: ${ct}`);
