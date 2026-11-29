@@ -1,7 +1,10 @@
-import { useState, useEffect, useCallback, memo } from "react";
+import { useState, useEffect, useCallback, memo, lazy, Suspense } from "react";
 import { Folder, ChevronRight, ChevronDown } from "lucide-react";
 import { getIconForFile, getSVGStringFromFileType } from "@wesbos/code-icons";
-import { FileViewer } from "./FileViewer";
+
+const FileViewer = lazy(() =>
+  import("./FileViewer").then((m) => ({ default: m.FileViewer })),
+);
 import { useI18n } from "../../components/useI18n";
 
 interface FileEntry {
@@ -208,10 +211,12 @@ export const WorktreePanel = memo(function WorktreePanel({
         )}
       </div>
       {selectedFile && (
-        <FileViewer
-          filePath={selectedFile}
-          onClose={() => setSelectedFile(null)}
-        />
+        <Suspense fallback={<div className="worktree-empty">Loading…</div>}>
+          <FileViewer
+            filePath={selectedFile}
+            onClose={() => setSelectedFile(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

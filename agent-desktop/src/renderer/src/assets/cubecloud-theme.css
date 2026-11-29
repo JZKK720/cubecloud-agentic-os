@@ -378,3 +378,25 @@
   font-weight: 600;
   color: var(--color-text-warning, #b45309);
 }
+
+/* Suspense fallback shown while a lazily-loaded screen chunk downloads. */
+.cc-pane-loading {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Wrapper for the Astryx <Dialog> image lightbox (MediaImage, MessageRow).
+   The dialog itself is padding-free; this centres the image and keeps it
+   inside the viewport. */
+.cc-image-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.9);
+  min-height: 240px;
+}
+.cc-image-preview .chat-image-preview-image {
+  max-width: 100%;
+  max-height: 82vh;
+  border-radius: 0;
+}

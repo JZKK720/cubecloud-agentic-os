@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Dialog } from "@astryxdesign/core/Dialog";
 import { Download, X } from "lucide-react";
 import type { MediaToken } from "../screens/Chat/mediaUtils";
 import { useI18n } from "./useI18n";
@@ -82,41 +83,43 @@ export function MediaImage({
         onError={() => setFailed(true)}
       />
       {zoomed && (
-        <div
-          className="chat-image-preview-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setZoomed(false)}
+        <Dialog
+          isOpen
+          onOpenChange={(open) => {
+            if (!open) setZoomed(false);
+          }}
+          purpose="info"
+          width="min(92vw, 1100px)"
+          padding={0}
+          aria-label={token.name}
         >
-          <img
-            className="chat-image-preview-image"
-            src={resolved}
-            alt={token.name}
-            onClick={(e) => e.stopPropagation()}
-            onContextMenu={onContextMenu}
-          />
-          <div
-            className="chat-image-preview-actions"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="chat-image-preview-btn"
-              onClick={() =>
-                window.hermesAPI.saveMediaFile(token.src, token.name)
-              }
-            >
-              <Download size={14} />
-              Save image
-            </button>
-            <button
-              className="chat-image-preview-btn"
-              onClick={() => setZoomed(false)}
-              aria-label="Close"
-            >
-              <X size={14} />
-            </button>
+          <div className="cc-image-preview">
+            <img
+              className="chat-image-preview-image"
+              src={resolved}
+              alt={token.name}
+              onContextMenu={onContextMenu}
+            />
+            <div className="chat-image-preview-actions">
+              <button
+                className="chat-image-preview-btn"
+                onClick={() =>
+                  window.hermesAPI.saveMediaFile(token.src, token.name)
+                }
+              >
+                <Download size={14} />
+                Save image
+              </button>
+              <button
+                className="chat-image-preview-btn"
+                onClick={() => setZoomed(false)}
+                aria-label="Close"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </>
   );

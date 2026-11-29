@@ -1,4 +1,5 @@
 import { memo, useMemo, useState, useRef, useCallback } from "react";
+import { Dialog } from "@astryxdesign/core/Dialog";
 import { Volume2 } from "lucide-react";
 import cubecloudMark from "../../assets/cubecloud-mark.svg";
 import { AgentMarkdown } from "../../components/AgentMarkdown";
@@ -215,19 +216,24 @@ export const MessageRow = memo(function MessageRow({
         </button>
       )}
       {previewAttachment && previewAttachment.dataUrl && (
-        <div
-          className="chat-image-preview-backdrop"
-          onClick={() => setPreviewAttachment(null)}
-          role="dialog"
-          aria-modal="true"
+        <Dialog
+          isOpen
+          onOpenChange={(open) => {
+            if (!open) setPreviewAttachment(null);
+          }}
+          purpose="info"
+          width="min(92vw, 1100px)"
+          padding={0}
+          aria-label={previewAttachment.name}
         >
-          <img
-            src={previewAttachment.dataUrl}
-            alt={previewAttachment.name}
-            className="chat-image-preview-image"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
+          <div className="cc-image-preview">
+            <img
+              src={previewAttachment.dataUrl}
+              alt={previewAttachment.name}
+              className="chat-image-preview-image"
+            />
+          </div>
+        </Dialog>
       )}
     </div>
   );

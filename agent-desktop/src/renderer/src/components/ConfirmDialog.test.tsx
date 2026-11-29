@@ -39,14 +39,19 @@ describe("ConfirmDialog", () => {
   it("exposes an alertdialog with an accessible name and description", () => {
     renderDialog();
     const dialog = screen.getByRole("alertdialog");
-    expect(dialog).toBeTruthy();
     expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(dialog.getAttribute("aria-labelledby")).toBe("confirm-dialog-title");
-    expect(dialog.getAttribute("aria-describedby")).toBe("confirm-dialog-body");
-    expect(screen.getByText("Stop the gateway?")).toBeTruthy();
-    expect(
-      screen.getByText("Every enabled IM platform loses its connection."),
-    ).toBeTruthy();
+    // AlertDialog labels itself via generated ids (React useId) rather than
+    // fixed ones; assert the wiring rather than the literal id values.
+    const labelledBy = dialog.getAttribute("aria-labelledby");
+    const describedBy = dialog.getAttribute("aria-describedby");
+    expect(labelledBy).toBeTruthy();
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(labelledBy!)?.textContent).toBe(
+      "Stop the gateway?",
+    );
+    expect(document.getElementById(describedBy!)?.textContent).toBe(
+      "Every enabled IM platform loses its connection.",
+    );
   });
 
   it("starts focus on the SAFE action, not the destructive one", () => {
@@ -72,26 +77,28 @@ describe("ConfirmDialog", () => {
 
   it("cancels on Escape", () => {
     const { onCancel } = renderDialog();
-    fireEvent.keyDown(window, { key: "Escape" });
+    // Astryx's dismissal stack listens on the owning document, not on window,
+    // so fire Escape there — the same event target a browser would use.
+    fireEvent.keyDown(document, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it("does not confirm on Escape", () => {
     const { onConfirm } = renderDialog();
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document, { key: "Escape" });
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it("tints the confirm button as destructive when asked", () => {
     renderDialog({ destructive: true });
     const confirm = screen.getByRole("button", { name: "Stop gateway" });
-    expect(confirm.className).toContain("btn-danger");
+    // Astryx reflects the Button variant as data-variant on the button.
+    expect(confirm.getAttribute("data-variant")).toBe("destructive");
   });
 
   it("uses the primary style for non-destructive confirmations", () => {
     renderDialog({ destructive: false });
     const confirm = screen.getByRole("button", { name: "Stop gateway" });
-    expect(confirm.className).toContain("btn-primary");
-    expect(confirm.className).not.toContain("btn-danger");
+    expect(confirm.getAttribute("data-variant")).toBe("primary");
   });
 });

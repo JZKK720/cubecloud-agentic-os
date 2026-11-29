@@ -8,8 +8,14 @@ import { describeImageSrc } from "../screens/Chat/mediaUtils";
 import { A2uiBlock } from "./A2uiBlock";
 import { parseA2uiBlock } from "../../../shared/a2ui";
 
-// Lazy-load the heavy syntax highlighter — only imported when a code block renders
-let _highlighterMod: typeof import("react-syntax-highlighter") | null = null;
+// Syntax highlighting is loaded on demand. `PrismAsync` registers each
+// refractor grammar as a separate chunk, so no grammar ships in the
+// highlighter chunk at all; only languages actually shown are fetched.
+// Import the subpath directly — the package root re-exports the full
+// `Prism` build (~290 grammars, ~2.3 MB) which the bundler will happily
+// include even if unused.
+type PrismAsyncModule = typeof import("react-syntax-highlighter/dist/esm/prism-async");
+let _highlighterMod: PrismAsyncModule | null = null;
 let _oneDark: Record<string, React.CSSProperties> | null = null;
 let _loadingPromise: Promise<void> | null = null;
 
@@ -17,7 +23,7 @@ function loadHighlighter(): Promise<void> {
   if (_highlighterMod && _oneDark) return Promise.resolve();
   if (_loadingPromise) return _loadingPromise;
   _loadingPromise = Promise.all([
-    import("react-syntax-highlighter"),
+    import("react-syntax-highlighter/dist/esm/prism-async"),
     import("react-syntax-highlighter/dist/esm/styles/prism/one-dark"),
   ]).then(([mod, style]) => {
     _highlighterMod = mod;
@@ -87,6 +93,19 @@ function CodeBlock({
   const match = /language-(\w+)/.exec(className || "");
   const language = match ? match[1] : "";
 
+  const isDiff = language === "diff";
+  const isA2ui = language === "a2ui";
+
+  // Hooks must run unconditionally, so the lazy-load effect lives above the
+  // a2ui early return below. The a2ui path passes `skip` so it never pulls
+  // in the highlighter it does not need.
+  useEffect(() => {
+    if (isA2ui) return;
+    if (!highlighterReady) {
+      loadHighlighter().then(() => setHighlighterReady(true));
+    }
+  }, [isA2ui, highlighterReady]);
+
   // A fenced ```a2ui block is the *producer* for the validated table block.
   //
   // The component and the validator shipped with no producer, so no agent
@@ -95,19 +114,10 @@ function CodeBlock({
   // a malformed block shows the rejection reason instead of falling through
   // to a raw <pre>, which would look like a legitimate answer and hide the
   // parse failure. The highlighter is not needed for this path, so the
-  // lazy load below is skipped.
-  if (language === "a2ui") {
+  // lazy load above skips it.
+  if (isA2ui) {
     return <A2uiFence raw={code} />;
   }
-
-  const isDiff = language === "diff";
-
-  // Trigger lazy load when code block mounts
-  useEffect(() => {
-    if (!highlighterReady) {
-      loadHighlighter().then(() => setHighlighterReady(true));
-    }
-  }, [highlighterReady]);
 
   function handleCopy(): void {
     navigator.clipboard.writeText(code);
@@ -144,7 +154,7 @@ function CodeBlock({
       {isDiff ? (
         <DiffView code={code} />
       ) : highlighterReady && _highlighterMod && _oneDark ? (
-        <_highlighterMod.Prism
+        <_highlighterMod.default
           style={_oneDark}
           language={language || "text"}
           PreTag="div"
@@ -157,7 +167,7 @@ function CodeBlock({
           }}
         >
           {code}
-        </_highlighterMod.Prism>
+        </_highlighterMod.default>
       ) : (
         fallbackPre
       )}

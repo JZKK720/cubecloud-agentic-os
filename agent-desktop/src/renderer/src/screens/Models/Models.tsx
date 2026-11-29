@@ -1,5 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Plus, Trash, Search, X } from "../../assets/icons";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import {
+  Layout as AstryxLayout,
+  LayoutContent,
+  LayoutFooter,
+} from "@astryxdesign/core/Layout";
+import { Button } from "@astryxdesign/core/Button";
+import { Plus, Trash, Search } from "../../assets/icons";
 import { PROVIDERS } from "../../constants";
 import { useI18n } from "../../components/useI18n";
 import BrandLogo from "../../components/common/BrandLogo";
@@ -573,24 +580,27 @@ function Models({ visible }: ModelsProps = {}): React.JSX.Element {
       )}
 
       {showModal && (
-        <div className="models-modal-overlay" onClick={closeModal}>
-          <div className="models-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="models-modal-header">
-              <h2 className="models-modal-title">
-                {editingModel ? t("models.editModel") : t("models.addModel")}
-              </h2>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={closeModal}
-                aria-label={t("common.close")}
-                title={t("common.close")}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="models-modal-body">
+        <Dialog
+          isOpen
+          onOpenChange={(open) => {
+            if (!open) closeModal();
+          }}
+          purpose="form"
+          width={620}
+        >
+          <AstryxLayout
+            header={
+              <DialogHeader
+                title={
+                  editingModel ? t("models.editModel") : t("models.addModel")
+                }
+                onOpenChange={(open) => {
+                  if (!open) closeModal();
+                }}
+              />
+            }
+            content={
+              <LayoutContent isScrollable>
               <div className="models-modal-field">
                 <label className="models-modal-label">
                   {t("models.displayName")}
@@ -806,18 +816,26 @@ function Models({ visible }: ModelsProps = {}): React.JSX.Element {
               )}
 
               {formError && <div className="models-error">{formError}</div>}
-            </div>
-
-            <div className="models-modal-footer">
-              <button className="btn btn-secondary btn-sm" onClick={closeModal}>
-                {t("common.cancel")}
-              </button>
-              <button className="btn btn-primary btn-sm" onClick={handleSave}>
-                {editingModel ? t("models.update") : t("models.addModel")}
-              </button>
-            </div>
-          </div>
-        </div>
+              </LayoutContent>
+            }
+            footer={
+              <LayoutFooter hasDivider>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={t("common.cancel")}
+                  onClick={closeModal}
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  label={editingModel ? t("models.update") : t("models.addModel")}
+                  onClick={handleSave}
+                />
+              </LayoutFooter>
+            }
+          />
+        </Dialog>
       )}
     </div>
   );
