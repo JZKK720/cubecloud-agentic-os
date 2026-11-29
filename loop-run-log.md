@@ -20,6 +20,17 @@ Append one entry per run. Prune entries older than 30 days.
 ## Recent Runs
 
 {
+  "run_id": "2026-11-28T12:55:00Z",
+  "pattern": "pr-babysitter",
+  "duration_s": 120,
+  "items_found": 1,
+  "actions_taken": 0,
+  "escalations": 1,
+  "tokens_estimate": 30000,
+  "outcome": "report-only"
+}
+
+{
   "run_id": "2026-11-25T17:05:00Z",
   "pattern": "pr-babysitter",
   "duration_s": 240,
