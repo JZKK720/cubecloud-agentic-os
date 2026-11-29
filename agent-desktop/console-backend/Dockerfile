@@ -108,7 +108,14 @@ RUN rm -rf node_modules/electron node_modules/electron-builder \
            node_modules/electron-vite node_modules/vite node_modules/rollup \
            node_modules/esbuild
 
-ENV CONSOLE_KERNEL_PORT=6770 \
+# Bind 0.0.0.0 inside the container by default: a port mapping forwards to the
+# container's eth0, not to its loopback, so a 127.0.0.1 bind makes the image
+# unreachable from the host while the in-container healthcheck still passes.
+# The compose file sets this explicitly already; put it here so a bare
+# `docker run -p 6770:6770 cubecloud-console-backend` works too. The operator
+# can still narrow it to 127.0.0.1 when fronting the container with a socket proxy.
+ENV CONSOLE_KERNEL_HOST=0.0.0.0 \
+    CONSOLE_KERNEL_PORT=6770 \
     NODE_ENV=production
 EXPOSE 6770
 
