@@ -60,7 +60,31 @@ The preload is a thin contextBridge layer at `src/preload/index.ts`. It exposes 
 
 ### Renderer
 
-The renderer is a React 19 + i18next app at `src/renderer/src/`. The screens include chat, sessions, agents, persona, kanban, codegraph, everos, models, providers, skills, memory, tools, schedules, console, workspace, gateway, operations, and settings. The renderer talks to the main exclusively through the preload bridge.
+The renderer is a React 19 + i18next app at `src/renderer/src/`, styled by the
+Astryx design system (`@astryxdesign/core` plus the `theme-neutral` token
+layer). The screens live one directory per surface under
+`src/renderer/src/screens/`: `Welcome`, `Setup`, `Install`, `FirstRunScan`,
+`Home`, `Chat`, `Sessions`, `Agents`, `Soul`, `Plans`, `Knowledge`, `Memory`,
+`Models`, `Providers`, `Skills`, `Tools`, `Schedules`, `Workspace`,
+`WorkspaceConsole`, `CodeGraph`, `EverOS`, `Headroom`, `Swarm`, `Mcp`,
+`SandboxTasks`, `Gateway`, `RuntimeHub`, `Settings`, `Layout`,
+`SplashScreen`.
+
+Two rules keep the renderer fast and consistent:
+
+- **Every screen is code-split.** `screens/Layout/Layout.tsx` imports each
+  screen with `React.lazy` behind a single `Suspense` boundary, so the entry
+  chunk carries the app shell rather than all 30 screens. Add a screen
+  through that table, not as a static import.
+- **Dialogs, menus, and form primitives come from Astryx.** `ConfirmDialog`
+  and the destructive confirmations wrap `AlertDialog`; content dialogs
+  (OAuth sign-in, approval queue, model add/edit, page editor, image
+  lightbox) wrap `Dialog` with `Layout` header/content/footer. There is no
+  hand-rolled modal shell in the tree — `src/renderer/src/test/a11y-gate.test.tsx`
+  runs axe-core over those primitives and fails the suite if the ARIA
+  contract regresses.
+
+The renderer talks to the main exclusively through the preload bridge.
 
 ### EverOS sidecar (optional)
 
@@ -240,19 +264,33 @@ The build outputs are `out/main`, `out/preload`, and `out/renderer`. The `electr
 
 ## Testing
 
-The test suite is Vitest, driven by `vitest.config.ts`. The test files are under `tests/` and under the per-module `*.test.ts` files. The smoke runs (CDP-driven, against a running desktop) are under `scripts/verify-*.js` and `scripts/smoke-all.js`. The smoke runs are run manually before each release; the unit tests run in CI on every PR.
+The test suite is Vitest, driven by `vitest.config.ts`. The test files are under `tests/` and under the per-module `*.test.ts` / `*.test.tsx` files. The smoke runs (CDP-driven, against a running desktop) are under `scripts/verify-*.js` and `scripts/smoke-all.js`. The smoke runs are run manually before each release; the unit tests run in CI on every PR.
+
+Two renderer-specific pieces of the test setup are worth knowing:
+
+- `src/renderer/src/test/setup.ts` installs an in-memory `localStorage` and an
+  `HTMLDialogElement` `showModal`/`show`/`close` polyfill. jsdom ships neither,
+  and Astryx dialogs call `showModal` in a layout effect, so without the
+  polyfill every dialog mount throws.
+- `src/renderer/src/test/a11y-gate.test.tsx` is the accessibility gate. It
+  runs axe-core against the shared dialog primitives and asserts the rule set
+  the product commits to (accessible names, valid roles/attributes, no nested
+  interactives, no duplicate ARIA ids). It is intentionally narrow: a
+  full-screen audit would pull the runtime/gateway mocks and drown the signal.
 
 ---
 
 **Where to look next.** [`docs/CODEGRAPH-RUNTIME.md`](CODEGRAPH-RUNTIME.md), [`docs/EVEROS-SIDECAR.md`](EVEROS-SIDECAR.md), [`docs/RUNTIME_ORCHESTRATION_PLAN.md`](RUNTIME_ORCHESTRATION_PLAN.md).
 
-**Recent updates (V2.6 — V2.10.73).** This file was originally written
+**Recent updates (V2.6 — V2.10.85).** This file was originally written
 during the V2.4–V2.6 brand-license wave and described a planned
 subdirectory-based runtime orchestrator (`hermes-runtime/`,
 `openclaw/`, `ironclaw/`) that was never implemented. The actual
 runtime layer shipped as flat files (`hermes.ts`,
 `ironclaw-sandbox.ts`, `openclaw-remote-adapter.ts`). This file was
-updated in V2.10.73 to match the as-built architecture. The V2.7–V2.10
-transitions are documented in
+updated in V2.10.73 to match the as-built architecture, and again in
+V2.10.85 to describe the Astryx renderer migration: code-split screens,
+Astryx `Dialog`/`AlertDialog` for every modal, and the accessibility
+gate in the test suite. The V2.7–V2.10 transitions are documented in
 [`BRANDING_AND_LICENSE.md`](../../BRANDING_AND_LICENSE.md) and
 [`docs/RETIRED_AND_LEGACY.md`](../RETIRED_AND_LEGACY.md).
