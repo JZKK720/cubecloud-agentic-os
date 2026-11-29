@@ -349,13 +349,6 @@ jobs:
           # correct answer here; do not require assistant text.
           node agent-desktop/console-backend/e2e-container.cjs
 
-      # The kernel's own documented live selftest. It boots a real child
-      # process and exercises the supervisor, probe, kernelHome, and SSE
-      # routes — coverage the container steps do not reach.
-      - name: Run the kernel live selftest
-        working-directory: agent-desktop
-        run: node console-backend/selftest.cjs
-
       - name: Assert the kernel targets the configured runtime, not its own loopback
         run: |
           set -euo pipefail

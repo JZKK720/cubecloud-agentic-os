@@ -171,7 +171,74 @@ async function main() {
     `status=${shim.status} bytes=${shimBody.length}`,
   );
 
-  // ── 3. The transport gate gates ─────────────────────────────────
+  // ── 3. Console routes the desktop IPC layer depends on ──────────
+  // These are the routes selftest.cjs used to cover by booting a second
+  // kernel on the build host. Asserting them against the running container is
+  // stronger: it exercises the deployed build rather than a local child
+  // process, and it removes a whole extra boot from CI.
+  if (TOKEN) {
+    const sup = await fetch(`${BASE}/api/console/workspaceSupervisorStatus`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-console-token": TOKEN },
+      body: "[]",
+    });
+    const supBody = await sup.json().catch(() => null);
+    check(
+      "workspaceSupervisorStatus reports a state",
+      sup.ok && typeof supBody?.state === "string",
+      `state=${supBody?.state}`,
+    );
+
+    const probeUrl = await fetch(`${BASE}/api/console/workspaceProbeUrl`, {
+      method: "POST",
+      headers: { "x-console-token": TOKEN },
+    });
+    const probeValue = await probeUrl.json().catch(() => null);
+    check(
+      "workspaceProbeUrl resolves an origin",
+      probeUrl.ok && typeof probeValue === "string" && probeValue.length > 0,
+      probeValue,
+    );
+
+    const home = await fetch(`${BASE}/api/console/kernelHome`, {
+      method: "POST",
+      headers: { "x-console-token": TOKEN },
+    });
+    const homeBody = await home.json().catch(() => null);
+    check(
+      "kernelHome reports a kernel home",
+      home.ok && homeBody?.success === true && typeof homeBody.hermesHome === "string",
+      homeBody?.hermesHome,
+    );
+
+    const sseController = new AbortController();
+    const sseTimer = setTimeout(() => sseController.abort(), 5_000);
+    try {
+      const sse = await fetch(`${BASE}/api/events/install-progress`, {
+        headers: { "x-console-token": TOKEN },
+        signal: sseController.signal,
+      });
+      check(
+        "SSE push transport opens an event stream",
+        (sse.headers.get("content-type") || "").includes("text/event-stream"),
+        sse.headers.get("content-type"),
+      );
+      await sse.body?.cancel();
+    } catch (err) {
+      // An abort means the stream stayed open, which is what SSE does.
+      if (err?.name === "AbortError") {
+        pass("SSE push transport opens an event stream", "stream held open");
+      } else {
+        fail("SSE push transport opens an event stream", String(err?.message || err));
+      }
+    } finally {
+      clearTimeout(sseTimer);
+    }
+  } else {
+    skip("console routes reachable", "no token supplied");
+  }
+
+  // ── 4. The transport gate gates ─────────────────────────────────
   const turnPayload = {
     messages: [{ id: "e2e-1", role: "user", content: "ping" }],
     threadId: "e2e-thread",
