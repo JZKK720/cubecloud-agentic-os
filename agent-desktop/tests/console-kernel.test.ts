@@ -172,4 +172,59 @@ describe("console-backend kernel (C0)", () => {
       expect(body.count).toBe(0);
     });
   });
+
+  // Scalar-returning capabilities (getHermesVersion → string | null,
+  // getConfig → string | null, verifyInstall → boolean) must transport
+  // their value verbatim. A `null` is a legitimate answer ("no value"),
+  // not an absent one: collapsing it into `{ success: true }` makes the
+  // renderer store an object where a string was promised, so
+  // `hermesVersion.match(...)` throws "v.match is not a function" and the
+  // Settings panel goes blank.
+  it("POST /api/console/<name> transports a null result as JSON null, not an envelope", async () => {
+    const registry = new ConsoleRouteRegistry();
+    registry.register({
+      name: "nullCap",
+      ipcChannel: "null-channel",
+      handler: async () => null,
+    });
+    await withServer(registry, async (base) => {
+      const res = await fetch(`${base}/api/console/nullCap`, { method: "POST" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toBeNull();
+    });
+  });
+
+  it("POST /api/console/<name> transports scalars verbatim", async () => {
+    const registry = new ConsoleRouteRegistry();
+    registry.register({
+      name: "stringCap",
+      ipcChannel: "string-channel",
+      handler: async () => "Hermes Agent v0.7.0",
+    });
+    registry.register({
+      name: "falseCap",
+      ipcChannel: "false-channel",
+      handler: async () => false,
+    });
+    await withServer(registry, async (base) => {
+      const s = await fetch(`${base}/api/console/stringCap`, { method: "POST" });
+      expect(await s.json()).toBe("Hermes Agent v0.7.0");
+      const f = await fetch(`${base}/api/console/falseCap`, { method: "POST" });
+      expect(await f.json()).toBe(false);
+    });
+  });
+
+  it("a handler returning undefined yields a transport ack (no body-less response)", async () => {
+    const registry = new ConsoleRouteRegistry();
+    registry.register({
+      name: "voidCap",
+      ipcChannel: "void-channel",
+      handler: async () => undefined,
+    });
+    await withServer(registry, async (base) => {
+      const res = await fetch(`${base}/api/console/voidCap`, { method: "POST" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ success: true });
+    });
+  });
 });

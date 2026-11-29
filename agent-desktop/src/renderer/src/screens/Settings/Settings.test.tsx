@@ -552,6 +552,24 @@ describe("Settings data location and profiles", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders the engine block when the version channel answers with an error envelope", async () => {
+    // Container transport regression: a channel the kernel cannot route
+    // used to reply with an error envelope instead of `string | null`,
+    // and the panel threw "v.match is not a function" on mount, blanking
+    // the whole Settings screen. Transport is fixed; the panel must also
+    // survive a surprise rather than take the screen down with it.
+    const getHermesVersion = vi
+      .fn()
+      .mockResolvedValue({ success: false, notBridged: true } as never);
+    installHermesAPI({ getHermesVersion });
+    render(<Settings />);
+
+    // The engine block still renders — i.e. the component tree survived
+    // the malformed reply instead of throwing through the render.
+    expect(await screen.findByText("common.engine")).toBeInTheDocument();
+    expect(getHermesVersion).toHaveBeenCalled();
+  });
+
   it("lists profiles, marks the active one, and switches via the button", async () => {
     const setActiveProfile = vi.fn().mockResolvedValue(true);
     const listProfiles = vi.fn().mockResolvedValue([

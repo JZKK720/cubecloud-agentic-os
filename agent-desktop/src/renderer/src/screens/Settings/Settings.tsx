@@ -81,6 +81,15 @@ function getCachedVersion(): string | null {
   }
 }
 
+/** The bridge promises `string | null`, but the container transport has
+ *  historically answered a channel it could not route with an error
+ *  envelope. Accept a string verbatim and treat anything else as "no
+ *  version" so a transport surprise degrades this panel to its
+ *  not-detected state instead of throwing on `v.match(...)`. */
+function asText(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
 function getCachedOpenClaw(): { found: boolean; path: string | null } | null {
   try {
     const raw = localStorage.getItem("hermes-openclaw-cache");
@@ -600,10 +609,11 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
 
     // Defer slow calls — background refresh, cached values show instantly
     window.hermesAPI.getHermesVersion().then((v) => {
-      setHermesVersion(v);
-      if (v) {
+      const text = asText(v);
+      setHermesVersion(text);
+      if (text) {
         try {
-          localStorage.setItem("hermes-version-cache", v);
+          localStorage.setItem("hermes-version-cache", text);
         } catch {
           /* ignore */
         }
@@ -944,10 +954,11 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   // Helper to fetch fresh version, clear backend cache, and update localStorage
   function refreshVersion(): void {
     window.hermesAPI.refreshHermesVersion().then((v) => {
-      setHermesVersion(v);
-      if (v) {
+      const text = asText(v);
+      setHermesVersion(text);
+      if (text) {
         try {
-          localStorage.setItem("hermes-version-cache", v);
+          localStorage.setItem("hermes-version-cache", text);
         } catch {
           /* ignore */
         }

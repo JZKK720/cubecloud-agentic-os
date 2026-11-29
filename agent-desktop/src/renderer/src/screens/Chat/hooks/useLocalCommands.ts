@@ -129,8 +129,11 @@ export function useLocalCommands({
             window.hermesAPI.getHermesVersion(),
             window.hermesAPI.getAppVersion(),
           ]);
+          // Coerce: a non-string here would render "[object Object]".
+          const verText =
+            typeof hermesVer === "string" && hermesVer ? hermesVer : "unknown";
           addAgentMessage(
-            `**Hermes Agent:** ${hermesVer || "unknown"}\n**Desktop App:** v${appVer}`,
+            `**Hermes Agent:** ${verText}\n**Desktop App:** v${appVer}`,
           );
           return true;
         }

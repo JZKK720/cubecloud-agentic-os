@@ -208,6 +208,21 @@ function manualHandler(
     // ── Chat stream (the core push path) ──
     case "send-message":
       return chatSendHandler(pushSinks);
+    // Version refresh: index.ts's handler has an SSH branch plus a
+    // cache-busting `clearVersionCache()` the generic delegate path cannot
+    // express (a delegate calls the module function directly). Without this
+    // the channel fell through to the "no kernel bridge yet" envelope, so
+    // the renderer stored an error OBJECT where `string | null` was
+    // promised and `v.match(...)` threw on every refresh. The SSH branch
+    // is dead in the container (no ssh config), so take the local path.
+    case "refresh-hermes-version":
+      return async () => {
+        const { clearVersionCache, getHermesVersion } = await importMain(
+          "./installer",
+        );
+        (clearVersionCache as () => void)();
+        return (getHermesVersion as () => unknown)();
+      };
     case "abort-chat":
       return async () => {
         if (chatAbort) {

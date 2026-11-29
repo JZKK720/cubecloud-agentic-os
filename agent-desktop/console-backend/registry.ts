@@ -282,7 +282,12 @@ export function createConsoleServer(
       const raw = Buffer.concat(chunks).toString("utf8");
       const args: unknown[] = raw ? (JSON.parse(raw) as unknown[]) : [];
       const result = await cap.handler(args);
-      res.end(JSON.stringify(result ?? { success: true }));
+      // Only an ABSENT return (undefined) becomes a transport ack. A
+      // `null` is a value the caller asked for and must survive: the
+      // preload-equivalent methods return `string | null` / `boolean`,
+      // so collapsing null into `{ success: true }` hands the renderer an
+      // object where it type-checked a string, and `v.match(...)` throws.
+      res.end(JSON.stringify(result === undefined ? { success: true } : result));
     } catch (err) {
       res.statusCode = 500;
       res.end(

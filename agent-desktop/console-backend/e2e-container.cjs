@@ -211,6 +211,32 @@ async function main() {
       homeBody?.hermesHome,
     );
 
+    // Scalar channels must transport their value verbatim. These three
+    // answer `string | null` / `boolean` in the desktop preload; if the
+    // kernel wraps a null in an envelope the renderer stores an object
+    // where it type-checked a string and Settings dies with
+    // "v.match is not a function".
+    for (const [name, allowed] of [
+      ["getHermesVersion", ["string"]],
+      ["refreshHermesVersion", ["string"]],
+      ["getConfig", ["string"]],
+      ["verifyInstall", ["boolean"]],
+    ]) {
+      const args = name === "getConfig" ? ["network.proxy"] : [];
+      const res = await fetch(`${BASE}/api/console/${name}`, {
+        method: "POST",
+        headers: { "x-console-token": TOKEN, "content-type": "application/json" },
+        body: JSON.stringify(args),
+      });
+      const value = await res.json().catch(() => "unparseable");
+      const kind = value === null ? "null" : typeof value;
+      check(
+        `${name} transports a scalar, not an envelope`,
+        res.ok && (kind === "null" || allowed.includes(kind)),
+        kind === "null" ? "null" : `${kind}: ${String(value).slice(0, 40)}`,
+      );
+    }
+
     const sseController = new AbortController();
     const sseTimer = setTimeout(() => sseController.abort(), 5_000);
     try {
