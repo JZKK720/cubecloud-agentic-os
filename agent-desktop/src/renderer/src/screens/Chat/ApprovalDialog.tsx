@@ -12,7 +12,7 @@
 // read as a gate when it was only ever a notification.
 
 import { useState } from "react";
-import { Dialog } from "@astryxdesign/core/Dialog";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import {
   Layout,
   LayoutContent,
@@ -82,7 +82,12 @@ export function ApprovalDialog({
     >
       <Layout
         header={
-          <h2 className="cc-dialog-title">{t("chat.approval.title")}</h2>
+          <DialogHeader
+            title={t("chat.approval.title")}
+            onOpenChange={(open) => {
+              if (!open) onClose();
+            }}
+          />
         }
         content={
           <LayoutContent isScrollable>

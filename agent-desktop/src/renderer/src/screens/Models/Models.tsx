@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Dialog } from "@astryxdesign/core/Dialog";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import {
   Layout as AstryxLayout,
   LayoutContent,
@@ -590,9 +590,14 @@ function Models({ visible }: ModelsProps = {}): React.JSX.Element {
         >
           <AstryxLayout
             header={
-              <h2 className="cc-dialog-title">
-                {editingModel ? t("models.editModel") : t("models.addModel")}
-              </h2>
+              <DialogHeader
+                title={
+                  editingModel ? t("models.editModel") : t("models.addModel")
+                }
+                onOpenChange={(open) => {
+                  if (!open) closeModal();
+                }}
+              />
             }
             content={
               <LayoutContent isScrollable>

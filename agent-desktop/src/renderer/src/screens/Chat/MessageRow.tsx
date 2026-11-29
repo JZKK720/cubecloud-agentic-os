@@ -224,6 +224,7 @@ export const MessageRow = memo(function MessageRow({
           purpose="info"
           width="min(92vw, 1100px)"
           padding={0}
+          aria-label={previewAttachment.name}
         >
           <div className="cc-image-preview">
             <img

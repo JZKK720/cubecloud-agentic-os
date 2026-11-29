@@ -400,14 +400,3 @@
   max-height: 82vh;
   border-radius: 0;
 }
-
-/* Heading used inside Astryx <Dialog> headers. DialogHeader's own title
-   renders an h2 sized for the theme; the Cubecloud dialogs pass a plain
-   heading as the header slot, so match that type scale here. */
-.cc-dialog-title {
-  margin: 0;
-  font-size: var(--font-size-lg, 16px);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-text-primary, var(--text-primary));
-}

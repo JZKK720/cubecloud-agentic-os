@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Dialog } from "@astryxdesign/core/Dialog";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Button } from "@astryxdesign/core/Button";
 import { useI18n } from "./useI18n";
@@ -86,9 +86,12 @@ function OAuthLoginModal({
     >
       <Layout
         header={
-          <h2 className="cc-dialog-title">
-            {t("providers.oauth.signIn")} — {providerLabel}
-          </h2>
+          <DialogHeader
+            title={`${t("providers.oauth.signIn")} — ${providerLabel}`}
+            onOpenChange={(open) => {
+              if (!open) handleClose();
+            }}
+          />
         }
         content={
           <LayoutContent isScrollable>

@@ -25,6 +25,7 @@ import {
   AppShell,
   Button,
   Dialog,
+  DialogHeader,
   Layout as AstryxLayout,
   LayoutContent,
   LayoutFooter,
@@ -695,14 +696,13 @@ function Layout({
           >
             <AstryxLayout
               header={
-                <div>
-                  <p className="legal-modal-eyebrow">
-                    Cubecloud legal boundary
-                  </p>
-                  <h2 className="legal-modal-title">
-                    Copyright, license, and clean-room status
-                  </h2>
-                </div>
+                <DialogHeader
+                  title="Copyright, license, and clean-room status"
+                  subtitle="Cubecloud legal boundary"
+                  onOpenChange={(open) => {
+                    if (!open) closeLegalModal();
+                  }}
+                />
               }
               content={
                 <LayoutContent isScrollable>
