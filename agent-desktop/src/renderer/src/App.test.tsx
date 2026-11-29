@@ -174,4 +174,35 @@ describe("App startup gating", () => {
       "hermes",
     );
   });
+
+  it("skips the local verifyInstall probe after auto-discovering a remote runtime", async () => {
+    // Containers ship no local Hermes, so verifyInstall() resolves false and
+    // the old code tripped an "install broken" banner over a working remote
+    // session. The remote attach must be treated as remote for that guard.
+    hermesAPI.autoDiscoveryScan.mockResolvedValue({
+      healthyCount: 1,
+      discovered: [
+        {
+          url: "http://127.0.0.1:8642",
+          runtime: "hermes",
+          healthy: true,
+          authRequired: false,
+          statusCode: 200,
+          latencyMs: 5,
+        },
+      ],
+    });
+    hermesAPI.verifyInstall.mockResolvedValue(false);
+
+    render(<App />);
+
+    await waitFor(
+      () => {
+        expect(screen.getByText("Main layout")).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+
+    expect(hermesAPI.verifyInstall).not.toHaveBeenCalled();
+  });
 });

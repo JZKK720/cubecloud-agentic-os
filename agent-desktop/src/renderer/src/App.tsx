@@ -130,6 +130,11 @@ function App(): React.JSX.Element {
                 "",
                 found.runtime,
               );
+              // This session attaches to a remote gateway, so the local
+              // verifyInstall() probe must not run — it looks for a local
+              // Hermes install that a remote/container attach never has,
+              // and would surface a bogus "install broken" banner.
+              isRemote = true;
               setConnectionMode("remote");
               setGatewayRuntimePreset(found.runtime);
               setCachedGatewayRuntimePreset(found.runtime);
