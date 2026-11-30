@@ -35,6 +35,6 @@ export default {
   enterConsole: "Entrar no console",
   fallbackWizard: "Configuração de gateway legado",
   fallbackWizardHint:
-    "Conexão direta com o gateway (Hermes / IronClaw / OpenClaw) sem AI Workspace. A maioria dos usuários não precisa disso.",
+    "Conexão direta com o gateway (Hermes / OpenClaw) sem AI Workspace. A maioria dos usuários não precisa disso.",
   back: "Voltar",
 } as const;

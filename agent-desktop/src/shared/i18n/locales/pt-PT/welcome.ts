@@ -21,7 +21,6 @@ export default {
     "Use um URL de runtime existente quando o Agent Desktop deve anexar-se a um gateway {{runtime}} em execução em vez de instalar localmente.",
   connectRemoteSubtitleOpenclaw:
     "Anexe-se a um endpoint de compatibilidade {{runtime}} em execução em vez de instalar localmente. O Agent Desktop espera que a superfície de compatibilidade HTTP do OpenClaw esteja ativada.",
-  // IronClaw remote lane (published host port 3231 with /api/health).
   runtimeLane: "Faixa de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 ou omeuservidor.local",

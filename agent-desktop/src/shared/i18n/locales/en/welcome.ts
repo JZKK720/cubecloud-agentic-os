@@ -45,7 +45,6 @@ export default {
     "Use an existing runtime URL when Agent Desktop should attach to a running {{runtime}} gateway instead of installing locally.",
   connectRemoteSubtitleOpenclaw:
     "Attach to a running {{runtime}} compatibility endpoint instead of installing locally. Agent Desktop expects the OpenClaw HTTP compatibility surface to be enabled.",
-  // IronClaw third remote lane. The live browser-facing gateway is
   // the published host port 3231 with /api/health as the operator
   // surface.
   // V2.10.77 — SSH panel title + subtitles (were missing, causing
@@ -59,7 +58,6 @@ export default {
   // handoff reference (the panel was not actually rendered in
   // Welcome.tsx). The Docker Desktop attach panel is a clean
   // V2.10.62 candidate; until then, the lane picker tells the
-  // user the truth (IronClaw is attachable from the remote
   // panel; the Docker handoff is on the roadmap).
   lanePickerHint: "Pick the lane your gateway speaks.",
   runtimeLane: "Runtime lane",
@@ -78,7 +76,6 @@ export default {
     "{{runtime}} usually listens on {{port}} and requires its HTTP compatibility surface to be enabled before Agent Desktop can attach.",
   sshRuntimeHermesNote:
     "{{runtime}} usually listens on {{port}} for SSH attach.",
-  // IronClaw note for the SSH lane.
   sshSecretOpenclawNote: "(required when OpenClaw auth is enabled)",
   sshSecretHermesNote: "(optional unless the remote Hermes gateway enforces auth)",
   testingSshConnection: "Testing SSH connection…",

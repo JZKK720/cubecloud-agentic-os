@@ -49,7 +49,7 @@ export default {
   container: {
     title: "容器探索",
     summary:
-      "掃描 Docker Desktop 以便發現配對執行階段（IronClaw、OpenClaw 以及任何以 Docker 網關宣傳的提供商）。",
+      "掃描 Docker Desktop 以便發現配對執行階段（OpenClaw 以及任何以 Docker 網關宣傳的提供商）。",
     sharedHint: "與歡迎畫面共用同一註冊表。啟動或停止容器後請在此重新掃描。",
     statusLabel: "Docker 掃描狀態",
     refreshAria: "重新掃描 Docker Desktop 執行階段",

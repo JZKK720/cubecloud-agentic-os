@@ -49,7 +49,7 @@ export default {
   container: {
     title: "容器发现",
     summary:
-      "扫描 Docker Desktop 中的可配对运行时（IronClaw、OpenClaw 以及所有公布 Docker 网关的提供方）。",
+      "扫描 Docker Desktop 中的可配对运行时（OpenClaw 以及所有公布 Docker 网关的提供方）。",
     sharedHint: "与欢迎界面共用同一注册表。启动或停止容器后请在此重新扫描。",
     statusLabel: "Docker 扫描状态",
     refreshAria: "重新扫描 Docker Desktop 运行时",

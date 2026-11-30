@@ -35,6 +35,6 @@ export default {
   enterConsole: "Masuk ke konsol",
   fallbackWizard: "Pengaturan gateway lawas",
   fallbackWizardHint:
-    "Koneksi langsung ke gateway (Hermes / IronClaw / OpenClaw) tanpa AI Workspace. Sebagian besar pengguna tidak membutuhkannya.",
+    "Koneksi langsung ke gateway (Hermes / OpenClaw) tanpa AI Workspace. Sebagian besar pengguna tidak membutuhkannya.",
   back: "Kembali",
 } as const;

@@ -52,7 +52,7 @@ export default {
   container: {
     title: "Descoberta de contêineres",
     summary:
-      "Examina o Docker Desktop em busca de runtimes pareados (IronClaw, OpenClaw e qualquer provedor com gateway Docker).",
+      "Examina o Docker Desktop em busca de runtimes pareados (OpenClaw e qualquer provedor com gateway Docker).",
     sharedHint:
       "Mesmo registro da tela de boas-vindas. Faça uma nova varredura aqui após iniciar ou parar um contêiner.",
     statusLabel: "Status da varredura Docker",

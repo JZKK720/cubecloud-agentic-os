@@ -53,7 +53,7 @@ export default {
   container: {
     title: "Descubrimiento de contenedores",
     summary:
-      "Escanea Docker Desktop en busca de runtimes emparejados (IronClaw, OpenClaw y cualquier proveedor que exponga un gateway Docker).",
+      "Escanea Docker Desktop en busca de runtimes emparejados (OpenClaw y cualquier proveedor que exponga un gateway Docker).",
     sharedHint:
       "Mismo registro que la pantalla de bienvenida. Vuelve a escanear aquí después de iniciar o detener un contenedor.",
     statusLabel: "Estado del escaneo Docker",

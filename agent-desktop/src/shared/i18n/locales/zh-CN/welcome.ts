@@ -27,12 +27,10 @@ export default {
     "当 Agent Desktop 需要挂接到正在运行的 {{runtime}} 网关而非本地安装时，使用已有的运行时 URL。",
   connectRemoteSubtitleOpenclaw:
     "挂接到正在运行的 {{runtime}} 兼容端点，而非本地安装。Agent Desktop 需要启用 OpenClaw 的 HTTP 兼容层。",
-  // IronClaw 第三个远程通道。当前浏览器侧网关是已发布主机端口
   // 3231，操作面使用 /api/health。
   // V2.10.61 — 改写以去掉“下方” Docker 切换的虚假承诺（该面
   // 板实际上没有在 Welcome.tsx 中渲染）。Docker Desktop 挂接面
   // 板是干净的 V2.10.62 候选；在此之前，通道选择器告诉用户真
-  // 相（IronClaw 可以从远程面板挂接；Docker 挂接在路线图上）。
   lanePickerHint: "Pick the lane your gateway speaks.",
   connectSshPanelTitle: "通过 SSH 隧道接入远程网关",
   connectSshSubtitleHermes:
@@ -54,7 +52,6 @@ export default {
   sshRuntimeOpenclawNote:
     "{{runtime}} 通常监听 {{port}} 端口，并需要启用 HTTP 兼容层后 Agent Desktop 才能挂接。",
   sshRuntimeHermesNote: "{{runtime}} SSH 接入通常监听 {{port}} 端口。",
-  // IronClaw 的 SSH 通道说明。
   sshSecretOpenclawNote: "（启用 OpenClaw 鉴权时必填）",
   sshSecretHermesNote: "（除非远程 Hermes 网关强制鉴权，否则可选）",
   testingSshConnection: "正在测试 SSH 连接…",

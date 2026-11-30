@@ -35,6 +35,6 @@ export default {
   enterConsole: "Entrar a la consola",
   fallbackWizard: "Configuración de gateway heredado",
   fallbackWizardHint:
-    "Conexión directa al gateway (Hermes / IronClaw / OpenClaw) sin AI Workspace. La mayoría de los usuarios no lo necesita.",
+    "Conexión directa al gateway (Hermes / OpenClaw) sin AI Workspace. La mayoría de los usuarios no lo necesita.",
   back: "Atrás",
 } as const;

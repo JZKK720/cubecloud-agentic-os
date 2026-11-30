@@ -35,6 +35,6 @@ export default {
   enterConsole: "進入控制台",
   fallbackWizard: "舊版閘道設定",
   fallbackWizardHint:
-    "在沒有 AI 工作區的情況下直接連接閘道（Hermes / IronClaw / OpenClaw）。大多數使用者不需要。",
+    "在沒有 AI 工作區的情況下直接連接閘道（Hermes / OpenClaw）。大多數使用者不需要。",
   back: "返回",
 } as const;
