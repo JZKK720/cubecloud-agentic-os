@@ -205,9 +205,14 @@ export const AGENT_CLI_CATALOG: readonly AgentCliCatalogEntry[] = [
   {
     id: "pi",
     name: "Pi",
-    description: "Inflection chat CLI",
-    docsUrl: "https://pi.ai/",
-    installUrl: "https://pi.ai/",
+    // Was pinned to https://pi.ai/ — Inflection's consumer chat product,
+    // which exposes no CLI and cannot be discovered or attached. The
+    // catalog entry is for a PATH-discoverable coding-agent CLI, so it
+    // points at pi-mono (now earendil-works/pi), whose `pi` binary is the
+    // interactive coding agent. MIT licensed.
+    description: "Interactive coding agent CLI (pi-mono)",
+    docsUrl: "https://github.com/earendil-works/pi",
+    installUrl: "https://github.com/earendil-works/pi",
     commands: ["pi"],
   },
   {
