@@ -1,0 +1,15 @@
+{
+  "name": "Cubecloud Agent Desktop",
+  "short_name": "Agent Desktop",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "display": "standalone",
+  "background_color": "#1b1b1b",
+  "theme_color": "#1b1b1b"
+}

@@ -171,6 +171,39 @@ async function main() {
     `status=${shim.status} bytes=${shimBody.length}`,
   );
 
+  // ── Icon/manifest: the shell must reference and serve them ─────────
+  // The browser shell previously shipped no favicon and no manifest at
+  // all — /favicon.ico fell through the SPA fallback to text/html, so
+  // the tab showed a broken icon and the container console was
+  // indistinguishable from an unconfigured app.
+  check(
+    "shell links a favicon",
+    /<link[^>]+rel="icon"/i.test(index.body),
+    index.body.match(/<link[^>]+rel="icon"[^>]*>/i)?.[0] ?? "none",
+  );
+  check(
+    "shell links a web manifest",
+    /<link[^>]+rel="manifest"/i.test(index.body),
+    index.body.match(/<link[^>]+rel="manifest"[^>]*>/i)?.[0] ?? "none",
+  );
+  const icon = await fetch(`${BASE}/icon.png`);
+  const iconBytes = (await icon.arrayBuffer()).byteLength;
+  const iconMime = icon.headers.get("content-type") ?? "";
+  check(
+    "GET /icon.png serves a PNG",
+    icon.ok && iconMime.includes("image/png") && iconBytes > 1_000,
+    `status=${icon.status} content-type=${iconMime} bytes=${iconBytes}`,
+  );
+  const manifest = await fetch(`${BASE}/site.webmanifest`);
+  const manifestBody = await manifest.json().catch(() => null);
+  check(
+    "GET /site.webmanifest serves application/manifest+json",
+    manifest.ok &&
+      (manifest.headers.get("content-type") ?? "").includes("manifest") &&
+      manifestBody?.display === "standalone",
+    `status=${manifest.status} content-type=${manifest.headers.get("content-type")} display=${manifestBody?.display}`,
+  );
+
   // ── 3. Console routes the desktop IPC layer depends on ──────────
   // These are the routes selftest.cjs used to cover by booting a second
   // kernel on the build host. Asserting them against the running container is
