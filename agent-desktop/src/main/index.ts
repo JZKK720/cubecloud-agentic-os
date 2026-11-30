@@ -17,11 +17,6 @@ import type { Attachment } from "../shared/attachments";
 import { stageAttachment, clearStagedAttachments } from "./attachment-staging";
 import { discoverProviderModels } from "./model-discovery";
 import { scanLocalServers, probeLocalModelHealth } from "./local-server-scan";
-import {
-  probeIronClawGateway,
-  listIronClawModels,
-  dispatchSandboxTask,
-} from "./ironclaw-sandbox";
 import { probeAgentReach } from "./agent-reach";
 import { scanLocalhostRuntimes } from "./auto-discovery";
 import { readMediaAsDataUrl, saveMedia, mediaFileExists } from "./media";
@@ -1615,27 +1610,6 @@ function setupIPC(): void {
   // lmstudio / custom on a private/loopback host).
   ipcMain.handle("probe-local-model-health", (_event, baseUrl: string) =>
     probeLocalModelHealth(baseUrl),
-  );
-
-  // V2.10.65 — IronClaw Sandbox Tasks IPC handlers. The renderer
-  // SandboxTasks screen calls these to probe the IronClaw gateway,
-  // list available models, and dispatch sandbox tasks. The bearer
-  // token is passed from the renderer's connection form and is
-  // never persisted or logged.
-  ipcMain.handle("ironclaw-probe", (_event, url: string, token?: string) =>
-    probeIronClawGateway(url, token),
-  );
-  ipcMain.handle("ironclaw-models", (_event, url: string, token?: string) =>
-    listIronClawModels(url, token),
-  );
-  ipcMain.handle(
-    "ironclaw-dispatch",
-    (
-      _event,
-      url: string,
-      token: string | undefined,
-      task: { model: string; message: string; contextFolder?: string },
-    ) => dispatchSandboxTask(url, token, task),
   );
 
   // V2.10.66 — Agent-Reach internet capability status probe.

@@ -202,14 +202,6 @@ import headroomPtBr from "./locales/pt-BR/headroom";
 import headroomPtPt from "./locales/pt-PT/headroom";
 import headroomZhCn from "./locales/zh-CN/headroom";
 import headroomZhTw from "./locales/zh-TW/headroom";
-import sandboxTasksEn from "./locales/en/sandboxTasks";
-import sandboxTasksEs from "./locales/es/sandboxTasks";
-import sandboxTasksId from "./locales/id/sandboxTasks";
-import sandboxTasksJa from "./locales/ja/sandboxTasks";
-import sandboxTasksPtBr from "./locales/pt-BR/sandboxTasks";
-import sandboxTasksPtPt from "./locales/pt-PT/sandboxTasks";
-import sandboxTasksZhCn from "./locales/zh-CN/sandboxTasks";
-import sandboxTasksZhTw from "./locales/zh-TW/sandboxTasks";
 import swarmEn from "./locales/en/swarm";
 import swarmEs from "./locales/es/swarm";
 import swarmId from "./locales/id/swarm";
@@ -292,7 +284,6 @@ export const resources = {
       gateway: gatewayEn,
       agents: agentsEn,
       headroom: headroomEn,
-      sandboxTasks: sandboxTasksEn,
       swarm: swarmEn,
       knowledge: knowledgeEn,
       soul: soulEn,
@@ -327,7 +318,6 @@ export const resources = {
       schedules: schedulesEs,
       skills: skillsEs,
       headroom: headroomEs,
-      sandboxTasks: sandboxTasksEs,
       swarm: swarmEs,
       knowledge: knowledgeEs,
       gateway: gatewayEs,
@@ -370,7 +360,6 @@ export const resources = {
       workspace: workspaceId,
       workspaceConsole: workspaceConsoleId,
       headroom: headroomId,
-      sandboxTasks: sandboxTasksId,
       swarm: swarmId,
       knowledge: knowledgeId,
       plans: plansId,
@@ -407,7 +396,6 @@ export const resources = {
       workspace: workspaceZhCn,
       workspaceConsole: workspaceConsoleZhCn,
       headroom: headroomZhCn,
-      sandboxTasks: sandboxTasksZhCn,
       swarm: swarmZhCn,
       knowledge: knowledgeZhCn,
       plans: plansZhCn,
@@ -446,7 +434,6 @@ export const resources = {
       plans: plansZhTw,
       mcp: mcpZhTw,
       headroom: headroomZhTw,
-      sandboxTasks: sandboxTasksZhTw,
       swarm: swarmZhTw,
       knowledge: knowledgeZhTw,
       firstrun: firstrunZhTw,
@@ -483,7 +470,6 @@ export const resources = {
       plans: plansPtBr,
       mcp: mcpPtBr,
       headroom: headroomPtBr,
-      sandboxTasks: sandboxTasksPtBr,
       swarm: swarmPtBr,
       knowledge: knowledgePtBr,
       firstrun: firstrunPtBr,
@@ -518,7 +504,6 @@ export const resources = {
       workspace: workspacePtPt,
       workspaceConsole: workspaceConsolePtPt,
       headroom: headroomPtPt,
-      sandboxTasks: sandboxTasksPtPt,
       plans: plansPtPt,
       mcp: mcpPtPt,
       swarm: swarmPtPt,
@@ -557,7 +542,6 @@ export const resources = {
       plans: plansJa,
       mcp: mcpJa,
       headroom: headroomJa,
-      sandboxTasks: sandboxTasksJa,
       swarm: swarmJa,
       knowledge: knowledgeJa,
       firstrun: firstrunJa,

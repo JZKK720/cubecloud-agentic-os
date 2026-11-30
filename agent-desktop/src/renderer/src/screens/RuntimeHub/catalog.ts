@@ -1,8 +1,6 @@
 import {
   Bot,
-  BookOpen,
-  Boxes,
-  Brain,
+  BookOpen,  Brain,
   CircuitBoard,
   Database,
   Folder,
@@ -43,7 +41,7 @@ export type RuntimePane =
   | "workspace"
   | "workspaceConsole"
   | "swarm"
-  | "sandboxtasks"
+  | "swarm"
   | "schedules"
   | "gateway";
 
@@ -120,12 +118,6 @@ export const RUNTIME_GROUPS: RuntimeGroup[] = [
         descKey: "workspaceConsoleDesc",
       },
       { view: "swarm", icon: Users, titleKey: "swarm", descKey: "swarmDesc" },
-      {
-        view: "sandboxtasks",
-        icon: Boxes,
-        titleKey: "sandboxtasks",
-        descKey: "sandboxtasksDesc",
-      },
       {
         view: "schedules",
         icon: Clock,

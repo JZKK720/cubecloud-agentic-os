@@ -109,25 +109,25 @@ function installHermesAPI(
       },
       {
         definition: {
-          id: "ironclaw",
-          displayName: "IronClaw",
-          role: "gateway-handoff",
-          integrationStatus: "current",
-          onboardingSurface: "welcome",
-          connectionModes: ["docker-gateway", "remote-gateway"],
+          id: "raven",
+          displayName: "Raven",
+          role: "primary-runtime",
+          integrationStatus: "optional",
+          onboardingSurface: "setup",
+          connectionModes: ["local-gateway", "remote-gateway", "ssh-tunnel"],
           capabilities: {
-            canInstallLocally: false,
-            canAttachToExistingLocalGateway: false,
+            canInstallLocally: true,
+            canAttachToExistingLocalGateway: true,
             canAttachToRemoteGateway: true,
             canAttachViaSshTunnel: true,
-            canDiscoverViaDocker: true,
+            canDiscoverViaDocker: false,
             canImportExistingState: false,
-            canDiscoverLocalCli: false,
+            canDiscoverLocalCli: true,
             exposesChatGateway: true,
-            supportsTaskExecution: false,
-            supportsWorkflowDispatch: false,
+            supportsTaskExecution: true,
+            supportsWorkflowDispatch: true,
           },
-          preferredTaskOrchestratorIds: ["hermes", "ecc"],
+          preferredTaskOrchestratorIds: ["hermes"],
           notes: [],
         },
         status: "available",
@@ -137,15 +137,7 @@ function installHermesAPI(
         detectedPath: null,
         detectedCommand: null,
         currentConnectionMode: null,
-        actions: [
-          {
-            id: "scan-docker-gateways",
-            kind: "scan",
-            label: "Rescan",
-            detail: "",
-            primary: false,
-          },
-        ],
+        actions: [],
         summary: "",
         detail: "",
       },
@@ -156,7 +148,7 @@ function installHermesAPI(
       payload: {
         status: "empty",
         message:
-          "No IronClaw gateway container was detected in Docker Desktop. Start IronClaw and rescan if you want to hand off through the container gateway.",
+          "No runtime gateway container was detected in Docker Desktop. Start one and rescan if you want to hand off through the container gateway.",
         scannedAt: new Date().toISOString(),
         runtimes: [],
       },
@@ -476,34 +468,4 @@ describe("Welcome handoffs", () => {
     expect(screen.getByDisplayValue("18789")).toBeInTheDocument();
   });
 
-  it("shows the IronClaw SSH lane and snaps the remote port to the IronClaw gateway port", async () => {
-    const api = installHermesAPI({
-      diagnoseSshConnection: vi.fn().mockResolvedValue({
-        ok: true,
-        code: "ok",
-        transport: "ssh",
-        runtime: "ironclaw",
-        statusCode: 200,
-      }),
-    });
-
-    render(
-      <Welcome
-        error={null}
-        connectionMode="local"
-        onInstallLocal={() => {}}
-        onRecheck={() => {}}
-        onSwitchToLocal={() => {}}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(api.listRuntimeProviders).toHaveBeenCalledTimes(1);
-    });
-
-    fireEvent.click(screen.getAllByRole("button", { name: "Connect via SSH" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "IronClaw" }));
-
-    expect(screen.getByDisplayValue("3231")).toBeInTheDocument();
-  });
 });

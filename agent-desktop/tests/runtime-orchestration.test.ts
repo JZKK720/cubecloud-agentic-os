@@ -7,19 +7,22 @@ import {
 describe("runtime orchestration contract", () => {
   it("maps current runtime providers to truthful onboarding surfaces", () => {
     const hermes = getRuntimeProviderDefinition("hermes");
-    const ironclaw = getRuntimeProviderDefinition("ironclaw");
     const openclaw = getRuntimeProviderDefinition("openclaw");
     const raven = getRuntimeProviderDefinition("raven");
+    const deepseek = getRuntimeProviderDefinition("deepseek-harness");
 
     expect(hermes.onboardingSurface).toBe("welcome");
     expect(hermes.capabilities.canInstallLocally).toBe(true);
     expect(hermes.preferredTaskOrchestratorIds).toContain("hermes");
 
-    expect(ironclaw.role).toBe("gateway-handoff");
-    expect(ironclaw.capabilities.canDiscoverViaDocker).toBe(true);
-    expect(ironclaw.capabilities.canAttachViaSshTunnel).toBe(true);
-    expect(ironclaw.connectionModes).toContain("ssh-tunnel");
-    expect(ironclaw.preferredTaskOrchestratorIds).toEqual(["hermes"]);
+    // IronClaw was removed from the catalog, so the definition lookup must
+    // throw rather than silently return a stale entry.
+    expect(() => getRuntimeProviderDefinition("ironclaw" as never)).toThrow(
+      /Unknown runtime provider/,
+    );
+
+    expect(deepseek.integrationStatus).toBe("optional");
+    expect(deepseek.capabilities.exposesChatGateway).toBe(false);
 
     expect(openclaw.onboardingSurface).toBe("setup");
     expect(openclaw.role).toBe("gateway-handoff");
@@ -48,10 +51,7 @@ describe("runtime orchestration contract", () => {
 
     expect(hermes.displayName).toBe("Hermes Task Dispatch");
     expect(hermes.integrationMode).toBe("native-core");
-    expect(hermes.compatibleRuntimeProviderIds).toEqual([
-      "hermes",
-      "ironclaw",
-    ]);
+    expect(hermes.compatibleRuntimeProviderIds).toEqual(["hermes"]);
 
     expect(openclaw.integrationMode).toBe("optional-runtime");
     expect(openclaw.notes.join(" ")).toMatch(/do not|instead of reviving/i);

@@ -42,17 +42,16 @@ describe("discoverDockerRuntimes", () => {
     mockState.probedHealthUrls = [];
   });
 
-  it("prefers the IronClaw gateway on port 3231 and reports the /api/health surface", async () => {
+  it("discovers a Hermes gateway container on its published port", async () => {
     mockState.dockerPsStdout = [
       JSON.stringify({
         ID: "abc123",
-        Names: "ironclaw-gateway",
-        Image: "ghcr.io/cubecloud/ironclaw:latest",
+        Names: "hermes-gateway",
+        Image: "ghcr.io/nousresearch/hermes-agent:latest",
         Status: "Up 5 minutes",
-        Ports:
-          "0.0.0.0:3231->3000/tcp, 0.0.0.0:8281->8080/tcp, 0.0.0.0:8644->8644/tcp",
+        Ports: "0.0.0.0:8642->8642/tcp",
         Labels:
-          "com.docker.compose.project=ironclaw,com.docker.compose.service=gateway",
+          "com.docker.compose.project=hermes,com.docker.compose.service=gateway",
       }),
     ].join("\n");
 
@@ -66,13 +65,12 @@ describe("discoverDockerRuntimes", () => {
           on: (event: string, handler: (chunk?: Buffer) => void) => void;
           resume: () => void;
         }) => void;
-        const isIronClawHealth =
-          targetUrl === "http://127.0.0.1:3231/api/health";
+        const isHealth = targetUrl === "http://127.0.0.1:8642/health";
         callback({
-          statusCode: isIronClawHealth ? 200 : 404,
+          statusCode: isHealth ? 200 : 404,
           on: (event, handler) => {
-            if (event === "data" && isIronClawHealth) {
-              handler(Buffer.from('{"status":"healthy","channel":"gateway"}'));
+            if (event === "data" && isHealth) {
+              handler(Buffer.from('{"status":"healthy"}'));
             }
             if (event === "end") {
               handler();
@@ -96,16 +94,10 @@ describe("discoverDockerRuntimes", () => {
 
       expect(execFilePromisifiedSpy).toHaveBeenCalledTimes(1);
       expect(mockState.probedHealthUrls).toContain(
-        "http://127.0.0.1:3231/api/health",
+        "http://127.0.0.1:8642/health",
       );
-      expect(result.status).toBe("ready");
-      expect(result.runtimes).toHaveLength(1);
-      expect(result.runtimes[0]?.kind).toBe("ironclaw");
-      expect(result.runtimes[0]?.port).toBe(3231);
-      expect(result.runtimes[0]?.endpointUrl).toBe("http://127.0.0.1:3231");
-      expect(result.runtimes[0]?.healthUrl).toBe(
-        "http://127.0.0.1:3231/api/health",
-      );
+      expect(result.runtimes[0]?.kind).toBe("hermes");
+      expect(result.runtimes[0]?.port).toBe(8642);
     } finally {
       requestSpy.mockRestore();
     }

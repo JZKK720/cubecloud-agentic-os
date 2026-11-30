@@ -64,7 +64,6 @@ const Soul = lazy(() => import("../Soul/Soul"));
 const CodeGraph = lazy(() => import("../CodeGraph/CodeGraph"));
 const EverOS = lazy(() => import("../EverOS/EverOS"));
 const Headroom = lazy(() => import("../Headroom/Headroom"));
-const SandboxTasks = lazy(() => import("../SandboxTasks/SandboxTasks"));
 const Swarm = lazy(() => import("../Swarm/Swarm"));
 const Knowledge = lazy(() => import("../Knowledge/Knowledge"));
 type View =
@@ -85,7 +84,6 @@ type View =
   | "everos"
   | "headroom"
   | "knowledge"
-  | "sandboxtasks"
   | "workspace"
   | "workspaceConsole"
   | "swarm"
@@ -643,12 +641,6 @@ function Layout({
         {visitedViews.has("headroom") && (
           <div style={paneStyle("headroom")}>
             <Headroom visible={view === "headroom"} />
-          </div>
-        )}
-
-        {visitedViews.has("sandboxtasks") && (
-          <div style={paneStyle("sandboxtasks")}>
-            <SandboxTasks visible={view === "sandboxtasks"} />
           </div>
         )}
 

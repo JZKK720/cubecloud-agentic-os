@@ -49,32 +49,6 @@ export async function listRuntimeProviders(): Promise<
                 : "A remote gateway is active. Hermes local install remains available as the default fallback runtime.",
         } satisfies RuntimeProviderSnapshot;
       }
-      case "ironclaw": {
-        return {
-          definition,
-          status: "available",
-          available: true,
-          detected: false,
-          detectedCount: 0,
-          detectedPath: null,
-          detectedCommand: null,
-          currentConnectionMode: connection.mode === "remote" ? "remote" : null,
-          actions: [
-            {
-              id: "scan-docker-gateways",
-              kind: "scan",
-              label: "Rescan",
-              detail:
-                "Scan Docker Desktop again for already-running IronClaw gateway containers.",
-              primary: false,
-            },
-          ],
-          summary:
-            "Docker and remote gateway handoff are supported for an already-running IronClaw container or endpoint.",
-          detail:
-            "Use the dedicated Docker discovery flow in Welcome to attach to an existing IronClaw gateway. Agent Desktop does not install or host IronClaw itself.",
-        } satisfies RuntimeProviderSnapshot;
-      }
       case "openclaw": {
         const openclawConnected = currentRemoteRuntime === "openclaw";
         return {

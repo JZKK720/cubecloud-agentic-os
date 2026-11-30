@@ -15,9 +15,7 @@ import {
 import {
   DEFAULT_SSH_LOCAL_PORT,
   DEFAULT_SSH_REMOTE_PORT,
-  DEFAULT_LOCAL_GATEWAY_URL,
-  IRONCLAW_LOCAL_GATEWAY_URL,
-  OPENCLAW_LOCAL_GATEWAY_PORT,
+  DEFAULT_LOCAL_GATEWAY_URL,  OPENCLAW_LOCAL_GATEWAY_PORT,
   RAVEN_DEFAULT_PORT,
 } from "../../../../shared/runtime-defaults";
 import {
@@ -144,10 +142,6 @@ function Welcome({
   const hermesProvider =
     runtimeProviders.find((provider) => provider.definition.id === "hermes") ??
     null;
-  const ironclawProvider =
-    runtimeProviders.find(
-      (provider) => provider.definition.id === "ironclaw",
-    ) ?? null;
   const hermesRuntimeName = hermesProvider?.definition.displayName ?? "Hermes Agent";
   const openclawProvider =
     runtimeProviders.find((provider) => provider.definition.id === "openclaw") ??
@@ -159,19 +153,11 @@ function Welcome({
     null;
   const ravenRuntimeName =
     ravenProvider?.definition.displayName ?? GATEWAY_RUNTIME_PRESETS.raven.displayName;
-  const ironclawRuntimeName =
-    ironclawProvider?.definition.displayName ?? "IronClaw";
   const selectedGatewayRuntime = (() => {
     if (gatewayRuntimePreset === "hermes") {
       return {
         ...GATEWAY_RUNTIME_PRESETS.hermes,
         displayName: hermesRuntimeName,
-      };
-    }
-    if (gatewayRuntimePreset === "ironclaw") {
-      return {
-        ...GATEWAY_RUNTIME_PRESETS.ironclaw,
-        displayName: ironclawRuntimeName,
       };
     }
     if (gatewayRuntimePreset === "raven") {
@@ -196,13 +182,11 @@ function Welcome({
     setRemoteError(null);
     setRemoteApiKey("");
     setRemoteUrl(
-      presetId === "ironclaw"
-        ? IRONCLAW_LOCAL_GATEWAY_URL
-        : presetId === "openclaw"
-          ? `http://127.0.0.1:${OPENCLAW_LOCAL_GATEWAY_PORT}/v1`
-          : presetId === "raven"
-            ? `http://127.0.0.1:${RAVEN_DEFAULT_PORT}`
-            : DEFAULT_LOCAL_GATEWAY_URL,
+      presetId === "openclaw"
+        ? `http://127.0.0.1:${OPENCLAW_LOCAL_GATEWAY_PORT}/v1`
+        : presetId === "raven"
+          ? `http://127.0.0.1:${RAVEN_DEFAULT_PORT}`
+          : DEFAULT_LOCAL_GATEWAY_URL,
     );
     setPanel("remote");
   }
@@ -220,7 +204,6 @@ function Welcome({
   function runtimeDisplayNameFor(
     presetId: GatewayRuntimePresetId,
   ): string {
-    if (presetId === "ironclaw") return ironclawRuntimeName;
     if (presetId === "openclaw") return openclawRuntimeName;
     if (presetId === "raven") return ravenRuntimeName;
     return hermesRuntimeName;
@@ -403,18 +386,14 @@ function Welcome({
             ? t("welcome.connectRemoteSubtitleOpenclaw", {
                 runtime: openclawRuntimeName,
               })
-            : gatewayRuntimePreset === "ironclaw"
-              ? t("welcome.connectRemoteSubtitleIronclaw", {
-                  runtime: ironclawRuntimeName,
+            : gatewayRuntimePreset === "raven"
+              ? t("welcome.connectRemoteSubtitleHermes", {
+                  runtime: ravenRuntimeName,
+                  defaultValue: "Connect to a running {{runtime}} gateway.",
                 })
-              : gatewayRuntimePreset === "raven"
-                ? t("welcome.connectRemoteSubtitleHermes", {
-                    runtime: ravenRuntimeName,
-                    defaultValue: "Connect to a running {{runtime}} gateway.",
-                  })
-                : t("welcome.connectRemoteSubtitleHermes", {
-                    runtime: hermesRuntimeName,
-                  }),
+              : t("welcome.connectRemoteSubtitleHermes", {
+                  runtime: hermesRuntimeName,
+                }),
           true,
         )}
 
@@ -435,16 +414,6 @@ function Welcome({
             >
               {openclawRuntimeName}
             </button>
-            {/* V2.10.61 — IronClaw remote-gateway lane. IronClaw
-                only supports remote-gateway attach (not SSH tunnel) in older
-                versions, but SSH tunnel was added in V2.10.68. */}
-            <button
-              className={`btn ${gatewayRuntimePreset === "ironclaw" ? "btn-primary" : "btn-secondary"}`}
-              type="button"
-              onClick={() => applyGatewayRuntimePreset("ironclaw")}
-            >
-              {ironclawRuntimeName}
-            </button>
             {/* V2.10.76 — Raven (EverMind) remote-gateway lane.
                 Raven is EverMind's self-improving agent harness with
                 EverOS memory, SkillForge skills, and Sentinel proactivity. */}
@@ -458,7 +427,7 @@ function Welcome({
           </div>
           <p className="welcome-remote-hint welcome-lane-hint">
             {t("welcome.lanePickerHint", {
-              ironclaw: ironclawRuntimeName,
+              openclaw: openclawRuntimeName,
             })}
           </p>
 
@@ -535,20 +504,14 @@ function Welcome({
             ? t("welcome.connectSshSubtitleOpenclaw", {
                 runtime: openclawRuntimeName,
               })
-            : gatewayRuntimePreset === "ironclaw"
-              ? t("welcome.connectSshSubtitleIronclaw", {
-                  runtime: ironclawRuntimeName,
-                  defaultValue:
-                    "Forward an existing {{runtime}} gateway over SSH without exposing the published container port directly.",
+            : gatewayRuntimePreset === "raven"
+              ? t("welcome.connectSshSubtitleHermes", {
+                  runtime: ravenRuntimeName,
+                  defaultValue: "Forward an existing {{runtime}} gateway over SSH.",
                 })
-              : gatewayRuntimePreset === "raven"
-                ? t("welcome.connectSshSubtitleHermes", {
-                    runtime: ravenRuntimeName,
-                    defaultValue: "Forward an existing {{runtime}} gateway over SSH.",
-                  })
-                : t("welcome.connectSshSubtitleHermes", {
-                    runtime: hermesRuntimeName,
-                  }),
+              : t("welcome.connectSshSubtitleHermes", {
+                  runtime: hermesRuntimeName,
+                }),
           true,
         )}
 
@@ -570,13 +533,6 @@ function Welcome({
               {openclawRuntimeName}
             </button>
             <button
-              className={`btn ${gatewayRuntimePreset === "ironclaw" ? "btn-primary" : "btn-secondary"}`}
-              type="button"
-              onClick={() => applyGatewayRuntimePreset("ironclaw")}
-            >
-              {ironclawRuntimeName}
-            </button>
-            <button
               className={`btn ${gatewayRuntimePreset === "raven" ? "btn-primary" : "btn-secondary"}`}
               type="button"
               onClick={() => applyGatewayRuntimePreset("raven")}
@@ -586,7 +542,7 @@ function Welcome({
           </div>
           <p className="welcome-remote-hint welcome-lane-hint">
             {t("welcome.lanePickerHint", {
-              ironclaw: ironclawRuntimeName,
+              openclaw: openclawRuntimeName,
             })}
           </p>
 
@@ -660,13 +616,6 @@ function Welcome({
                   runtime: openclawRuntimeName,
                   port: OPENCLAW_LOCAL_GATEWAY_PORT,
                 })
-              : gatewayRuntimePreset === "ironclaw"
-                ? t("welcome.sshRuntimeIronclawNote", {
-                    runtime: ironclawRuntimeName,
-                    port: GATEWAY_RUNTIME_PRESETS.ironclaw.sshRemotePort,
-                    defaultValue:
-                      "{{runtime}} usually listens on {{port}} for SSH attach and expects the forwarded gateway to expose /api/health plus the OpenAI-compatible /v1 endpoints.",
-                  })
               : t("welcome.sshRuntimeHermesNote", {
                   runtime: hermesRuntimeName,
                   port: DEFAULT_SSH_REMOTE_PORT,
@@ -678,11 +627,6 @@ function Welcome({
             <span className="welcome-field-note">
               {gatewayRuntimePreset === "openclaw"
                 ? t("welcome.sshSecretOpenclawNote")
-                : gatewayRuntimePreset === "ironclaw"
-                  ? t("welcome.sshSecretIronclawNote", {
-                      defaultValue:
-                        "(optional unless the forwarded IronClaw gateway enforces GATEWAY_AUTH_TOKEN)",
-                    })
                 : t("welcome.sshSecretHermesNote")}
             </span>
           </label>

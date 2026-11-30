@@ -241,12 +241,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       (provider) => provider.definition.id === "openclaw",
     ) ?? null;
   // Provider snapshots drive lane labels on the connection panels.
-  // IronClaw now supports SSH attach through the same forwarded
-  // gateway path as OpenClaw, so both panels should expose it.
-  const ironclawProvider =
-    runtimeProviders.find(
-      (provider) => provider.definition.id === "ironclaw",
-    ) ?? null;
   const openclawImportAction =
     openclawProvider?.actions.find(
       (action) => action.id === "import-existing-state",
@@ -269,14 +263,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
             ?.definition.displayName ?? GATEWAY_RUNTIME_PRESETS.hermes.displayName,
       };
     }
-    if (gatewayRuntimePreset === "ironclaw") {
-      return {
-        ...GATEWAY_RUNTIME_PRESETS.ironclaw,
-        displayName:
-          ironclawProvider?.definition.displayName ??
-          GATEWAY_RUNTIME_PRESETS.ironclaw.displayName,
-      };
-    }
     return {
       ...GATEWAY_RUNTIME_PRESETS.openclaw,
       displayName:
@@ -293,12 +279,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   function runtimeDisplayNameFor(
     presetId: GatewayRuntimePresetId,
   ): string {
-    if (presetId === "ironclaw") {
-      return (
-        ironclawProvider?.definition.displayName ??
-        GATEWAY_RUNTIME_PRESETS.ironclaw.displayName
-      );
-    }
     if (presetId === "openclaw") {
       return (
         openclawProvider?.definition.displayName ??
@@ -1572,20 +1552,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                     ? GATEWAY_RUNTIME_PRESETS.openclaw.displayName
                     : selectedGatewayRuntime.displayName}
                 </button>
-                {/* V2.10.61 — IronClaw remote-gateway lane. IronClaw
-                    only supports remote-gateway attach (not SSH
-                    tunnel), so the button is rendered unconditionally
-                    in the remote panel and intentionally omitted from
-                    the SSH panel below. */}
-                <button
-                  className={`settings-theme-option ${gatewayRuntimePreset === "ironclaw" ? "active" : ""}`}
-                  type="button"
-                  onClick={() => applyGatewayRuntimePreset("ironclaw")}
-                >
-                  {selectedGatewayRuntime.displayName === GATEWAY_RUNTIME_PRESETS.hermes.displayName
-                    ? GATEWAY_RUNTIME_PRESETS.ironclaw.displayName
-                    : selectedGatewayRuntime.displayName}
-                </button>
               </div>
             </div>
             <div className="settings-field">
@@ -1665,13 +1631,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                   {selectedGatewayRuntime.displayName === GATEWAY_RUNTIME_PRESETS.hermes.displayName
                     ? GATEWAY_RUNTIME_PRESETS.openclaw.displayName
                     : selectedGatewayRuntime.displayName}
-                </button>
-                <button
-                  className={`settings-theme-option ${gatewayRuntimePreset === "ironclaw" ? "active" : ""}`}
-                  type="button"
-                  onClick={() => applyGatewayRuntimePreset("ironclaw")}
-                >
-                  {ironclawProvider?.definition.displayName ?? GATEWAY_RUNTIME_PRESETS.ironclaw.displayName}
                 </button>
               </div>
             </div>

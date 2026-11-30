@@ -31,12 +31,16 @@ import {
   type ManagedAppLifecycle,
 } from "./contract";
 
-type RuntimeProviderId = "hermes" | "ironclaw" | "openclaw" | "raven";
+type RuntimeProviderId = "hermes" | "openclaw" | "raven";
 
-/** Which provider id each gateway adapter wraps. */
+/** Which provider id each gateway adapter wraps.
+ *
+ *  IronClaw was removed from the runtime catalog, so its adapter goes too:
+ *  leaving it here would keep `<id>Health` answering from the kernel while
+ *  the UI no longer lists the runtime — the capability lie the ManagedApp
+ *  contract forbids. */
 const GATEWAY_IDS: RuntimeProviderId[] = [
   "hermes",
-  "ironclaw",
   "openclaw",
   "raven",
 ];

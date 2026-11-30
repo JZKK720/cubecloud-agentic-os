@@ -1,6 +1,5 @@
 export type RuntimeProviderId =
   | "hermes"
-  | "ironclaw"
   | "openclaw"
   | "raven"
   | "deepseek-harness";
@@ -201,33 +200,6 @@ export const RUNTIME_PROVIDER_CATALOG = [
     ],
   },
   {
-    id: "ironclaw",
-    displayName: "IronClaw",
-    role: "gateway-handoff",
-    integrationStatus: "current",
-    onboardingSurface: "welcome",
-    connectionModes: ["docker-gateway", "local-gateway", "remote-gateway", "ssh-tunnel"],
-    capabilities: {
-      canInstallLocally: false,
-      canAttachToExistingLocalGateway: true,
-      canAttachToRemoteGateway: true,
-      canAttachViaSshTunnel: true,
-      canDiscoverViaDocker: true,
-      canImportExistingState: false,
-      canDiscoverLocalCli: false,
-      exposesChatGateway: true,
-      supportsTaskExecution: false,
-      supportsWorkflowDispatch: false,
-    },
-    preferredTaskOrchestratorIds: ["hermes"],
-    notes: [
-      "Treat as an attached gateway runtime, not a native Agent Desktop dashboard or scheduler.",
-      "Keep Docker discovery scoped to truthful handoff of an already-running IronClaw gateway container.",
-      "V2.10.65 — IronClaw's OpenAI-compatible gateway is on container port 3000 (host 3231). Port 8281 (container 8080) is the internal HTTP channel bus; port 50051 is gRPC. The desktop attaches to the gateway port for chat and WASM-sandboxed tool execution.",
-      "SSH attach reuses the existing forwarded-gateway path and expects the IronClaw operator surface on /api/health plus the OpenAI-compatible /v1 endpoints behind the tunnel.",
-    ],
-  },
-  {
     id: "openclaw",
     displayName: "OpenClaw",
     role: "gateway-handoff",
@@ -289,7 +261,7 @@ export const TASK_ORCHESTRATOR_CATALOG = [
     displayName: "Hermes Task Dispatch",
     integrationStatus: "current",
     integrationMode: "native-core",
-    compatibleRuntimeProviderIds: ["hermes", "ironclaw"],
+    compatibleRuntimeProviderIds: ["hermes"],
     capabilities: {
       canManageAgents: true,
       canAssignTasks: true,
@@ -375,12 +347,6 @@ const DOCKER_DISCOVERY_TARGETS: Record<
     displayName: "Hermes Agent",
     keywords: ["hermes-agent", "hermes_agent", "hermesagent", "hermes"],
     preferredPorts: [8741, 8742, 8281, 3000, 8080],
-  },
-  ironclaw: {
-    id: "ironclaw",
-    displayName: "IronClaw",
-    keywords: ["ironclaw", "iron-claw"],
-    preferredPorts: [3231, 3000, 8281, 8080, 8644, 8789, 8642],
   },
   openclaw: {
     id: "openclaw",

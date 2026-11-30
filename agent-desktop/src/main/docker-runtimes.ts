@@ -66,7 +66,7 @@ const DOCKER_RUNTIME_TARGETS: readonly DockerRuntimeTarget[] =
     name: target.displayName,
     keywords: [...target.keywords],
     preferredPorts: [...target.preferredPorts],
-    healthPath: target.id === "ironclaw" ? "/api/health" : "/health",
+    healthPath: "/health",
   }));
 
 const INFRASTRUCTURE_KEYWORDS = [
