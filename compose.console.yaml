@@ -16,17 +16,17 @@
 #      Set CONSOLE_WORKSPACE_URL=http://agent-meow-server:6767 in .env —
 #      service DNS replaces the host-gateway hop.
 #
-# Either way, `up` builds the kernel locally by default. To deploy the
-# image CI validated instead of recompiling on the host, pull from GHCR
-# (published by .github/workflows/container-publish.yml):
+# Either way, `up` pulls the image CI validated and booted from GHCR by
+# default (published by .github/workflows/container-publish.yml). This is
+# what makes a deploy to another machine a pull, not a rebuild:
 #
-#   CONSOLE_IMAGE=ghcr.io/jzkk720/cubecloud-console-backend \
-#   CONSOLE_IMAGE_TAG=edge \
 #   docker compose -p cc -f compose.console.yaml up -d
 #
-# `edge` tracks main; a release tag such as CONSOLE_IMAGE_TAG=2.10.85 is
-# the pinned form. Use `docker compose ... pull` first if the tag already
-# exists locally.
+# `edge` tracks main; pin a release with CONSOLE_IMAGE_TAG=2.10.85. To
+# build on the target host instead (e.g. the registry is unreachable, or
+# you are iterating on the Dockerfile), set CONSOLE_PULL=build:
+#
+#   CONSOLE_PULL=build docker compose -p cc -f compose.console.yaml up -d
 #
 # Browser shell: http://localhost:6770 (serves out/renderer + /shim.js).
 #
@@ -50,7 +50,12 @@ services:
     build:
       context: ./
       dockerfile: agent-desktop/console-backend/Dockerfile
-    image: ${CONSOLE_IMAGE:-cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-latest}
+    image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-edge}
+    # Pull the CI-validated image by default so a deploy is a pull, not a
+    # rebuild. `build` rebuilds on the host; `never` keeps a local image.
+    # CI sets this to `build` so the smoke test exercises the current
+    # source rather than the published image.
+    pull_policy: ${CONSOLE_PULL:-always}
     restart: unless-stopped
     environment:
       CONSOLE_KERNEL_PORT: "6770"

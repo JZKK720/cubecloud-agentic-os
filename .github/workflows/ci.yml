@@ -254,6 +254,15 @@ jobs:
   console-container-smoke:
     name: Container smoke (build + boot + serve)
     runs-on: ubuntu-latest
+    # compose.console.yaml now defaults to pulling the published GHCR image.
+    # This job must test the commit under review, so every compose call in it
+    # forces a local build under a CI-only image name/tag. Without this the
+    # smoke would validate the last published artifact and prove nothing
+    # about the diff.
+    env:
+      CONSOLE_PULL: build
+      CONSOLE_IMAGE: cubecloud-console-backend-ci
+      CONSOLE_IMAGE_TAG: smoke
     steps:
       - name: Checkout
         uses: actions/checkout@v4

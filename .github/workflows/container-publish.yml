@@ -1,26 +1,23 @@
 # Publish the console kernel image to GitHub Container Registry.
 #
-# Why this exists: every other workflow treats the container as a
-# build-on-target artifact (`docker compose build`). That means each
-# deployment host recompiles the kernel and can silently drift onto a
-# different image than CI validated. This workflow builds the image
-# once, pushes it, and boots it back to prove the published artifact
-# actually serves before the run goes green.
+# Why this exists: compose used to treat the container as a build-on-target
+# artifact, so each deployment host recompiled the kernel and could
+# silently drift onto a different image than CI validated. This workflow
+# builds the image once, pushes it, and boots it back to prove the
+# published artifact actually serves before the run goes green.
 #
 # Two trigger lanes:
 #   push to main  → ghcr.io/<owner>/cubecloud-console-backend:edge + sha-<short>
 #   push v* tag   → :<version>, :<major>.<minor>, :latest
 #
-# Consume it by pointing compose at the registry instead of rebuilding:
+# Consumed by default: compose.console.yaml resolves this image with
+# pull_policy=always, so deploying to another machine is a pull:
 #
-#   CONSOLE_IMAGE=ghcr.io/jzkk720/cubecloud-console-backend \
-#   CONSOLE_IMAGE_TAG=2.10.85 \
 #   docker compose -p cc -f compose.console.yaml up -d
 #
-# `compose.console.yaml` already resolves
-# `${CONSOLE_IMAGE:-cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-latest}`,
-# so no compose change is required to switch between build-on-target and
-# pull-from-registry.
+# Pin a release with CONSOLE_IMAGE_TAG=2.10.85. CI's own container smoke
+# overrides this with CONSOLE_PULL=build and a CI-only image name so it
+# tests the commit under review rather than the last published artifact.
 
 name: Container Publish
 
