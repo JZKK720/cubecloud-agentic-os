@@ -192,7 +192,7 @@ Each runtime file handles:
 
 The `runtime:switch` and `runtime:list` IPC channels (registered in
 `src/main/index.ts`) iterate over the registered providers. The
-24-entry `AGENT_CLI_CATALOG` in `src/shared/agent-clis.ts` is a
+27-entry `AGENT_CLI_CATALOG` in `src/shared/agent-clis.ts` is a
 separate tier (coding-agent CLIs discovered on PATH) and is **not**
 part of the runtime orchestration layer.
 

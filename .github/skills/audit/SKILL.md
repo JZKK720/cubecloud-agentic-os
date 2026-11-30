@@ -19,15 +19,19 @@ Report behind/ahead counts. If local is behind, stop and tell the user to sync f
 ## Step 1 — Typecheck (narrowest first)
 
 ```
-npm run typecheck --workspace cubecloud-agent-desktop
+cd agent-desktop
+npm run typecheck
 ```
 
-If the change touches `packages/platform-core/`, also run `npm run typecheck` at the repo root. Green = exit 0, no TS errors.
+`agent-desktop` is **not** an npm workspace — root `package.json` lists only `packages/*`. Any `npm run <script> --workspace cubecloud-agent-desktop` fails with `npm error No workspaces found`. Always `cd agent-desktop` first.
+
+For the whole monorepo (including `@cubecloud/platform-core`), run `npm run typecheck` from the repo root; it chains both. Green = exit 0, no TS errors.
 
 ## Step 2 — Full Vitest suite (assert count > 0)
 
 ```
-npm run test --workspace cubecloud-agent-desktop
+cd agent-desktop
+npm run test
 ```
 
 **Critical:** `vitest.config.ts` has `passWithNoTests: true`. A green exit with `Test Files 0` proves nothing. Assert the output reports `Test Files > 0` and `Tests > 0`. If either is 0, stop — this is the known CI-mask bug.
@@ -37,7 +41,8 @@ If a single test is red, isolate it: `npm.cmd exec vitest run tests/<slice>.test
 ## Step 3 — Asar integrity regression
 
 ```
-npm run verify:bundle --workspace cubecloud-agent-desktop
+cd agent-desktop
+npm run verify:bundle
 ```
 
 Runs `tests/release-bundle.test.ts`. Verifies the packaged asar has no stray files, no broken preload paths, no brand-pack drift.
@@ -107,7 +112,7 @@ Produce a table:
 | Step | Command | Result | Notes |
 |---|---|---|---|
 | 0 Sync | `git rev-list --left-right --count HEAD...origin/main` | green | 0/0 |
-| 1 Typecheck | `npm run typecheck --workspace cubecloud-agent-desktop` | green | |
+| 1 Typecheck | `cd agent-desktop && npm run typecheck` | green | |
 | ... | ... | ... | ... |
 
 End with a one-line verdict: "Release-ready" or "Blocked: <step> <reason>".

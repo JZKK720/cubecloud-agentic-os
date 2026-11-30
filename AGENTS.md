@@ -83,7 +83,7 @@ surface assumptions into Cubecloud-original code paths.
    (Open WebUI, OpenCode, Warp ADE). The desktop *discovers* these
    via local scan or manual attach; it does not treat them as chat
    gateways.
-4. **Coding-agent CLIs** — a 35-entry `AGENT_CLI_CATALOG` in
+4. **Coding-agent CLIs** — a 27-entry `AGENT_CLI_CATALOG` in
    `agent-desktop/src/shared/agent-clis.ts` (Claude Code, Codex CLI,
    GitHub Copilot CLI, Gemini CLI, OpenCode, Aider, Kimi CLI, Qwen
    Code, Raven, etc.). The desktop *discovers* these on PATH via

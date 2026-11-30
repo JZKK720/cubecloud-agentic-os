@@ -62,7 +62,7 @@ The comment in `src/renderer/src/test/setup.ts` referencing
 | 1 Core runtime agents | Hermes (8642), IronClaw (3231), OpenClaw (18789) | `agent-desktop/src/shared/runtime-orchestration.ts` (`RuntimeProviderId`) |
 | 2 Integrated support surfaces | CodeGraph, EverOS, Headroom | `agent-desktop/src/main/{codegraph,everos,headroom}*.ts` |
 | 3 User-managed third-party apps | Ollama, LM Studio, vLLM, Open WebUI, etc. | discovered via local scan / manual attach |
-| 4 Coding-agent CLIs | 24-entry `AGENT_CLI_CATALOG` | `agent-desktop/src/shared/agent-clis.ts` (`discoverAgentClis()`) |
+| 4 Coding-agent CLIs | 27-entry `AGENT_CLI_CATALOG` | `agent-desktop/src/shared/agent-clis.ts` (`discoverAgentClis()`) |
 
 **IronClaw port:** the live source of truth is
 `scripts/ironclaw-attach.smoke.cjs` → `http://127.0.0.1:3231/api/health`.
@@ -74,14 +74,14 @@ hard-codes 8281.
 ## Audit ladder (summary — full recipe in the audit skill)
 
 1. **Sync** — `git fetch origin main` + `git rev-list --left-right --count HEAD...origin/main`
-2. **Typecheck** — `npm run typecheck --workspace cubecloud-agent-desktop`
-3. **Full Vitest** — `npm run test --workspace cubecloud-agent-desktop` (assert `Test Files > 0`)
-4. **Asar integrity** — `npm run verify:bundle --workspace cubecloud-agent-desktop`
+2. **Typecheck** — `cd agent-desktop && npm run typecheck` (root `npm run typecheck` also covers `@cubecloud/platform-core`)
+3. **Full Vitest** — `cd agent-desktop && npm run test` (assert `Test Files > 0`)
+4. **Asar integrity** — `cd agent-desktop && npm run verify:bundle`
 5. **IPC audit** — `node scripts/audit-smoke-safe.cjs` (cwd `agent-desktop`)
 6. **Doc/i18n checks** — `check-mojibake`, `check-skill-counts`, `check-doc-pair`, `check-i18n-coverage`
 7. **Operator CLI smokes** — `hermes-agent-attach.smoke.cjs`, `ironclaw-attach.smoke.cjs`, `runtime-gateways.smoke.cjs` (OpenClaw + Raven). The last two lanes are **opt-in**: an absent gateway reports `SKIP` and exits 0, because "not started" is the shipped default. A gateway that answers with the wrong shape reports `FAIL`.
 8. **CDP smokes** — `npm run smoke` (need `ENABLE_CDP=1 CDP_PORT=9222 npm run dev` running)
-9. **CI reality check** — verify the 2 broken jobs are flagged, not trusted
+9. **CI reality check** — confirm `desktop-shell-checks` runs the bare `npm run test` (plus the ≥1000-test assertion) and that the removed `desktop-shell-electron-smoke` job is still absent
 10. **Report** — red/green table + one-line verdict
 
 ## What "working" means per runtime
