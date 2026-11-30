@@ -25,7 +25,6 @@ interface ConnectionDiagnosticFormatArgs {
 
 function resolveSecretName(runtimePresetId: GatewayRuntimePresetId): string {
   if (runtimePresetId === "openclaw") return "token or password";
-  if (runtimePresetId === "ironclaw") return "gateway token";
   return "API server key";
 }
 

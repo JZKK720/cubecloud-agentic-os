@@ -27,8 +27,6 @@ export default {
     "Gunakan URL runtime yang ada saat Agent Desktop harus terpasang ke gateway {{runtime}} yang sedang berjalan alih-alih menginstal secara lokal.",
   connectRemoteSubtitleOpenclaw:
     "Pasangkan ke endpoint kompatibilitas {{runtime}} yang sedang berjalan alih-alih menginstal secara lokal. Agent Desktop mengharapkan permukaan kompatibilitas HTTP OpenClaw diaktifkan.",
-  connectRemoteSubtitleIronclaw:
-    "Pasangkan ke gateway kontainer WASM-sandbox {{runtime}} yang sedang berjalan alih-alih menginstal secara lokal. Gunakan port gateway yang dipublikasikan (default 3231) dan permukaan operator /api/health.",
   connectRemote: "Hubungkan ke runtime remote",
   connectRemoteTitle: "Hubungkan ke runtime remote",
   connectRemoteSubtitle:
@@ -74,8 +72,6 @@ export default {
     "Teruskan gateway {{runtime}} yang ada via SSH tanpa mengekspos port yang dipublikasikan secara langsung.",
   connectSshSubtitleOpenclaw:
     "Teruskan gateway {{runtime}} yang ada via SSH. Kompatibilitas HTTP harus diaktifkan di gateway jarak jauh.",
-  connectSshSubtitleIronclaw:
-    "Teruskan gateway {{runtime}} yang ada via SSH tanpa mengekspos port kontainer yang dipublikasikan secara langsung.",
   runtimeLane: "Jalur runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 atau myserver.local",
@@ -92,10 +88,6 @@ export default {
     "{{runtime}} biasanya mendengarkan di {{port}} dan memerlukan permukaan kompatibilitas HTTP diaktifkan sebelum Agent Desktop dapat terpasang.",
   sshRuntimeHermesNote:
     "{{runtime}} biasanya mendengarkan di {{port}} untuk pemasangan SSH.",
-  sshRuntimeIronclawNote:
-    "{{runtime}} biasanya mendengarkan di {{port}} untuk pemasangan SSH dan mengharapkan gateway yang diteruskan mengekspos /api/health plus endpoint /v1 yang kompatibel dengan OpenAI.",
-  sshSecretIronclawNote:
-    "(opsional kecuali gateway IronClaw yang diteruskan mewajibkan GATEWAY_AUTH_TOKEN)",
   sshSecretOpenclawNote: "(wajib jika autentikasi OpenClaw diaktifkan)",
   sshSecretHermesNote: "(opsional kecuali gateway Hermes remote mewajibkan autentikasi)",
   testingSshConnection: "Menguji koneksi SSH…",

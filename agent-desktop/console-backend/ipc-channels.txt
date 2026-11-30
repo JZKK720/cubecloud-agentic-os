@@ -127,9 +127,6 @@ headroom-stats
 inspect-install-target
 install-skill
 install-update
-ironclaw-dispatch
-ironclaw-models
-ironclaw-probe
 is-markitdown-available
 is-remote-mode
 is-remote-only-mode

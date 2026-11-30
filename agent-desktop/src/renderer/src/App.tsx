@@ -117,7 +117,7 @@ function App(): React.JSX.Element {
                 (d) => d.healthy && d.runtime === "hermes",
               ) ??
               scan.discovered.find(
-                (d) => d.healthy && d.runtime === "ironclaw",
+                (d) => d.healthy && d.runtime === "raven",
               ) ??
               scan.discovered.find(
                 (d) => d.healthy && d.runtime === "openclaw",

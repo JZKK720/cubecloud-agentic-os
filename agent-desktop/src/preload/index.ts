@@ -48,9 +48,7 @@ interface CredentialPoolEntry {
 }
 
 interface DockerRuntimeCandidate {
-  id: string;
-  kind: "ironclaw";
-  name: string;
+  id: string;  name: string;
   containerName: string;
   image: string;
   host: string | null;
@@ -761,7 +759,7 @@ const hermesAPI = {
     scannedAt: string;
     discovered: Array<{
       url: string;
-      runtime: "hermes" | "ironclaw" | "openclaw";
+      runtime: "hermes" | "openclaw" | "raven";
       healthy: boolean;
       authRequired: boolean;
       statusCode: number | null;

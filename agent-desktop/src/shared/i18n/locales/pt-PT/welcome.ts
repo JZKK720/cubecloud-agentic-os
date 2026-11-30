@@ -28,8 +28,6 @@ export default {
   connectRemoteSubtitleOpenclaw:
     "Anexe-se a um endpoint de compatibilidade {{runtime}} em execução em vez de instalar localmente. O Agent Desktop espera que a superfície de compatibilidade HTTP do OpenClaw esteja ativada.",
   // IronClaw remote lane (published host port 3231 with /api/health).
-  connectRemoteSubtitleIronclaw:
-    "Anexe-se a um gateway de contentor {{runtime}} WASM-sandbox em execução em vez de instalar localmente. Use a porta do gateway publicada (predefinição 3231) e a superfície /api/health orientada ao operador.",
   runtimeLane: "Faixa de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 ou omeuservidor.local",
@@ -46,10 +44,6 @@ export default {
     "O {{runtime}} costuma escutar na porta {{port}} e requer que a sua superfície de compatibilidade HTTP esteja ativada antes que o Agent Desktop se possa anexar.",
   sshRuntimeHermesNote:
     "O {{runtime}} costuma escutar na porta {{port}} para anexação SSH.",
-  sshRuntimeIronclawNote:
-    "O {{runtime}} costuma escutar na porta {{port}} para anexação SSH e espera que o gateway encaminhado exponha /api/health e os endpoints /v1 compatíveis com OpenAI.",
-  sshSecretIronclawNote:
-    "(opcional a menos que o gateway IronClaw encaminhado imponha GATEWAY_AUTH_TOKEN)",
   sshSecretOpenclawNote: "(obrigatório quando a autenticação do OpenClaw está ativada)",
   sshSecretHermesNote: "(opcional a menos que o gateway Hermes remoto imponha autenticação)",
   testingSshConnection: "A testar a ligação SSH…",
@@ -115,8 +109,6 @@ export default {
     "Encaminhe um gateway {{runtime}} existente via SSH sem expor a porta publicada diretamente.",
   connectSshSubtitleOpenclaw:
     "Encaminhe um gateway {{runtime}} existente via SSH. A compatibilidade HTTP tem de estar ativada no gateway remoto.",
-  connectSshSubtitleIronclaw:
-    "Encaminhe um gateway {{runtime}} existente via SSH sem expor a porta do contentor publicada diretamente.",
   detectedRuntimesTitle: "Encontrámos agentes em execução",
   detectedRuntimesHealthy:
     "Escolha um runtime em execução para ligar agora. A instalação de um runtime local é opcional.",

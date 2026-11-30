@@ -23,7 +23,6 @@ export async function runRuntimeProviderAction(
 ): Promise<RuntimeProviderActionResult> {
   switch (`${providerId}:${actionId}`) {
     case "hermes:scan-docker-gateways":
-    case "ironclaw:scan-docker-gateways":
     case "openclaw:scan-docker-gateways": {
       // The same Docker ps output feeds every runtime provider.
       // `discoverDockerRuntimes` itself iterates all

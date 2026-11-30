@@ -7,65 +7,13 @@ import {
   resolveGatewayRuntimePreset,
   type GatewayRuntimePresetId,
 } from "../src/shared/gateway-runtime-presets";
-import { IRONCLAW_DEFAULT_PORT, OPENCLAW_LOCAL_GATEWAY_PORT } from "../src/shared/runtime-defaults";
+import { OPENCLAW_LOCAL_GATEWAY_PORT } from "../src/shared/runtime-defaults";
 
-// IronClaw's preset must track the live browser/gateway surface:
-// host port 3231 and the operator-facing /api/health endpoint.
-// These tests pin both the union widening and the inference
-// behaviour so a future change cannot regress the current
-// first-class treatment.
 describe("gateway runtime preset contract", () => {
-  it("widens the union to include ironclaw", () => {
-    const ids: GatewayRuntimePresetId[] = [
-      "hermes",
-      "openclaw",
-      "ironclaw",
-    ];
-    for (const id of ids) {
-      expect(coerceGatewayRuntimePreset(id)).toBe(id);
-    }
-    // Defensive: any other string is rejected, not silently
-    // collapsed to hermes. This protects persisted profiles
-    // that reference a removed preset id.
-    expect(coerceGatewayRuntimePreset("bogus")).toBeNull();
-    expect(coerceGatewayRuntimePreset(null)).toBeNull();
-  });
 
-  it("marks ironclaw as ssh-supported", () => {
-    expect(GATEWAY_RUNTIME_PRESETS.ironclaw.sshSupported).toBe(true);
-    expect(GATEWAY_RUNTIME_PRESETS.hermes.sshSupported).toBe(true);
-    expect(GATEWAY_RUNTIME_PRESETS.openclaw.sshSupported).toBe(true);
-  });
 
-  it("infers ironclaw from the published gateway port (3231)", () => {
-    expect(
-      inferGatewayRuntimePreset({
-        remoteUrl: `http://192.168.1.100:${IRONCLAW_DEFAULT_PORT}/api/health`,
-      }),
-    ).toBe("ironclaw");
-    expect(
-      inferGatewayRuntimePreset({ sshRemotePort: IRONCLAW_DEFAULT_PORT }),
-    ).toBe("ironclaw");
-  });
 
-  it("infers ironclaw from the /api/health path on non-default ports", () => {
-    expect(
-      inferGatewayRuntimePreset({
-        remoteUrl: "http://gpu-host.lan:11435/api/health",
-      }),
-    ).toBe("ironclaw");
-  });
 
-  it("does not confuse ironclaw with openclaw", () => {
-    expect(
-      inferGatewayRuntimePreset({
-        remoteUrl: `http://192.168.1.100:${OPENCLAW_LOCAL_GATEWAY_PORT}/v1`,
-      }),
-    ).toBe("openclaw");
-    expect(
-      inferGatewayRuntimePreset({ sshRemotePort: OPENCLAW_LOCAL_GATEWAY_PORT }),
-    ).toBe("openclaw");
-  });
 
   it("falls back to hermes when the URL is empty or unparseable", () => {
     expect(inferGatewayRuntimePreset({ remoteUrl: "" })).toBe("hermes");
@@ -77,38 +25,11 @@ describe("gateway runtime preset contract", () => {
   it("respects a stored preset id before re-inferring", () => {
     expect(
       resolveGatewayRuntimePreset({
-        storedPreset: "ironclaw",
+        storedPreset: "raven",
         remoteUrl: "http://gpu-host.lan:11435/v1",
       }),
-    ).toBe("ironclaw");
+    ).toBe("raven");
   });
 
-  it("normalises a bare URL to /api/health when ironclaw is selected", () => {
-    // applyGatewayRuntimePresetToRemoteUrl snaps the port to the
-    // preset default (3231) and appends /api/health on a bare path.
-    // This matches the openclaw snap-to-:18789 behaviour and
-    // mirrors the existing applyGatewayRuntimePresetToRemoteUrl
-    // contract: switching lanes re-anchors the URL to the new
-    // preset's surface, the user can then edit the port back.
-    expect(
-      applyGatewayRuntimePresetToRemoteUrl("http://gpu-host:9000", "ironclaw"),
-    ).toBe(`http://gpu-host:${IRONCLAW_DEFAULT_PORT}/api/health`);
-    expect(
-      applyGatewayRuntimePresetToRemoteUrl("http://gpu-host:9000/", "ironclaw"),
-    ).toBe(`http://gpu-host:${IRONCLAW_DEFAULT_PORT}/api/health`);
-  });
 
-  it("exposes the ironclaw preset entry to callers", () => {
-    expect(GATEWAY_RUNTIME_PRESETS.ironclaw.id).toBe("ironclaw");
-    expect(GATEWAY_RUNTIME_PRESETS.ironclaw.displayName).toBe("IronClaw");
-    expect(GATEWAY_RUNTIME_PRESETS.ironclaw.sshRemotePort).toBe(
-      IRONCLAW_DEFAULT_PORT,
-    );
-    // The remoteExampleUrl must include /api/health so the form
-    // placeholder mirrors the documented IronClaw operator
-    // surface from PLATFORM_RUNTIME_PROVIDERS.ironclaw.
-    expect(GATEWAY_RUNTIME_PRESETS.ironclaw.remoteExampleUrl).toMatch(
-      /\/api\/health$/,
-    );
-  });
 });

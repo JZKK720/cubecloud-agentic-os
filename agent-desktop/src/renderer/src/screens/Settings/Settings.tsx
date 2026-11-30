@@ -881,14 +881,10 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       : connMode === "ssh"
         ? gatewayRuntimePreset === "openclaw"
           ? `Tunnel to a remote ${selectedGatewayRuntime.displayName} compatibility gateway over SSH with no exposed ports. OpenClaw HTTP compatibility must be enabled on the remote host.`
-          : gatewayRuntimePreset === "ironclaw"
-            ? `Tunnel to a remote ${selectedGatewayRuntime.displayName} gateway over SSH with no exposed ports. The forwarded gateway should expose /api/health plus the OpenAI-compatible /v1 endpoints, and may require a gateway token.`
-            : `Tunnel to a remote ${selectedGatewayRuntime.displayName} gateway over SSH with no exposed ports. Save its API server key here if auth is enabled.`
+          : `Tunnel to a remote ${selectedGatewayRuntime.displayName} gateway over SSH with no exposed ports. Save its API server key here if auth is enabled.`
         : gatewayRuntimePreset === "openclaw"
           ? `Attach directly to a remote ${selectedGatewayRuntime.displayName} compatibility endpoint. Use the URL ending in /v1 and provide the gateway token or password if auth is enabled.`
-          : gatewayRuntimePreset === "ironclaw"
-            ? `Attach directly to a remote ${selectedGatewayRuntime.displayName} WASM-sandbox container gateway. Use the published container port (default 8281) and the /health operator-facing surface.`
-            : `Attach directly to a remote ${selectedGatewayRuntime.displayName} gateway over HTTP. Provide the API server key if auth is enabled.`;
+          : `Attach directly to a remote ${selectedGatewayRuntime.displayName} gateway over HTTP. Provide the API server key if auth is enabled.`;
 
   async function handleBackup(): Promise<void> {
     setBackingUp(true);
@@ -1431,20 +1427,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
             >
               Hermes API (remote)
             </button>
-            <button
-              className="btn btn-secondary"
-              type="button"
-              onClick={() => handleQuickWire("remote", "ironclaw")}
-            >
-              IronClaw gateway (remote)
-            </button>
-            <button
-              className="btn btn-secondary"
-              type="button"
-              onClick={() => handleQuickWire("ssh", "ironclaw")}
-            >
-              IronClaw gateway (SSH)
-            </button>
           </div>
           <div className="settings-field-hint">
             Pick a preset to auto-select mode + runtime lane. Then set host URL and token, test, and save.
@@ -1520,13 +1502,9 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                 ? connMode === "ssh"
                   ? "SSH mode: enable OpenClaw HTTP compatibility on the remote host, then provide the gateway token or password here if auth is enabled."
                   : "Remote mode: point Agent Desktop at the OpenClaw compatibility URL, usually ending in /v1, and provide the gateway token or password if auth is enabled."
-                : gatewayRuntimePreset === "ironclaw"
-                  ? connMode === "ssh"
-                    ? "SSH mode: point the tunnel at the published IronClaw gateway port (default 3231). The forwarded gateway should expose /api/health plus the OpenAI-compatible /v1 endpoints, and the Bearer token is optional unless the gateway enforces auth."
-                    : "Remote mode: point Agent Desktop at the published IronClaw gateway port (default 3231) and the /api/health operator-facing surface. The Bearer token is optional unless the container enforces auth."
-                  : connMode === "ssh"
-                    ? "SSH mode: add API_SERVER_KEY=<your-key> to ~/.hermes/profiles/<profile>/.env on the remote host, then restart the gateway there."
-                    : "Remote mode: add API_SERVER_KEY=<your-key> to the .env on your remote runtime host, then restart the gateway."}
+                : connMode === "ssh"
+                  ? "SSH mode: add API_SERVER_KEY=<your-key> to ~/.hermes/profiles/<profile>/.env on the remote host, then restart the gateway there."
+                  : "Remote mode: add API_SERVER_KEY=<your-key> to the .env on your remote runtime host, then restart the gateway."}
             </div>
           </div>
         )}

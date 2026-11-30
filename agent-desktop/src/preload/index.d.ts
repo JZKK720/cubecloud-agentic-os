@@ -39,7 +39,7 @@ interface InstallProgress {
 
 interface DockerRuntimeCandidate {
   id: string;
-  kind: "hermes" | "ironclaw" | "openclaw";
+  kind: "hermes" | "openclaw" | "raven";
   name: string;
   containerName: string;
   image: string;
@@ -1120,7 +1120,7 @@ interface HermesAPI {
     scannedAt: string;
     discovered: Array<{
       url: string;
-      runtime: "hermes" | "ironclaw" | "openclaw";
+      runtime: "hermes" | "openclaw" | "raven";
       healthy: boolean;
       authRequired: boolean;
       statusCode: number | null;

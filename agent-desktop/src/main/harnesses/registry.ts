@@ -1,10 +1,10 @@
 // registry.ts — P1 part 3: Harness registry.
 //
-// Wires all 4 runtime adapters (Hermes, IronClaw, OpenClaw, Raven)
+// Wires the runtime adapters (Hermes, OpenClaw, Raven)
 // into a HarnessRouter. The resolver reads the active runtime provider
 // from the desktop's config.
 //
-// Currently only Hermes has a full adapter. IronClaw, OpenClaw, and
+// Currently only Hermes has a full adapter. OpenClaw and
 // Raven will get their own adapters in follow-up work. For now, they
 // are registered as stubs that throw when called — this allows the
 // router to know they exist (for UI display) while gracefully
@@ -81,9 +81,7 @@ export interface HarnessRegistry {
 /** Create the harness registry with all 4 runtime providers. */
 export function createHarnessRegistry(): HarnessRegistry {
   const adapters = new Map<string, Harness>([
-    ["hermes", createHermesHarness()],
-    ["ironclaw", createStubHarness("ironclaw", "IronClaw")],
-    ["openclaw", createStubHarness("openclaw", "OpenClaw")],
+    ["hermes", createHermesHarness()],    ["openclaw", createStubHarness("openclaw", "OpenClaw")],
     // Raven's 18792 gateway is WebSocket RPC with no /v1 chat route, so this
     // adapter is fail-open: it reports the raven-no-chat-completions code
     // rather than streaming an empty turn. See raven-harness.ts.

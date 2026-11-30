@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_SSH_REMOTE_PORT,
-  IRONCLAW_DEFAULT_PORT,
-  OPENCLAW_LOCAL_GATEWAY_PORT,
+  DEFAULT_SSH_REMOTE_PORT,  OPENCLAW_LOCAL_GATEWAY_PORT,
 } from "../src/shared/runtime-defaults";
 import { createSshStartupHelpers } from "../src/main/ssh-startup";
 
@@ -33,9 +31,7 @@ function createDeps(
     testRemoteConnection: vi.fn().mockResolvedValue(true),
     sshGatewayStatus: vi.fn().mockResolvedValue(false),
     sshStartGateway: vi.fn().mockResolvedValue(undefined),
-    openClawLocalGatewayPort: OPENCLAW_LOCAL_GATEWAY_PORT,
-    ironClawGatewayPort: IRONCLAW_DEFAULT_PORT,
-    now: () => now,
+    openClawLocalGatewayPort: OPENCLAW_LOCAL_GATEWAY_PORT,    now: () => now,
     wait: vi.fn().mockImplementation(async (ms: number) => {
       now += ms;
     }),
@@ -101,7 +97,7 @@ describe("SSH startup flow", () => {
     expect(deps.setSshRemoteApiKey).toHaveBeenCalledWith("remote-token");
   });
 
-  it("does not auto-start Hermes when the SSH lane targets IronClaw", async () => {
+  it("does not auto-start Hermes when the SSH lane targets OpenClaw", async () => {
     let attempts = 0;
     const deps = createDeps({
       getConnectionConfig: vi.fn().mockReturnValue({
@@ -113,7 +109,7 @@ describe("SSH startup flow", () => {
           port: 22,
           username: "agent",
           keyPath: "",
-          remotePort: IRONCLAW_DEFAULT_PORT,
+          remotePort: OPENCLAW_LOCAL_GATEWAY_PORT,
           localPort: 18642,
         },
       }),
@@ -125,7 +121,7 @@ describe("SSH startup flow", () => {
     const { startConfiguredSshTunnel, shouldAutoStartHermesSshGateway } =
       createSshStartupHelpers(deps);
 
-    expect(shouldAutoStartHermesSshGateway(IRONCLAW_DEFAULT_PORT)).toBe(false);
+    expect(shouldAutoStartHermesSshGateway(OPENCLAW_LOCAL_GATEWAY_PORT)).toBe(false);
     await expect(startConfiguredSshTunnel()).resolves.toBe(true);
 
     expect(deps.sshStartGateway).not.toHaveBeenCalled();

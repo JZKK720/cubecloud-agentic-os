@@ -29,8 +29,6 @@ export default {
     "挂接到正在运行的 {{runtime}} 兼容端点，而非本地安装。Agent Desktop 需要启用 OpenClaw 的 HTTP 兼容层。",
   // IronClaw 第三个远程通道。当前浏览器侧网关是已发布主机端口
   // 3231，操作面使用 /api/health。
-  connectRemoteSubtitleIronclaw:
-    "挂接到正在运行的 {{runtime}} WASM 沙箱容器网关，而非本地安装。请使用已发布的网关端口（默认 3231）和 /api/health 操作面。",
   // V2.10.61 — 改写以去掉“下方” Docker 切换的虚假承诺（该面
   // 板实际上没有在 Welcome.tsx 中渲染）。Docker Desktop 挂接面
   // 板是干净的 V2.10.62 候选；在此之前，通道选择器告诉用户真
@@ -42,8 +40,6 @@ export default {
     "当 {{runtime}} 网关需要保持私有、仅通过 Agent Desktop 的隧道可达时，使用 SSH。",
   connectSshSubtitleOpenclaw:
     "当 {{runtime}} 兼容网关需要保持私有、仅通过 Agent Desktop 的隧道可达时，使用 SSH。",
-  connectSshSubtitleIronclaw:
-    "通过 SSH 转发现有的 {{runtime}} 网关，无需直接暴露已发布的容器端口。",
   runtimeLane: "运行时通道",
   sshHost: "SSH 主机",
   sshHostPlaceholder: "192.168.1.100 或 myserver.local",
@@ -60,9 +56,6 @@ export default {
     "{{runtime}} 通常监听 {{port}} 端口，并需要启用 HTTP 兼容层后 Agent Desktop 才能挂接。",
   sshRuntimeHermesNote: "{{runtime}} SSH 接入通常监听 {{port}} 端口。",
   // IronClaw 的 SSH 通道说明。
-  sshRuntimeIronclawNote:
-    "{{runtime}} 通过 SSH 接入时通常监听 {{port}}，并要求转发后的网关暴露 /api/health 以及 OpenAI 兼容的 /v1 端点。",
-  sshSecretIronclawNote: "（除非转发后的 IronClaw 网关强制要求 GATEWAY_AUTH_TOKEN，否则可选）",
   sshSecretOpenclawNote: "（启用 OpenClaw 鉴权时必填）",
   sshSecretHermesNote: "（除非远程 Hermes 网关强制鉴权，否则可选）",
   testingSshConnection: "正在测试 SSH 连接…",

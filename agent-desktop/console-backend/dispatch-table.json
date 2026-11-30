@@ -1,8 +1,8 @@
 {
   "generatedAt": "2026-10-08T08:30:35.825Z",
   "totals": {
-    "handlers": 294,
-    "delegate": 207,
+    "handlers": 291,
+    "delegate": 204,
     "desktopOnly": 10,
     "manual": 77
   },
@@ -540,27 +540,6 @@
       "kind": "delegate",
       "fn": "probeLocalModelHealth",
       "module": "./local-server-scan",
-      "sshDegrade": false
-    },
-    {
-      "channel": "ironclaw-probe",
-      "kind": "delegate",
-      "fn": "probeIronClawGateway",
-      "module": "./ironclaw-sandbox",
-      "sshDegrade": false
-    },
-    {
-      "channel": "ironclaw-models",
-      "kind": "delegate",
-      "fn": "listIronClawModels",
-      "module": "./ironclaw-sandbox",
-      "sshDegrade": false
-    },
-    {
-      "channel": "ironclaw-dispatch",
-      "kind": "delegate",
-      "fn": "dispatchSandboxTask",
-      "module": "./ironclaw-sandbox",
       "sshDegrade": false
     },
     {

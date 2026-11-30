@@ -67,8 +67,6 @@ export default {
     "Usa una URL de runtime existente cuando Agent Desktop deba conectarse a un gateway {{runtime}} en ejecución en lugar de instalarlo localmente.",
   connectRemoteSubtitleOpenclaw:
     "Conéctate a un endpoint de compatibilidad {{runtime}} en ejecución en lugar de instalarlo localmente. Agent Desktop espera que la superficie de compatibilidad HTTP de OpenClaw esté habilitada.",
-  connectRemoteSubtitleIronclaw:
-    "Conéctate a un gateway contenedor WASM-sandbox de {{runtime}} en ejecución en lugar de instalarlo localmente. Usa el puerto de gateway publicado (por defecto 3231) y la superficie /api/health para operadores.",
   runtimeLane: "Carril de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 o miservidor.local",
@@ -85,10 +83,6 @@ export default {
     "{{runtime}} suele escuchar en {{port}} y requiere que su superficie de compatibilidad HTTP esté habilitada antes de que Agent Desktop pueda conectarse.",
   sshRuntimeHermesNote:
     "{{runtime}} suele escuchar en {{port}} para la conexión SSH.",
-  sshRuntimeIronclawNote:
-    "{{runtime}} suele escuchar en {{port}} para la conexión SSH y espera que el gateway reenviado exponga /api/health más los endpoints /v1 compatibles con OpenAI.",
-  sshSecretIronclawNote:
-    "(opcional a menos que el gateway IronClaw reenviado exija GATEWAY_AUTH_TOKEN)",
   sshSecretOpenclawNote: "(obligatorio cuando la autenticación de OpenClaw está habilitada)",
   sshSecretHermesNote: "(opcional a menos que el gateway Hermes remoto exija autenticación)",
   testingSshConnection: "Probando la conexión SSH…",
@@ -122,6 +116,4 @@ export default {
     "Reenvía una pasarela de {{runtime}} existente por SSH sin exponer el puerto publicado directamente.",
   connectSshSubtitleOpenclaw:
     "Reenvía una pasarela de {{runtime}} existente por SSH. La compatibilidad HTTP debe estar habilitada en la pasarela remota.",
-  connectSshSubtitleIronclaw:
-    "Reenvía una pasarela de {{runtime}} existente por SSH sin exponer el puerto del contenedor publicado directamente.",
 } as const;

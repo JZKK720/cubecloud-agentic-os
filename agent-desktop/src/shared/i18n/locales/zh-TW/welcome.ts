@@ -33,8 +33,6 @@ export default {
     "當 Agent Desktop 應附加到執行中的 {{runtime}} 閘道而非本機安裝時，請使用現有的執行環境 URL。",
   connectRemoteSubtitleOpenclaw:
     "附加到執行中的 {{runtime}} 相容端點，而非本機安裝。Agent Desktop 預期已啟用 OpenClaw HTTP 相容層。",
-  connectRemoteSubtitleIronclaw:
-    "附加到執行中的 {{runtime}} WASM 沙箱容器閘道，而非本機安裝。請使用已發佈的閘道連接埠（預設 3231）與面向操作員的 /api/health 介面。",
   runtimeLane: "執行環境通道",
   sshHost: "SSH 主機",
   sshHostPlaceholder: "192.168.1.100 或 myserver.local",
@@ -51,10 +49,6 @@ export default {
     "{{runtime}} 通常監聽 {{port}} 埠，且必須先啟用其 HTTP 相容層，Agent Desktop 才能附加。",
   sshRuntimeHermesNote:
     "{{runtime}} 通常監聽 {{port}} 埠以供 SSH 附加。",
-  sshRuntimeIronclawNote:
-    "{{runtime}} 通常監聽 {{port}} 埠以供 SSH 附加，並預期轉發的閘道會提供 /api/health 以及 OpenAI 相容的 /v1 端點。",
-  sshSecretIronclawNote:
-    "(僅在轉發的 IronClaw 閘道強制 GATEWAY_AUTH_TOKEN 時才需要)",
   sshSecretOpenclawNote: "(啟用 OpenClaw 驗證時必填)",
   sshSecretHermesNote: "(僅在遠端 Hermes 閘道強制驗證時才需要)",
   testingSshConnection: "正在測試 SSH 連線…",
@@ -123,6 +117,4 @@ export default {
     "透過 SSH 轉發現有的 {{runtime}} 閘道，無需直接公開已發佈的連接埠。",
   connectSshSubtitleOpenclaw:
     "透過 SSH 轉發現有的 {{runtime}} 閘道。遠端閘道必須啟用 HTTP 相容性。",
-  connectSshSubtitleIronclaw:
-    "透過 SSH 轉發現有的 {{runtime}} 閘道，無需直接公開已發佈的容器連接埠。",
 } as const;

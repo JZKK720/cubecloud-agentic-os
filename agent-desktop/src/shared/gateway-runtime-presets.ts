@@ -1,15 +1,9 @@
 import {
   DEFAULT_LOCAL_GATEWAY_PORT,
-  DEFAULT_SSH_REMOTE_PORT,
-  IRONCLAW_DEFAULT_PORT,
-  OPENCLAW_LOCAL_GATEWAY_PORT,
+  DEFAULT_SSH_REMOTE_PORT,  OPENCLAW_LOCAL_GATEWAY_PORT,
   RAVEN_DEFAULT_PORT,
 } from "./runtime-defaults";
 
-// V2.10.61 / V2.10.68 — widened to include IronClaw. IronClaw now
-// supports both remote-gateway attach and forwarded SSH attach. The
-// SSH path still targets the published gateway port (default 3231)
-// and validates the IronClaw-specific /api/health surface.
 // V2.10.76 — widened to include Raven. Raven is EverMind's self-
 // improving agent harness. V2.10.84 — corrected: its headless gateway
 // is WebSocket RPC on port 18792 and exposes NO OpenAI-compatible
@@ -17,9 +11,7 @@ import {
 // a separate browser surface. See runtime-defaults.ts for the evidence.
 export type GatewayRuntimePresetId =
   | "hermes"
-  | "openclaw"
-  | "ironclaw"
-  | "raven";
+  | "openclaw"  | "raven";
 
 export interface GatewayRuntimePreset {
   id: GatewayRuntimePresetId;
@@ -30,11 +22,7 @@ export interface GatewayRuntimePreset {
   remoteSecretHint: string;
   remoteHint: string;
   // V2.10.61 — sshRemotePort remains a `number` so the existing
-  // parseInt / placeholder call sites in Settings.tsx and
-  // Welcome.tsx compile unchanged. IronClaw's value is the
-  // WASM-sandbox container default; it is never surfaced in the
-  // SSH panel because that panel is hidden for ironclaw.
-  sshRemotePort: number;
+  // parseInt / placeholder call sites in Settings.tsx and  sshRemotePort: number;
   sshSecretLabel: string;
   sshSecretHint: string;
   // Explicit flag so the Welcome / Settings SSH panels can follow
@@ -80,31 +68,6 @@ export const GATEWAY_RUNTIME_PRESETS: Record<
       "Use this when OpenClaw gateway auth is enabled. HTTP compatibility must also be enabled on the remote gateway.",
     sshSupported: true,
   },
-  // V2.10.65 / V2.10.68 — IronClaw ships as a WASM-sandbox container
-  // runtime. Auth is via a Bearer token (GATEWAY_AUTH_TOKEN in the
-  // container env). The gateway port (container 3000 → host 3231)
-  // exposes the OpenAI-compatible /v1/chat/completions and
-  // /v1/models surface plus /api/health. The example URL uses
-  // /api/health because it returns the IronClaw-specific shape
-  // {"status":"healthy","channel":"gateway"} that distinguishes
-  // it from Hermes's /health response.
-  ironclaw: {
-    id: "ironclaw",
-    displayName: "IronClaw",
-    remoteExampleUrl: `http://${REMOTE_GATEWAY_EXAMPLE_HOST}:${IRONCLAW_DEFAULT_PORT}/api/health`,
-    remoteSecretLabel: "Bearer token (optional)",
-    remoteSecretPlaceholder:
-      "Paste the IronClaw GATEWAY_AUTH_TOKEN if the gateway enforces auth",
-    remoteSecretHint:
-      "Leave this empty if the published IronClaw gateway port accepts unauthenticated requests.",
-    remoteHint:
-      "Use the published IronClaw gateway port (default 3231, container port 3000). The /api/health path returns the IronClaw-specific health shape; /v1/chat/completions and /v1/models are the OpenAI-compatible chat surface.",
-    sshRemotePort: IRONCLAW_DEFAULT_PORT,
-    sshSecretLabel: "Bearer token (optional)",
-    sshSecretHint:
-      "Use this when the forwarded IronClaw gateway requires GATEWAY_AUTH_TOKEN.",
-    sshSupported: true,
-  },
   // V2.10.76 — Raven is EverMind's self-improving agent harness
   // built on EverOS. V2.10.84 — corrected against the shipped raven
   // 0.2.8 wheel: the headless gateway is WebSocket RPC on 18792 and
@@ -135,7 +98,6 @@ export function coerceGatewayRuntimePreset(
 ): GatewayRuntimePresetId | null {
   return value === "openclaw" ||
     value === "hermes" ||
-    value === "ironclaw" ||
     value === "raven"
     ? value
     : null;
@@ -160,11 +122,6 @@ export function inferGatewayRuntimePreset(args: {
   sshRemotePort?: number | string | null;
 }): GatewayRuntimePresetId {
   const sshRemotePort = Number(args.sshRemotePort);
-  // Defensive: older profiles may store the IronClaw gateway port
-  // directly. Keep inferring the preset from that port.
-  if (sshRemotePort === IRONCLAW_DEFAULT_PORT) {
-    return "ironclaw";
-  }
   if (sshRemotePort === OPENCLAW_LOCAL_GATEWAY_PORT) {
     return "openclaw";
   }
@@ -179,18 +136,6 @@ export function inferGatewayRuntimePreset(args: {
 
   try {
     const parsed = new URL(remoteUrl);
-    if (Number(parsed.port) === IRONCLAW_DEFAULT_PORT) {
-      return "ironclaw";
-    }
-    if (/\/api\/health(?:\/|$)/i.test(parsed.pathname)) {
-      // /api/health is the IronClaw gateway health surface; it
-      // returns {"status":"healthy","channel":"gateway"} which
-      // distinguishes it from Hermes's /health. An explicit port
-      // match above already handles the common case; this catches
-      // operator-pinned IronClaw containers on a non-default
-      // port that still expose /api/health.
-      return "ironclaw";
-    }
     if (Number(parsed.port) === OPENCLAW_LOCAL_GATEWAY_PORT) {
       return "openclaw";
     }
@@ -213,9 +158,6 @@ function normalisePresetPath(
 ): string {
   if (presetId === "openclaw") {
     return !pathname || pathname === "/" ? "/v1" : pathname;
-  }
-  if (presetId === "ironclaw") {
-    return !pathname || pathname === "/" ? "/api/health" : pathname;
   }
 
   return pathname === "/v1" || pathname === "/v1/" ? "/" : pathname || "/";
@@ -241,9 +183,6 @@ export function applyGatewayRuntimePresetToRemoteUrl(
       result = result.replace(/\/$/, "");
     }
     if (presetId === "openclaw" && result.endsWith("/")) {
-      result = result.slice(0, -1);
-    }
-    if (presetId === "ironclaw" && result.endsWith("/")) {
       result = result.slice(0, -1);
     }
     return result;

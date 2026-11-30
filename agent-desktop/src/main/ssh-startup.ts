@@ -13,9 +13,7 @@ import {
   startSshTunnel,
   stopSshTunnel,
 } from "./ssh-tunnel";
-import {
-  IRONCLAW_DEFAULT_PORT,
-  OPENCLAW_LOCAL_GATEWAY_PORT,
+import {  OPENCLAW_LOCAL_GATEWAY_PORT,
 } from "../shared/runtime-defaults";
 
 type SshStartupDeps = {
@@ -28,9 +26,7 @@ type SshStartupDeps = {
   testRemoteConnection: typeof testRemoteConnection;
   sshGatewayStatus: typeof sshGatewayStatus;
   sshStartGateway: typeof sshStartGateway;
-  openClawLocalGatewayPort: number;
-  ironClawGatewayPort: number;
-  now: () => number;
+  openClawLocalGatewayPort: number;  now: () => number;
   wait: (ms: number) => Promise<void>;
 };
 
@@ -44,10 +40,7 @@ export function createSshStartupHelpers(deps: SshStartupDeps): {
   startConfiguredSshTunnel: () => Promise<boolean>;
 } {
   function shouldAutoStartHermesSshGateway(remotePort: number): boolean {
-    return (
-      remotePort !== deps.openClawLocalGatewayPort &&
-      remotePort !== deps.ironClawGatewayPort
-    );
+    return remotePort !== deps.openClawLocalGatewayPort;
   }
 
   async function waitForRemoteGateway(
@@ -118,9 +111,7 @@ const defaultSshStartupHelpers = createSshStartupHelpers({
   testRemoteConnection,
   sshGatewayStatus,
   sshStartGateway,
-  openClawLocalGatewayPort: OPENCLAW_LOCAL_GATEWAY_PORT,
-  ironClawGatewayPort: IRONCLAW_DEFAULT_PORT,
-  now: () => Date.now(),
+  openClawLocalGatewayPort: OPENCLAW_LOCAL_GATEWAY_PORT,  now: () => Date.now(),
   wait: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 

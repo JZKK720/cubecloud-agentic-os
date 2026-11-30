@@ -48,8 +48,6 @@ export default {
   // IronClaw third remote lane. The live browser-facing gateway is
   // the published host port 3231 with /api/health as the operator
   // surface.
-  connectRemoteSubtitleIronclaw:
-    "Attach to a running {{runtime}} WASM-sandbox container gateway instead of installing locally. Use the published gateway port (default 3231) and the operator-facing /api/health surface.",
   // V2.10.77 — SSH panel title + subtitles (were missing, causing
   // raw i18n keys to display in the UI).
   connectSshPanelTitle: "Connect via SSH",
@@ -57,8 +55,6 @@ export default {
     "Forward an existing {{runtime}} gateway over SSH without exposing the published port directly.",
   connectSshSubtitleOpenclaw:
     "Forward an existing {{runtime}} gateway over SSH. HTTP compatibility must be enabled on the remote gateway.",
-  connectSshSubtitleIronclaw:
-    "Forward an existing {{runtime}} gateway over SSH without exposing the published container port directly.",
   // V2.10.61 — rewritten to drop the false-promise "below" Docker
   // handoff reference (the panel was not actually rendered in
   // Welcome.tsx). The Docker Desktop attach panel is a clean
@@ -84,10 +80,6 @@ export default {
   sshRuntimeHermesNote:
     "{{runtime}} usually listens on {{port}} for SSH attach.",
   // IronClaw note for the SSH lane.
-  sshRuntimeIronclawNote:
-    "{{runtime}} usually listens on {{port}} for SSH attach and expects the forwarded gateway to expose /api/health plus the OpenAI-compatible /v1 endpoints.",
-  sshSecretIronclawNote:
-    "(optional unless the forwarded IronClaw gateway enforces GATEWAY_AUTH_TOKEN)",
   sshSecretOpenclawNote: "(required when OpenClaw auth is enabled)",
   sshSecretHermesNote: "(optional unless the remote Hermes gateway enforces auth)",
   testingSshConnection: "Testing SSH connection…",

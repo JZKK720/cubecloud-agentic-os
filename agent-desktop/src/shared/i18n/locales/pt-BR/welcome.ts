@@ -70,14 +70,10 @@ export default {
     "Encaminhe um gateway {{runtime}} existente via SSH sem expor a porta publicada diretamente.",
   connectSshSubtitleOpenclaw:
     "Encaminhe um gateway {{runtime}} existente via SSH. A compatibilidade HTTP deve estar habilitada no gateway remoto.",
-  connectSshSubtitleIronclaw:
-    "Encaminhe um gateway {{runtime}} existente via SSH sem expor a porta do contêiner publicada diretamente.",
   connectRemoteSubtitleHermes:
     "Use uma URL de runtime existente quando o Agent Desktop deve se conectar a um gateway {{runtime}} em execução em vez de instalar localmente.",
   connectRemoteSubtitleOpenclaw:
     "Conecte-se a um endpoint de compatibilidade {{runtime}} em execução em vez de instalar localmente. O Agent Desktop espera a superfície de compatibilidade HTTP do OpenClaw habilitada.",
-  connectRemoteSubtitleIronclaw:
-    "Conecte-se a um gateway de contêiner de sandbox WASM {{runtime}} em execução em vez de instalar localmente. Use a porta de gateway publicada (padrão 3231) e a superfície /api/health voltada ao operador.",
   runtimeLane: "Faixa de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 ou myserver.local",
@@ -94,10 +90,6 @@ export default {
     "{{runtime}} geralmente escuta na porta {{port}} e exige que sua superfície de compatibilidade HTTP esteja habilitada antes que o Agent Desktop possa se conectar.",
   sshRuntimeHermesNote:
     "{{runtime}} geralmente escuta na porta {{port}} para conexão via SSH.",
-  sshRuntimeIronclawNote:
-    "{{runtime}} geralmente escuta na porta {{port}} para conexão via SSH e espera que o gateway encaminhado exponha /api/health mais os endpoints /v1 compatíveis com OpenAI.",
-  sshSecretIronclawNote:
-    "(opcional, a menos que o gateway IronClaw encaminhado exija GATEWAY_AUTH_TOKEN)",
   sshSecretOpenclawNote: "(obrigatório quando a autenticação do OpenClaw está ativada)",
   sshSecretHermesNote: "(opcional, a menos que o gateway Hermes remoto exija autenticação)",
   testingSshConnection: "Testando conexão SSH…",

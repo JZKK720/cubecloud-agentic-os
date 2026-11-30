@@ -67,16 +67,12 @@ export default {
     "Agent Desktop をローカルにインストールする代わりに、稼働中の {{runtime}} ゲートウェイに接続する場合は、既存のランタイム URL を使用してください。",
   connectRemoteSubtitleOpenclaw:
     "ローカルにインストールする代わりに、稼働中の {{runtime}} 互換エンドポイントに接続します。Agent Desktop は OpenClaw の HTTP 互換サーフェスが有効になっている必要があります。",
-  connectRemoteSubtitleIronclaw:
-    "ローカルにインストールする代わりに、稼働中の {{runtime}} WASM サンドボックスコンテナゲートウェイに接続します。公開されているゲートウェイポート（デフォルト 3231）と、オペレーター向けの /api/health サーフェスを使用してください。",
   // V2.10.77 — SSH パネルのタイトルとサブタイトル
   connectSshPanelTitle: "SSHで接続",
   connectSshSubtitleHermes:
     "公開ポートを直接公開せずに、既存の{{runtime}}ゲートウェイをSSH経由で転送します。",
   connectSshSubtitleOpenclaw:
     "既存の{{runtime}}ゲートウェイをSSH経由で転送します。HTTP互換機能がリモートゲートウェイで有効になっている必要があります。",
-  connectSshSubtitleIronclaw:
-    "公開されたコンテナポートを直接公開せずに、既存の{{runtime}}ゲートウェイをSSH経由で転送します。",
   runtimeLane: "ランタイムレーン",
   sshHost: "SSH ホスト",
   sshHostPlaceholder: "192.168.1.100 または myserver.local",
@@ -93,10 +89,6 @@ export default {
     "{{runtime}} は通常 {{port}} で待ち受けます。Agent Desktop が接続するには、HTTP 互換サーフェスを有効にする必要があります。",
   sshRuntimeHermesNote:
     "{{runtime}} は通常、SSH 接続用に {{port}} で待ち受けます。",
-  sshRuntimeIronclawNote:
-    "{{runtime}} は通常、SSH 接続用に {{port}} で待ち受けます。転送先のゲートウェイが /api/health と OpenAI 互換の /v1 エンドポイントを公開している必要があります。",
-  sshSecretIronclawNote:
-    "（転送先の IronClaw ゲートウェイが GATEWAY_AUTH_TOKEN を強制する場合のみ必須）",
   sshSecretOpenclawNote: "（OpenClaw の認証が有効な場合は必須）",
   sshSecretHermesNote: "（リモートの Hermes ゲートウェイが認証を強制する場合のみ必須）",
   testingSshConnection: "SSH 接続をテスト中…",

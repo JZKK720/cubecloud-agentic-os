@@ -408,21 +408,6 @@
       "kind": "invoke"
     },
     {
-      "name": "ironclawProbe",
-      "channel": "ironclaw-probe",
-      "kind": "invoke"
-    },
-    {
-      "name": "ironclawModels",
-      "channel": "ironclaw-models",
-      "kind": "invoke"
-    },
-    {
-      "name": "ironclawDispatch",
-      "channel": "ironclaw-dispatch",
-      "kind": "invoke"
-    },
-    {
       "name": "agentReachProbe",
       "channel": "agent-reach-probe",
       "kind": "invoke"
