@@ -16,6 +16,18 @@
 #      Set CONSOLE_WORKSPACE_URL=http://agent-meow-server:6767 in .env —
 #      service DNS replaces the host-gateway hop.
 #
+# Either way, `up` builds the kernel locally by default. To deploy the
+# image CI validated instead of recompiling on the host, pull from GHCR
+# (published by .github/workflows/container-publish.yml):
+#
+#   CONSOLE_IMAGE=ghcr.io/jzkk720/cubecloud-console-backend \
+#   CONSOLE_IMAGE_TAG=edge \
+#   docker compose -p cc -f compose.console.yaml up -d
+#
+# `edge` tracks main; a release tag such as CONSOLE_IMAGE_TAG=2.10.85 is
+# the pinned form. Use `docker compose ... pull` first if the tag already
+# exists locally.
+#
 # Browser shell: http://localhost:6770 (serves out/renderer + /shim.js).
 #
 # Runtime gateway. Two different hops are involved and they are easy to
