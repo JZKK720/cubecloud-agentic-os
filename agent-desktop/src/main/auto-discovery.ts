@@ -18,6 +18,7 @@
  */
 
 import { diagnoseRemoteConnection } from "./hermes";
+import { getConnectionConfig } from "./config";
 import type { GatewayRuntimePresetId } from "../shared/gateway-runtime-presets";
 import {
   DEFAULT_LOCAL_GATEWAY_PORT,
@@ -57,15 +58,59 @@ const SCAN_TARGETS: Array<{
 ];
 
 /**
+ * The host portion to probe, without a port.
+ *
+ * A container's `127.0.0.1` is the container itself, so probing loopback
+ * finds nothing even when the host's gateways are up — the Connect door
+ * was container-blind. The chat path already solves this via
+ * `CONSOLE_RUNTIME_BASE_URL` (see `getApiUrlWithEnvOverride()` in
+ * `hermes.ts`); discovery must honour the same override.
+ *
+ * Only the host is taken from the override: each scan target supplies its
+ * own port, so a value like `http://host.docker.internal:8642` must
+ * contribute `host.docker.internal`, not `host.docker.internal:8642`.
+ *
+ * Local mode only — a remote/ssh connection is explicit operator intent
+ * and must win over an environment default.
+ */
+function getScanHostOverride(): string | null {
+  const override = (process.env.CONSOLE_RUNTIME_BASE_URL || "").trim();
+  if (!override || !/^https?:\/\//i.test(override)) return null;
+  if (getConnectionConfig().mode !== "local") return null;
+  try {
+    const url = new URL(override);
+    if (!url.hostname) return null;
+    return `${url.protocol}//${url.hostname}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Origins to probe. The override wins when set; loopback is always
+ * included so an in-container gateway is still found, and dedupe keeps a
+ * host that resolves to loopback from being scanned twice.
+ */
+function getScanOrigins(): string[] {
+  const override = getScanHostOverride();
+  const origins = override ? [override, "http://127.0.0.1"] : ["http://127.0.0.1"];
+  return Array.from(new Set(origins));
+}
+
+/**
  * Scan localhost for running runtime gateways.
  * Probes all known ports in parallel, returns results sorted
  * by health (healthy first, then auth-required, then unreachable).
  */
 export async function scanLocalhostRuntimes(): Promise<AutoDiscoveryResult> {
   const scannedAt = new Date().toISOString();
+  const origins = getScanOrigins();
+  const targets = origins.flatMap((origin) =>
+    SCAN_TARGETS.map((target) => ({ origin, ...target })),
+  );
 
-  const probes = SCAN_TARGETS.map(async (target) => {
-    const url = `http://127.0.0.1:${target.port}`;
+  const probes = targets.map(async (target) => {
+    const url = `${target.origin}:${target.port}`;
     const startedAt = Date.now();
 
     try {
@@ -78,7 +123,7 @@ export async function scanLocalhostRuntimes(): Promise<AutoDiscoveryResult> {
       const latencyMs = Date.now() - startedAt;
 
       return {
-        url: `http://127.0.0.1:${target.port}`,
+        url,
         runtime: diagnostic.runtime ?? target.runtime,
         healthy: diagnostic.ok,
         authRequired: diagnostic.code === "auth",
@@ -87,7 +132,7 @@ export async function scanLocalhostRuntimes(): Promise<AutoDiscoveryResult> {
       } satisfies DiscoveredRuntime;
     } catch {
       return {
-        url: `http://127.0.0.1:${target.port}`,
+        url,
         runtime: target.runtime,
         healthy: false,
         authRequired: false,
