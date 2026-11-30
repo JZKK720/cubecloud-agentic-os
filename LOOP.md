@@ -48,8 +48,9 @@ into `pr-babysitter-state.md` under **Escalated** and stops. A human resolves.
 
 - Repo owners/maintainers: `JZKK720` (solo). "Team PR review" does not apply.
 - CI job names that matter: `desktop-shell-checks`, `desktop-shell-dev-boot`,
-  `desktop-shell-windows-packaging`, `Container smoke`, plus the i18n /
-  mojibake / doc-pair / skill-count gates.
+  `Container smoke`, plus the i18n /
+  mojibake / doc-pair / skill-count gates. (The Windows packaging job is no
+  longer in per-push CI — packaging is frozen and lives in `release.yml`.)
 - `reviewDecision` is empty on this repo (no branch protection requiring
   review); treat it as "unknown", never as "approved".
 

@@ -10,6 +10,10 @@ on:
         description: "Run all build jobs but skip publish (no tag, no GitHub Release)"
         type: boolean
         default: true
+      build_desktop:
+        description: "Also build the Electron installer (frozen by default — the container is the delivery path)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -21,6 +25,15 @@ concurrency:
 defaults:
   run:
     working-directory: agent-desktop
+
+env:
+  # Electron packaging is FROZEN. The product ships as a container image
+  # (see container-publish.yml) and the browser shell served on the
+  # kernel port; the Windows installer is retained source, not an
+  # artifact. Set this to 'true' (or pass build_desktop on a manual run)
+  # to re-enable the installer path. A tag push cannot pass inputs, so
+  # the repository variable is the switch that works for releases.
+  DESKTOP_BUILD_ENABLED: ${{ vars.DESKTOP_BUILD_ENABLED || 'false' }}
 
 jobs:
   prepare:
@@ -104,7 +117,7 @@ jobs:
   release_windows:
     name: Build Windows
     needs: prepare
-    if: needs.prepare.outputs.should_build == 'true'
+    if: needs.prepare.outputs.should_build == 'true' && env.DESKTOP_BUILD_ENABLED == 'true'
     runs-on: windows-latest
     steps:
       - name: Check out repository
@@ -140,7 +153,7 @@ jobs:
   generate_winget:
     name: Generate winget manifests
     needs: [prepare, release_windows]
-    if: needs.prepare.outputs.should_build == 'true'
+    if: needs.prepare.outputs.should_build == 'true' && env.DESKTOP_BUILD_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -178,7 +191,10 @@ jobs:
     # download — must still get released. Requiring it made a peripheral job
     # gate the whole release.
     needs: [prepare, release_windows]
-    if: needs.prepare.outputs.is_dry_run == 'false' && needs.prepare.outputs.tag_exists == 'false' && !cancelled()
+    # The Electron installer is frozen, so `release_windows` is skipped on
+    # every normal run. Publishing must not require it: gate on the prepare
+    # outputs only, and let the artifact steps no-op when nothing was built.
+    if: always() && needs.prepare.outputs.is_dry_run == 'false' && needs.prepare.outputs.tag_exists == 'false' && !cancelled()
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -200,6 +216,9 @@ jobs:
           fi
 
       - name: Download all artifacts
+        # No artifacts exist when the desktop build is frozen; a hard failure
+        # here would block a release that is otherwise ready to publish.
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           # Absolute, because this workflow's default `working-directory` is
@@ -215,6 +234,10 @@ jobs:
           tag_name: ${{ needs.prepare.outputs.tag }}
           name: cubecloud-agent-desktop ${{ needs.prepare.outputs.tag }}
           generate_release_notes: true
+          # These are globs: when the desktop build is frozen the artifacts
+          # directory is empty, and the action publishes a notes-only release
+          # rather than failing on missing files.
+          fail_on_unmatched_files: false
           files: |
             artifacts/*.exe
             artifacts/*.blockmap

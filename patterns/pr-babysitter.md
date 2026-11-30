@@ -21,10 +21,13 @@ Watch open PRs, report CI/review/mergeability, never act.
 - Never merge, push, or edit.
 - Zero checks => `absent/unknown`, never `passing`.
 - CI gates on `main` today: `desktop-shell-checks`, `desktop-shell-dev-boot`,
-  `desktop-shell-windows-packaging`, `Container smoke (build + boot + serve)`,
+  `Container smoke (build + boot + serve)`,
   plus the doc/i18n gates that run as separate jobs
   (`Verify i18n locale coverage`, `Verify mojibake in source files`,
   `Verify EN/ZH doc pair`, `Verify skill counts in prose`).
+  Note: the Electron Windows packaging job was removed from per-push CI when
+  packaging was frozen (it lives in `release.yml` behind `DESKTOP_BUILD_ENABLED`);
+  a missing `desktop-shell-windows-packaging` check is expected, not a regression.
   Note: `.github/workflows/ci.yml` runs `node scripts/check-i18n-coverage.cjs`
   (default mode). The `--strict` form lands with the pending i18n-gate PR and
   is only binding once that PR merges — do not claim it gates merges today.

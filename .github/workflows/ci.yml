@@ -168,29 +168,16 @@ jobs:
   # pre-release manual step — see .github/skills/audit/SKILL.md and
   # .github/skills/agent-desktop-audit/SKILL.md.
 
-  desktop-shell-windows-packaging:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install agent-desktop dependencies
-        working-directory: agent-desktop
-        run: npm ci
-
-      - name: Build Windows package
-        working-directory: agent-desktop
-        run: npm run build:win
-
-      - name: Verify packaged Windows app
-        working-directory: agent-desktop
-        run: npm run verify:bundle
+  # Windows packaging is FROZEN as of V2.10.86. The product ships as a
+  # container image (container-publish.yml) and the browser shell on the
+  # kernel port; the Electron installer is retained source, not an
+  # artifact, so building it on every pull request proved nothing about
+  # what ships. `release.yml` keeps the full packaging path behind the
+  # DESKTOP_BUILD_ENABLED switch if it is ever needed again.
+  #
+  # This job was NOT a dead gate: it caught real packaging breakage. It was
+  # removed for cost, not because it lied. If packaging is re-enabled,
+  # restore this job alongside it.
 
   # `npm run build` succeeding says nothing about `npm run dev`: they bundle
   # differently. On 2026-11-22 the main bundle emitted a runtime

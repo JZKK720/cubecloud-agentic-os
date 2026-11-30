@@ -32,7 +32,7 @@ For each open PR (default: all non-draft PRs authored by the repo owner), report
 - Zero checks, or no check runs returned, means `absent/unknown`, never `passing`.
 - Administrative statuses are not evidence of correctness: none exist here today,
   but if they appear, list them separately from `desktop-shell-checks`,
-  `desktop-shell-dev-boot`, `desktop-shell-windows-packaging`, `Container smoke`,
+  `desktop-shell-dev-boot`, `Container smoke`,
   `Verify *` gates.
 - `mergeable` = Git found no conflict. It says nothing about review or tests.
 - "Ready to merge" requires: all checks green, no unresolved actionable

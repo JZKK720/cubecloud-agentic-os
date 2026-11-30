@@ -101,7 +101,8 @@ If the dev electron cannot start (missing native deps, port conflict), report "s
 Open `.github/workflows/ci.yml`. Verify:
 - `desktop-shell-checks` job: runs `npm run test` (the full suite). Fixed in V2.10.73 — previously referenced 3 nonexistent test files. Confirm the step says `npm run test` (not the old `npm run test -- App.gateway.dom.test.tsx ...` form).
 - `desktop-shell-electron-smoke` job: removed in V2.10.73 (it referenced a nonexistent `test:electron-smoke` script). Confirm it's gone.
-- `desktop-shell-windows-packaging` job: runs real scripts (`build:win` + `verify:bundle`). Trustworthy.
+- `desktop-shell-windows-packaging` job: removed from per-push CI when Electron packaging was frozen. Packaging now lives only in `release.yml` behind the `DESKTOP_BUILD_ENABLED` repository variable. A missing packaging check on a PR is expected — do not report it as a regression. To audit packaging itself, read `release.yml`, not `ci.yml`.
+- `console-container-smoke` job: builds, boots, and drives the AG-UI endpoint. This is the delivery-path gate now.
 
 If any of these have regressed (e.g. someone re-added the broken job), flag it.
 
