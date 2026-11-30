@@ -159,7 +159,7 @@ function installHermesAPI(
           displayName: "Hermes Kanban and Dispatch",
           integrationStatus: "current",
           integrationMode: "native-core",
-          compatibleRuntimeProviderIds: ["hermes", "ironclaw"],
+          compatibleRuntimeProviderIds: ["hermes"],
           capabilities: {
             canManageAgents: true,
             canAssignTasks: true,

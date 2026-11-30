@@ -61,8 +61,7 @@ export default {
   // V2.10.62 candidate; until then, the lane picker tells the
   // user the truth (IronClaw is attachable from the remote
   // panel; the Docker handoff is on the roadmap).
-  lanePickerHint:
-    "These are direct gateway lanes. {{ironclaw}} ships as a container runtime — pick it from the remote panel to attach to the published port.",
+  lanePickerHint: "Pick the lane your gateway speaks.",
   runtimeLane: "Runtime lane",
   sshHost: "SSH Host",
   sshHostPlaceholder: "192.168.1.100 or myserver.local",

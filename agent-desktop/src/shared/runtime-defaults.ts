@@ -2,14 +2,6 @@ export const LOOPBACK_HOST = "127.0.0.1";
 
 export const DEFAULT_LOCAL_GATEWAY_PORT = 8642;
 export const OPENCLAW_LOCAL_GATEWAY_PORT = 18789;
-// V2.10.65 — IronClaw's OpenAI-compatible HTTP gateway lives on
-// the container's port 3000, published to host port 3231 by
-// default. Port 8281 (container 8080) is the internal HTTP channel
-// bus (only /health, no REST API); port 50051 is gRPC (NearAI
-// protocol). The desktop attaches to the gateway port for chat.
-// Operators can override it at attach time; the const is a
-// placeholder for the form, not a hard-coded bind address.
-export const IRONCLAW_DEFAULT_PORT = 3231;
 // V2.10.84 — corrected. Raven's gateway has never listened on 8855.
 // Verified against the installed raven 0.2.8 wheel and `raven serve
 // --help`: the headless gateway is WebSocket-RPC on 18792, and the
@@ -66,7 +58,4 @@ export function buildLocalGatewayUrl(port = DEFAULT_LOCAL_GATEWAY_PORT): string 
 export const DEFAULT_LOCAL_GATEWAY_URL = buildLocalGatewayUrl();
 export const OPENCLAW_LOCAL_GATEWAY_URL = buildLocalGatewayUrl(
   OPENCLAW_LOCAL_GATEWAY_PORT,
-);
-export const IRONCLAW_LOCAL_GATEWAY_URL = buildLocalGatewayUrl(
-  IRONCLAW_DEFAULT_PORT,
 );

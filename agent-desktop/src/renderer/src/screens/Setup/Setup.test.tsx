@@ -121,7 +121,7 @@ function installHermesAPI(
           displayName: "Hermes Kanban and Dispatch",
           integrationStatus: "current",
           integrationMode: "native-core",
-          compatibleRuntimeProviderIds: ["hermes", "ironclaw"],
+          compatibleRuntimeProviderIds: ["hermes"],
           capabilities: {
             canManageAgents: true,
             canAssignTasks: true,
@@ -146,7 +146,7 @@ function installHermesAPI(
           displayName: "ECC harness bridge",
           integrationStatus: "planned",
           integrationMode: "optional-bridge",
-          compatibleRuntimeProviderIds: ["hermes", "ironclaw", "openclaw"],
+          compatibleRuntimeProviderIds: ["hermes", "openclaw"],
           capabilities: {
             canManageAgents: true,
             canAssignTasks: true,

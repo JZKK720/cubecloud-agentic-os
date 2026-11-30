@@ -33,8 +33,7 @@ export default {
   // 板实际上没有在 Welcome.tsx 中渲染）。Docker Desktop 挂接面
   // 板是干净的 V2.10.62 候选；在此之前，通道选择器告诉用户真
   // 相（IronClaw 可以从远程面板挂接；Docker 挂接在路线图上）。
-  lanePickerHint:
-    "这些是直接网关通道。{{ironclaw}} 是容器运行时——在远程面板中选择它以挂接到已发布的端口。",
+  lanePickerHint: "Pick the lane your gateway speaks.",
   connectSshPanelTitle: "通过 SSH 隧道接入远程网关",
   connectSshSubtitleHermes:
     "当 {{runtime}} 网关需要保持私有、仅通过 Agent Desktop 的隧道可达时，使用 SSH。",

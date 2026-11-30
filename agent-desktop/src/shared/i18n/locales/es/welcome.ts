@@ -11,13 +11,7 @@ export default {
   recheck: "Ya lo instalé — comprobar de nuevo",
   switchToLocal: "Cambiar a modo local",
   installSizeHint: "Esto instalará los componentes necesarios (~2 GB)",
-  lanePickerHint:
-    // V2.10.61 — rewritten to drop the false-promise "below"
-    // Docker handoff reference (the panel is not rendered in
-    // Welcome.tsx). The Docker Desktop attach panel is a clean
-    // V2.10.62 candidate; until then, the lane picker points
-    // users at the remote panel as the truthful IronClaw path.
-    "Estos son carriles de gateway directo. {{ironclaw}} se distribuye como un runtime de contenedor — selecciónalo desde el panel remoto para conectarte al puerto publicado.",
+  lanePickerHint: "Pick the lane your gateway speaks.",
   copyInstallCommand: "Copiar comando de instalación",
   dividerOr: "o",
   connectRemote: "Conectarse al runtime remoto",
