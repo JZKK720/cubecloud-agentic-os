@@ -457,12 +457,25 @@ llama-server terminated  error="exit status 1"
 cudaMalloc failed: out of memory   (ROCm0 buffer 25180674816 bytes)
 ```
 
-The host GPU is an **AMD Radeon 8060S iGPU with 4 GB**. Every non-cloud model
-in the local ollama store is 6.1–23.7 GB, so nothing local fits; cloud models
-work (they proxy upstream) but IronClaw's vision-projector startup path still
-exits. This is a hardware ceiling, not an IronClaw or Cubecloud defect. It will
-work unchanged on a host with adequate VRAM, or once IronClaw is pointed at a
-cloud provider key.
+> **Correction (2026-11-30):** the "4 GB" VRAM figure previously stated here is
+> wrong, and so is the conclusion drawn from it. As of 2026-11-30 the local
+> Ollama (0.40.19) runs with ROCm 7.1
+> (`HIP_PATH=C:\Program Files\AMD\ROCm\7.1\`) and reports this GPU as
+> `ROCm0` with ~102 GB total / ~70 GB free VRAM (`gfx1151`), loading models
+> onto the GPU (e.g. 13/13 layers offloaded; `ggml-hip.dll` loaded from
+> `Ollama\lib\ollama\rocm_v7_1`). Local `ollama` is wired in as the
+> desktop's default route via `OLLAMA_DEFAULT_BASE_URL` in
+> `agent-desktop/src/shared/runtime-defaults.ts`. The `cudaMalloc` line above
+> is an ROCm/HIP allocator message despite the CUDA spelling.
+>
+> What was true when this section was written: a specific local inference run
+> failed with the error above and the writer guessed "4 GB VRAM". The current
+> measurement disproves the guess; the original failure was never root-caused.
+> Do not treat local inference as blocked on this machine.
+>
+> What this does NOT re-establish: the separate IronClaw vision-projector
+> exit was never diagnosed and remains unverified. It may be ROCm-related, a
+> model/quant issue, or unrelated; it needs reproduction with current builds.
 
 ## New gate
 
