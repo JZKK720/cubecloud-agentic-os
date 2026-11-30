@@ -129,11 +129,15 @@ export function useLocalCommands({
             window.hermesAPI.getHermesVersion(),
             window.hermesAPI.getAppVersion(),
           ]);
-          // Coerce: a non-string here would render "[object Object]".
+          // Coerce: neither bridge value is guaranteed to be a string
+          // (a desktop-only channel answers with an envelope in the
+          // browser shell). Render "unknown" rather than "[object Object]".
           const verText =
             typeof hermesVer === "string" && hermesVer ? hermesVer : "unknown";
+          const appText =
+            typeof appVer === "string" && appVer ? appVer : "unknown";
           addAgentMessage(
-            `**Hermes Agent:** ${verText}\n**Desktop App:** v${appVer}`,
+            `**Hermes Agent:** ${verText}\n**Desktop App:** v${appText}`,
           );
           return true;
         }

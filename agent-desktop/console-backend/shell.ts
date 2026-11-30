@@ -48,9 +48,25 @@ export function serveRenderer(
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   if (url.pathname.startsWith("/api/") || url.pathname === "/health" || url.pathname === "/shim.js") return false;
 
-  const rel = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
-  const candidate = normalize(join(rendererRoot, rel));
-  if (!candidate.startsWith(rendererRoot)) {
+  let rel: string;
+  try {
+    rel =
+      url.pathname === "/"
+        ? "index.html"
+        : decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+  } catch {
+    // Malformed percent-encoding (e.g. "/%zz") — not a path we can serve.
+    res.statusCode = 400;
+    res.end(JSON.stringify({ success: false, error: "bad path encoding" }));
+    return true;
+  }
+  const root = normalize(rendererRoot);
+  // Append the platform separator (not a hardcoded "/") so Windows paths
+  // contain rather than normalize-mismatch.
+  const sep = root.includes("\\") ? "\\" : "/";
+  const prefix = root.endsWith(sep) ? root : root + sep;
+  const candidate = normalize(join(root, rel));
+  if (!candidate.startsWith(prefix) && candidate !== root) {
     res.statusCode = 403;
     res.end(JSON.stringify({ success: false, error: "forbidden" }));
     return true;

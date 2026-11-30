@@ -111,7 +111,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   const [hermesVersion, setHermesVersion] = useState<string | null>(
     getCachedVersion,
   );
-  const [appVersion, setAppVersion] = useState("");
+  const [appVersion, setAppVersion] = useState<string | null>(null);
   const [doctorOutput, setDoctorOutput] = useState<string | null>(null);
   const [doctorRunning, setDoctorRunning] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -577,7 +577,13 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       window.hermesAPI.getApiServerKeyStatus(profile),
     ]);
     setHermesHome(home);
-    setAppVersion(aVersion);
+    // The bridge promises `string`, but in the browser shell the kernel
+    // answers desktop-only channels with an envelope
+    // ({ desktopOnly: true, ... }), not a string. Resolve it to "" so the
+    // row renders "not detected" rather than "v[object Object]". (null is
+    // reserved for "not loaded yet" → shimmer.)
+    const appVersionText = asText(aVersion);
+    setAppVersion(appVersionText ?? "");
     setConnMode(conn.mode);
     setConnRemoteUrl(conn.remoteUrl);
     setConnHasApiKey(conn.hasApiKey);
@@ -1064,8 +1070,12 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               <span className="settings-hermes-label">
                 {t("common.desktop")}
               </span>
-              {!appVersion ? (
+              {appVersion === null ? (
                 <span className="skeleton skeleton-sm" />
+              ) : appVersion === "" ? (
+                <span className="settings-hermes-value">
+                  {t("settings.notDetected")}
+                </span>
               ) : (
                 <span className="settings-hermes-value">
                   {t("settings.version", { version: appVersion })}

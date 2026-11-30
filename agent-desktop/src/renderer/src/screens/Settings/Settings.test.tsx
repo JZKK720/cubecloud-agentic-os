@@ -570,6 +570,22 @@ describe("Settings data location and profiles", () => {
     expect(getHermesVersion).toHaveBeenCalled();
   });
 
+  it("surfaces the not-detected state when getAppVersion answers with a desktop-only envelope", async () => {
+    // The browser shell cannot resolve get-app-version (it is declared
+    // desktopOnly in the dispatch table), so the kernel replies with
+    // { desktopOnly: true, ... }. The bridge type says Promise<string>,
+    // so the renderer must not interpolate the envelope into JSX —
+    // it renders "settings.notDetected" instead of "v[object Object]".
+    const getAppVersion = vi
+      .fn()
+      .mockResolvedValue({ desktopOnly: true, success: false } as never);
+    installHermesAPI({ getAppVersion });
+    render(<Settings />);
+
+    expect(await screen.findByText("settings.notDetected")).toBeInTheDocument();
+    expect(getAppVersion).toHaveBeenCalled();
+  });
+
   it("lists profiles, marks the active one, and switches via the button", async () => {
     const setActiveProfile = vi.fn().mockResolvedValue(true);
     const listProfiles = vi.fn().mockResolvedValue([
