@@ -1,0 +1,187 @@
+# Publish the console kernel image to GitHub Container Registry.
+#
+# Why this exists: every other workflow treats the container as a
+# build-on-target artifact (`docker compose build`). That means each
+# deployment host recompiles the kernel and can silently drift onto a
+# different image than CI validated. This workflow builds the image
+# once, pushes it, and boots it back to prove the published artifact
+# actually serves before the run goes green.
+#
+# Two trigger lanes:
+#   push to main  → ghcr.io/<owner>/cubecloud-console-backend:edge + sha-<short>
+#   push v* tag   → :<version>, :<major>.<minor>, :latest
+#
+# Consume it by pointing compose at the registry instead of rebuilding:
+#
+#   CONSOLE_IMAGE=ghcr.io/jzkk720/cubecloud-console-backend \
+#   CONSOLE_IMAGE_TAG=2.10.85 \
+#   docker compose -p cc -f compose.console.yaml up -d
+#
+# `compose.console.yaml` already resolves
+# `${CONSOLE_IMAGE:-cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-latest}`,
+# so no compose change is required to switch between build-on-target and
+# pull-from-registry.
+
+name: Container Publish
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Push to ghcr.io (unset = build and verify only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: container-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: cubecloud-console-backend
+  REGISTRY: ghcr.io
+
+jobs:
+  publish:
+    name: Build, push, and boot-verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # GHCR rejects uppercase repository paths, and `github.repository_owner`
+      # preserves the account's casing (JZKK720). Lowercase it once here rather
+      # than depending on the metadata action to normalise it.
+      - name: Derive lowercase image owner
+        id: owner
+        run: echo "value=${OWNER,,}" >> "$GITHUB_OUTPUT"
+        env:
+          OWNER: ${{ github.repository_owner }}
+
+      # Docker Buildx is required for the gha cache backend used below.
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Derive image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=edge,branch=main
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+          labels: |
+            org.opencontainers.image.title=Cubecloud Console Kernel
+            org.opencontainers.image.description=Electron-free console kernel for the Cubecloud Agentic OS
+            org.opencontainers.image.licenses=AGPL-3.0-or-later OR Apache-2.0 OR MIT
+
+      - name: Log in to GHCR
+        if: github.event_name != 'workflow_dispatch' || inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build first with the registry cache but WITHOUT pushing, so a
+      # broken build never leaves a half-published tag behind.
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: agent-desktop/console-backend/Dockerfile
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Prove the artifact serves before publishing it. A tag that boots
+      # unhealthy is worse than no tag: consumers pull it and believe it
+      # was validated.
+      - name: Boot the built image and assert it serves
+        run: |
+          set -euo pipefail
+          IMAGE=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
+          echo "booting ${IMAGE}"
+          docker run -d --name publish-smoke \
+            -p 6770:6770 \
+            -e CONSOLE_KERNEL_HOST=0.0.0.0 \
+            -e CONSOLE_KERNEL_TOKEN=publish-smoke-token \
+            -e CUBECLOUD_AGENT_URL=http://127.0.0.1:1 \
+            "${IMAGE}"
+
+          status="missing"
+          for i in $(seq 1 40); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' publish-smoke 2>/dev/null || echo "missing")
+            echo "attempt $i: $status"
+            [ "$status" = "healthy" ] && break
+            if [ "$status" = "unhealthy" ]; then
+              docker logs --tail=60 publish-smoke
+              exit 1
+            fi
+            sleep 5
+          done
+          if [ "$status" != "healthy" ]; then
+            echo "::error::published image never became healthy (last: $status)"
+            docker logs --tail=60 publish-smoke
+            exit 1
+          fi
+
+          curl -fsS http://127.0.0.1:6770/health -o /tmp/health.json
+          node -e '
+            const h = require("/tmp/health.json");
+            if (h.status !== "ok") { console.error("bad status", h.status); process.exit(1); }
+            if (!(h.capabilities > 0)) { console.error("no capabilities"); process.exit(1); }
+            if (h.routes.some(r => r.name === "autoDiscoveryScan") === false) {
+              console.error("autoDiscoveryScan missing from route table");
+              process.exit(1);
+            }
+            console.log(`ok: ${h.capabilities} capabilities, autoDiscoveryScan present`);
+          '
+
+          docker rm -f publish-smoke
+
+      - name: Push to GHCR
+        if: github.event_name != 'workflow_dispatch' || inputs.push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: agent-desktop/console-backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summarize published tags
+        run: |
+          {
+            echo "### Container image"
+            echo ""
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+            echo ""
+            echo "Pull with:"
+            echo ""
+            echo '```'
+            echo "docker pull $(echo "${{ steps.meta.outputs.tags }}" | head -n1)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up smoke container
+        if: always()
+        run: docker rm -f publish-smoke 2>/dev/null || true
