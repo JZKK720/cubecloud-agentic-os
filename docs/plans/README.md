@@ -54,7 +54,7 @@ record**. None of them overrides the four above.
 
 | Plan | State |
 |---|---|
-| [`2026-10-14-everos-v2-dashboard-plan.md`](./2026-10-14-everos-v2-dashboard-plan.md) | **Unstarted.** Phase D of the design. The adapter still speaks v1 — `managed-apps/everos.ts:7` says so verbatim |
+| [`2026-10-14-everos-v2-dashboard-plan.md`](./2026-10-14-everos-v2-dashboard-plan.md) | **EXECUTED 2026-11-28** — PR #11 merged. The adapter, the IPC layer and the dashboard all speak v2; live-verified against a real server with Ollama (`2026-11-28-everos-live-verification.md`). `everos.ts` (v1) survives on purpose: Task 8 of the plan keeps it for the config loader and defers removal to `RETIRED_AND_LEGACY.md` |
 | [`2026-07-01-runtime-implementation-plan.md`](./2026-07-01-runtime-implementation-plan.md) | Draft, never approved. Superseded in practice by the shipped `runtime-orchestration.ts` + `harnesses/` registry, but nothing formally retires it |
 | [`2026-10-07-scan-first-onboarding-redesign.md`](./2026-10-07-scan-first-onboarding-redesign.md) | Its §3 (workspace-centric first run) was superseded by Phase E of the 10-08 design; the rest is live |
 

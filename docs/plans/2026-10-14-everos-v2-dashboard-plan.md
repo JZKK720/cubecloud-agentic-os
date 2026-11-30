@@ -1,8 +1,8 @@
 # Phase D Plan — EverOS v2 client, scope isolation, and the dashboard surface
 
 > **Date:** 2026-10-14
-> **Status:** PLAN — ready to execute. Written to the `sp-plan` contract: exact file paths, complete code, runnable verification, 2–5 minute estimates, a commit boundary per task.
-> **Why:** Phase D is the last unstarted phase of `2026-10-08-desktop-overhaul-design.md` (§5). Its adapter exists but speaks the retiring v1 API — `agent-desktop/src/main/managed-apps/everos.ts` header: *"everos.ts speaks API v1; the v2 rewrite is Phase D"*.
+> **Status:** PLAN — **EXECUTED 2026-11-28** as PR #11 (`feat(everos): EverOS v2 client, scope isolation, and desktop wiring (Phase D)`), and live-verified with Ollama per `2026-11-28-everos-live-verification.md`. Written to the `sp-plan` contract: exact file paths, complete code, runnable verification, 2–5 minute estimates, a commit boundary per task.
+> **Why:** Phase D was the last unstarted phase of `2026-10-08-desktop-overhaul-design.md` (§5). Its adapter previously spoke the retiring v1 API; it now imports `pingEverOsV2` / `getMemoriesV2` / `toEverOsV2Config` from `../everos-v2`.
 > **Companion docs:**
 > - `2026-10-08-desktop-overhaul-design.md` §4 — the v2 + dashboard design
 > - `2026-10-08-second-brain-doctrine.md` — rule 5 (scoped co-location, never fusion), rule 3 (one write channel per app)
