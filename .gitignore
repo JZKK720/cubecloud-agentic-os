@@ -42,3 +42,9 @@ agent-desktop/.codegraph/
 # Python bytecode from the ui-ux-pro-max prompt helper scripts.
 __pycache__/
 *.py[cod]
+
+# Local secret material for any tooling (CI probes, provider keys, scanners).
+# These must never be committed. Use the CI secrets store or the operator's
+# shell environment instead of a file in the tree.
+.agents/secrets/
+secrets/
