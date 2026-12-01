@@ -16,6 +16,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import navigation from "../src/shared/i18n/locales/en/navigation";
+import runtime from "../src/shared/i18n/locales/en/runtime";
 
 const ROOT = join(__dirname, "..");
 const layoutSrc = readFileSync(
@@ -63,9 +64,10 @@ describe("click-path harness coverage", () => {
     const keys = sidebarNavKeys();
     expect(keys.length).toBeGreaterThan(15);
 
-    const locale = navigation as unknown as Record<string, string>;
+    const navigationLocale = navigation as unknown as Record<string, string>;
+    const runtimeLocale = runtime as unknown as Record<string, string>;
     const expected = keys
-      .map((k) => locale[k])
+      .map((k) => navigationLocale[k] ?? runtimeLocale[k])
       .filter((v): v is string => typeof v === "string");
 
     const views = new Set(scriptViews());
@@ -78,10 +80,11 @@ describe("click-path harness coverage", () => {
   });
 
   it("does not probe labels that do not exist (typos skip silently)", () => {
-    const locale = navigation as unknown as Record<string, string>;
+    const navigationLocale = navigation as unknown as Record<string, string>;
+    const runtimeLocale = runtime as unknown as Record<string, string>;
     const rendered = new Set(
       sidebarNavKeys()
-        .map((k) => locale[k])
+        .map((k) => navigationLocale[k] ?? runtimeLocale[k])
         .filter((v): v is string => typeof v === "string"),
     );
     const bogus = scriptViews().filter((v) => !rendered.has(v));

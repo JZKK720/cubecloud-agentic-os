@@ -46,6 +46,8 @@ const VIEWS = [
   "CodeGraph",
   "EverOS",
   "Headroom",
+  "Xerj",
+  "Helix Foundry",
   "Knowledge",
   "Workspace",
   "AI Workspace",

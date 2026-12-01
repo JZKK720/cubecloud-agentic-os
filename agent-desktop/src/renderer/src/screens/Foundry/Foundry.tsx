@@ -204,7 +204,9 @@ export default function Foundry(): React.JSX.Element {
   }, [discovery, t]);
 
   const canManageStandalone =
-    discovery?.deployment === "standalone" && discovery.state !== "no-docker";
+    (discovery?.deployment === "standalone" ||
+      discovery?.deployment === "none") &&
+    discovery.state !== "no-docker";
   const canStart = canManageStandalone && Boolean(discovery?.canStart);
   const canStop = canManageStandalone && Boolean(discovery?.canStop);
   const canOpen = Boolean(discovery?.canOpen) && Boolean(discovery?.siteUrl);

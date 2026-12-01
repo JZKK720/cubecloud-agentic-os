@@ -252,6 +252,21 @@ describe("Foundry operator pane", () => {
     expect(screen.getByRole("button", { name: "Open UI" })).toBeInTheDocument();
   });
 
+  it("shows Start on a fresh install with no compose project yet", async () => {
+    const fresh: Discovery = {
+      ...STANDALONE_STOPPED,
+      deployment: "none",
+      knownProjects: [],
+    };
+    installFoundryApi(vi.fn().mockResolvedValue(fresh));
+
+    render(<Foundry />);
+
+    expect(
+      await screen.findByRole("button", { name: "Start" }),
+    ).toBeInTheDocument();
+  });
+
   it("labels joined deployments attach-only without lifecycle controls", async () => {
     const joined: Discovery = {
       ...STANDALONE_RUNNING,
