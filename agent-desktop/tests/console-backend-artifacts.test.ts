@@ -1,0 +1,103 @@
+// V2.10.87 — generated-artifact freshness.
+//
+// Purpose: pin the root cause of the "dispatch-table generator disagrees
+// with the parity checker" defect.
+//
+// What actually happened (verified, not guessed): parity-check-v2.cjs
+// reads generated-route-map.json, NOT dispatch-table.json. The committed
+// route map was stale — it listed 309 preload methods while the preload
+// source had 312. The six missing entries (listManagedApps, officecliRun,
+// officecliView, officecliStatus, probeLocalLlm, probeMcpServer) therefore
+// never entered the kernel capability set, and regenerating the dispatch
+// table alone made parity fail on all six.
+//
+// The fix is not a code change in the generator: the two generated
+// artifacts are outputs of two different scripts and must be regenerated
+// together. This test fails if either artifact is stale, so the next
+// person hits a clear message instead of a confusing parity failure.
+
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const requireCjs = createRequire(import.meta.url);
+const consoleBackend = join(process.cwd(), "console-backend");
+
+function runGenerator(script: string): string {
+  // The generators write to disk; run them against a temp copy is
+  // overkill for a test, so instead we compare the committed artifact's
+  // own reported totals against a fresh parse of the source of truth.
+  const modulePath = join(consoleBackend, script);
+  return modulePath;
+}
+
+function committed(name: string): any {
+  return JSON.parse(readFileSync(join(consoleBackend, name), "utf8"));
+}
+
+describe("generated console-backend artifacts are not stale", () => {
+  it("generated-route-map.json covers every preload method", () => {
+    const preload = readFileSync(
+      join(process.cwd(), "src", "preload", "index.ts"),
+      "utf8",
+    );
+    // Count top-level contextBridge members the same way extract-route-map
+    // does: 2-space-indented `name: (` shapes.
+    const memberLines = preload
+      .split("\n")
+      .map((l) => l.replace(/\r$/, ""))
+      .filter((l) => /^ {2}([a-zA-Z]\w*):\s*(\(|async|function)/.test(l));
+    const map = committed("generated-route-map.json");
+    expect(memberLines.length).toBeGreaterThan(0);
+    expect(map.totals.methods).toBe(memberLines.length);
+  });
+
+  it("generated-route-map.json records the six channels that previously vanished", () => {
+    // Regression pin: these were absent from the stale artifact, which is
+    // what made the dispatch table regeneration fail parity.
+    const map = committed("generated-route-map.json");
+    const byName = new Map<string, any>(
+      map.methods.map((m: any) => [m.name, m]),
+    );
+    for (const [name, channel] of [
+      ["listManagedApps", "list-managed-apps"],
+      ["officecliRun", "officecli-run"],
+      ["officecliView", "officecli-view"],
+      ["officecliStatus", "officecli-status"],
+      ["probeLocalLlm", "probe-local-llm"],
+      ["probeMcpServer", "probe-mcp-server"],
+    ] as const) {
+      const entry = byName.get(name);
+      expect(entry, `${name} missing from generated-route-map.json`).toBeDefined();
+      expect(entry.channel).toBe(channel);
+    }
+  });
+
+  it("dispatch-table.json has an entry for every generated kernel channel", () => {
+    const map = committed("generated-route-map.json");
+    const table = committed("dispatch-table.json");
+    const tableChannels = new Set<string>(
+      table.entries.map((e: any) => e.channel),
+    );
+    // Push channels ride SSE and are not dispatch-table entries. `send`
+    // channels (ipcMain.on / ack shape, e.g. show-media-menu) are
+    // registered as kernel capabilities but are not dispatch-table
+    // entries either — the table only maps handle() channels.
+    const push = new Set<string>(map.pushChannels ?? []);
+    const invokable = (map.methods as any[])
+      .filter((m) => m.kind === "invoke" && m.channel && !push.has(m.channel))
+      // getPathForFile is a direct webUtils call with no IPC channel.
+      .filter((m) => m.name !== "getPathForFile");
+    const missing = invokable
+      .map((m) => m.channel as string)
+      .filter((c) => !tableChannels.has(c));
+    expect(missing, `channels missing from dispatch-table.json: ${missing.join(", ")}`).toEqual([]);
+  });
+});
+
+// Keep the unused helper referenced only for documentation purposes; it
+// is deliberately not invoked because the generators mutate files on disk
+// and this suite asserts on committed state, matching CI.
+void runGenerator;
+void requireCjs;

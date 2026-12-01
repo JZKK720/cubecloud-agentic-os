@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-09T03:14:35.063Z",
+  "generatedAt": "2026-12-01T02:30:20.635Z",
   "totals": {
-    "methods": 309,
-    "withChannel": 308,
+    "methods": 312,
+    "withChannel": 311,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -305,6 +305,26 @@
     {
       "name": "listTaskOrchestrators",
       "channel": "list-task-orchestrators",
+      "kind": "invoke"
+    },
+    {
+      "name": "listManagedApps",
+      "channel": "list-managed-apps",
+      "kind": "invoke"
+    },
+    {
+      "name": "officecliRun",
+      "channel": "officecli-run",
+      "kind": "invoke"
+    },
+    {
+      "name": "officecliView",
+      "channel": "officecli-view",
+      "kind": "invoke"
+    },
+    {
+      "name": "officecliStatus",
+      "channel": "officecli-status",
       "kind": "invoke"
     },
     {
@@ -1335,6 +1355,16 @@
     {
       "name": "removeMcpServer",
       "channel": "remove-mcp-server",
+      "kind": "invoke"
+    },
+    {
+      "name": "probeMcpServer",
+      "channel": "probe-mcp-server",
+      "kind": "invoke"
+    },
+    {
+      "name": "probeLocalLlm",
+      "channel": "probe-local-llm",
       "kind": "invoke"
     },
     {
