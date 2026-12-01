@@ -189,3 +189,87 @@ describe("removeMcpServer", () => {
     expect(res.ok).toBe(false);
   });
 });
+
+describe("registerXerjMcpServer", () => {
+  it("adds a xerj stdio entry with args and env", async () => {
+    const { registerXerjMcpServer } = await import("../src/main/installer");
+    const res = registerXerjMcpServer();
+    expect(res.ok).toBe(true);
+    const updated = await import("fs").then((m) =>
+      m.readFileSync(join(TEST_DIR, "config.yaml"), "utf-8"),
+    );
+    const xerjBlock = updated.match(/xerj:\n((?:[ \t]+.+\n)*)/m)?.[0] ?? "";
+    expect(xerjBlock).toContain('command: "xerj"');
+    expect(xerjBlock).toContain('"mcp"');
+    expect(xerjBlock).toContain("XERJ_URL");
+    expect(xerjBlock).toContain("enabled: true");
+  });
+
+  it("replaces an existing xerj entry instead of duplicating it", async () => {
+    const { registerXerjMcpServer } = await import("../src/main/installer");
+    expect(registerXerjMcpServer().ok).toBe(true);
+    expect(registerXerjMcpServer().ok).toBe(true);
+    const updated = await import("fs").then((m) =>
+      m.readFileSync(join(TEST_DIR, "config.yaml"), "utf-8"),
+    );
+    const matches = updated.match(/^[ ]{2}xerj:\s*$/gm) ?? [];
+    expect(matches).toHaveLength(1);
+  });
+
+  it("writes single-quoted YAML scalars so backslashes survive", async () => {
+    // A Windows-style path or a base64 key must not be reinterpreted as
+    // YAML double-quote escapes. Single quotes make backslashes literal.
+    const { registerXerjMcpServer } = await import("../src/main/installer");
+    expect(registerXerjMcpServer().ok).toBe(true);
+    const updated = await import("fs").then((m) =>
+      m.readFileSync(join(TEST_DIR, "config.yaml"), "utf-8"),
+    );
+    // No double-quoted env values anywhere in the xerj block.
+    expect(updated).not.toMatch(/XERJ_(URL|AUTH):\s*"/);
+    expect(updated).toMatch(/XERJ_URL:\s*'http:\/\/127\.0\.0\.1:9200'/);
+  });
+});
+
+// The append path (add-mcp-server) had the same double-quote bug as the
+// XERJ path. Both now share `yamlScalar`, so this pins the shared
+// behaviour: a value containing a backslash and a single quote must
+// round-trip through the emitted YAML unchanged.
+describe("MCP YAML scalar escaping", () => {
+  it("does not let a backslash become an escape character", async () => {
+    const { addMcpServer } = await import("../src/main/installer");
+    // Representative of a real Windows path and a base64 key.
+    const detail = String.raw`"C:\Users\me\mcp server\run.cmd"`;
+    expect(
+      addMcpServer({ name: "winpath", type: "stdio", enabled: true, detail })
+        .ok,
+    ).toBe(true);
+
+    const written = await import("fs").then((m) =>
+      m.readFileSync(join(TEST_DIR, "config.yaml"), "utf-8"),
+    );
+    const line = written
+      .split("\n")
+      .find((l) => l.includes("run.cmd"));
+    expect(line, "the emitted command line must be present").toBeTruthy();
+    // A double-quoted scalar would have turned `\U` into an escape.
+    expect(line?.trim().startsWith("command: '")).toBe(true);
+    // Backslashes are preserved verbatim inside single quotes, and the
+    // quoting that held the path together is not part of the path.
+    expect(line).toContain(String.raw`C:\Users\me\mcp server\run.cmd`);
+  });
+
+  it("doubles embedded single quotes so the scalar stays valid", async () => {
+    const { addMcpServer } = await import("../src/main/installer");
+    const detail = `npx -y '@scope/pkg@1.0.0' it's`;
+    expect(
+      addMcpServer({ name: "quoted", type: "stdio", enabled: true, detail })
+        .ok,
+    ).toBe(true);
+
+    const written = await import("fs").then((m) =>
+      m.readFileSync(join(TEST_DIR, "config.yaml"), "utf-8"),
+    );
+    // YAML single-quoted style escapes `'` by doubling it.
+    expect(written).toContain(`it''s`);
+  });
+});

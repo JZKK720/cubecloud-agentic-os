@@ -35,11 +35,37 @@ describe("Harness registry", () => {
   it("creates a registry with all 4 runtime providers", () => {
     const registry = createHarnessRegistry();
 
-    // The registry should have adapters for all 4 RuntimeProviderIds
-    expect(registry.adapters.size).toBeGreaterThanOrEqual(1);
+    // Assert the FULL roster, not "at least one". The previous assertion
+    // (`size >= 1` + has("hermes")) passed even if three adapters were
+    // deleted — it could not fail.
+    expect([...registry.adapters.keys()].sort()).toEqual([
+      "hermes",
+      "ironclaw",
+      "openclaw",
+      "raven",
+    ]);
 
-    // Hermes should always be present (it's the default)
-    expect(registry.adapters.has("hermes")).toBe(true);
+    // Registry invariant: map key must equal the adapter's providerId,
+    // or resolve() returns an id the router cannot look up.
+    for (const [key, adapter] of registry.adapters) {
+      expect(adapter.profile.providerId).toBe(key);
+    }
+  });
+
+  it("stub adapters advertise honestly (no streaming / no tools)", () => {
+    const registry = createHarnessRegistry();
+    for (const id of ["ironclaw", "openclaw"]) {
+      const adapter = registry.adapters.get(id)!;
+      expect(adapter.profile.supportsStreaming).toBe(false);
+      expect(adapter.profile.supportsToolCalls).toBe(false);
+    }
+  });
+
+  it("resolver falls back to the default provider for unknown ids", async () => {
+    const { getConfigValue } = await import("../src/main/config");
+    vi.mocked(getConfigValue).mockReturnValueOnce("not-a-real-provider");
+    const registry = createHarnessRegistry();
+    await expect(registry.resolve("s1")).resolves.toBe("hermes");
   });
 
   it("the Hermes adapter has the correct profile", () => {

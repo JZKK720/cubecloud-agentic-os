@@ -24,6 +24,12 @@ function installApi(): void {
       listWorkspaceAgents: agents,
       workspaceGovernanceSurfaces: surfaces,
       workspaceGovernanceElicitations: elicitations,
+      workspaceCredentialStatus: vi.fn().mockResolvedValue({
+        signedIn: false,
+        origin: null,
+        expiresAt: null,
+        storePath: "",
+      }),
     },
   });
 }
@@ -68,7 +74,7 @@ describe("useWorkspaceConsoleData", () => {
     expect(result.current.supervisor?.running).toBe(true);
   });
 
-  it("degrades to null/[] (never throws) when a call rejects", async () => {
+  it("degrades to a NAMED failure (never throws) when a call rejects", async () => {
     probe.mockRejectedValue(new Error("boom"));
     supStatus.mockRejectedValue(new Error("boom"));
     sessions.mockRejectedValue(new Error("boom"));
@@ -79,7 +85,17 @@ describe("useWorkspaceConsoleData", () => {
     const { result } = renderHook(() => useWorkspaceConsoleData("sess-1"));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.probe).toBeNull();
-    expect(result.current.sessions).toEqual([]);
     expect(result.current.elicitationError).toBeTruthy();
+
+    // The old assertion here was `expect(result.current.sessions).toEqual([])`.
+    // That is precisely the shape that let an expired credential render as
+    // "No sessions reported." The read now degrades to an EMPTY LIST *plus a
+    // named status* — still never throwing, but no longer indistinguishable
+    // from a working server with nothing to show.
+    expect(result.current.sessions.data).toEqual([]);
+    expect(result.current.sessions.status).toBe("unreachable");
+    expect(result.current.sessions.error).toContain("boom");
+    expect(result.current.agents.status).toBe("unreachable");
+    expect(result.current.surfaces.status).toBe("unreachable");
   });
 });

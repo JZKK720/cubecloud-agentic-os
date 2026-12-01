@@ -33,6 +33,7 @@ function installHermes(
     listMcpServers?: ReturnType<typeof vi.fn>;
     setMcpServerEnabled?: ReturnType<typeof vi.fn>;
     addMcpServer?: ReturnType<typeof vi.fn>;
+    registerXerjMcp?: ReturnType<typeof vi.fn>;
     removeMcpServer?: ReturnType<typeof vi.fn>;
     discoverCodebaseMemory?: ReturnType<typeof vi.fn>;
   } = {},
@@ -46,6 +47,8 @@ function installHermes(
         vi.fn().mockResolvedValue({ ok: true }),
       addMcpServer:
         overrides.addMcpServer ?? vi.fn().mockResolvedValue({ ok: true }),
+      registerXerjMcp:
+        overrides.registerXerjMcp ?? vi.fn().mockResolvedValue({ ok: true }),
       removeMcpServer:
         overrides.removeMcpServer ?? vi.fn().mockResolvedValue({ ok: true }),
       discoverCodebaseMemory:
@@ -363,6 +366,72 @@ describe("Mcp search panel", () => {
       expect(screen.getByText("Playwright")).toBeInTheDocument();
     });
     expect(screen.getByText("mcp.oneClickInstall")).toBeInTheDocument();
+  });
+
+  it("uses registerXerjMcp for XERJ one-click install", async () => {
+    const registerXerjMcp = vi.fn().mockResolvedValue({ ok: true });
+    const addMcpServer = vi.fn().mockResolvedValue({ ok: true });
+    installHermes({ registerXerjMcp, addMcpServer });
+    render(<Mcp />);
+    await waitFor(() => {
+      expect(screen.getByText("mcp.empty")).toBeInTheDocument();
+    });
+    const search = screen.getByPlaceholderText("mcp.searchPlaceholder");
+    fireEvent.change(search, { target: { value: "xerj" } });
+    await waitFor(() => {
+      expect(screen.getByText("XERJ")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("mcp.oneClickInstall"));
+    await waitFor(() => {
+      expect(registerXerjMcp).toHaveBeenCalledWith(undefined);
+    });
+    expect(addMcpServer).not.toHaveBeenCalled();
+  });
+
+  // Regression: codebase-memory is a one-click candidate (npx, no env keys),
+  // so the prerequisite guard used to be unreachable — the row offered an
+  // enabled "Install" that wrote a config entry for a server whose binary the
+  // registry says must already be on PATH.
+  it("disables the Codebase Memory install when the binary is absent", async () => {
+    installHermes({
+      discoverCodebaseMemory: vi
+        .fn()
+        .mockResolvedValue({ found: false, path: null, version: null }),
+    });
+    render(<Mcp />);
+    await waitFor(() => {
+      expect(screen.getByText("mcp.empty")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByPlaceholderText("mcp.searchPlaceholder"), {
+      target: { value: "codebase-memory" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Codebase Memory")).toBeInTheDocument();
+    });
+    const install = screen.getByText("mcp.oneClickInstall");
+    expect(install).toBeDisabled();
+    expect(install.getAttribute("title")).toBeTruthy();
+  });
+
+  it("enables the Codebase Memory install when the binary is present", async () => {
+    installHermes({
+      discoverCodebaseMemory: vi.fn().mockResolvedValue({
+        found: true,
+        path: "C:/bin/codebase-memory.exe",
+        version: "1.2.3",
+      }),
+    });
+    render(<Mcp />);
+    await waitFor(() => {
+      expect(screen.getByText("mcp.empty")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByPlaceholderText("mcp.searchPlaceholder"), {
+      target: { value: "codebase-memory" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Codebase Memory")).toBeInTheDocument();
+    });
+    expect(screen.getByText("mcp.oneClickInstall")).not.toBeDisabled();
   });
 });
 

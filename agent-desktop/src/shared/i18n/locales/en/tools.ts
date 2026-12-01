@@ -155,6 +155,13 @@ export default {
       reachable: "Reachable",
       unreachable: "Not reachable",
     },
+    xerj: {
+      subtitle:
+        "Search/index engine surface. The console can probe cluster health and register `xerj mcp` for one-click MCP use.",
+      reachable: "Reachable",
+      unreachable: "XERJ not reachable",
+      installMcp: "Install",
+    },
   },
   agentReachTitle: "Internet Capabilities (Agent-Reach)",
   agentReachSubtitle:

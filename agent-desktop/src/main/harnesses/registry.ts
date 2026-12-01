@@ -1,14 +1,20 @@
-// registry.ts — P1 part 3: Harness registry.
+// registry.ts — Harness registry.
 //
-// Wires all 4 runtime adapters (Hermes, IronClaw, OpenClaw, Raven)
-// into a HarnessRouter. The resolver reads the active runtime provider
-// from the desktop's config.
+// Wires the runtime adapters into a HarnessRouter. IMPORTANT: this
+// layer does NOT dispatch the chat hot path — see the note on
+// `router` below. Today it exists for (a) capability/profile metadata
+// and (b) the `runtimeRoute` middleware's routing *label*.
 //
-// Currently only Hermes has a full adapter. IronClaw, OpenClaw, and
-// Raven will get their own adapters in follow-up work. For now, they
-// are registered as stubs that throw when called — this allows the
-// router to know they exist (for UI display) while gracefully
-// rejecting turns routed to them.
+// Adapter status (keep this list accurate — it has drifted before):
+//   hermes   — real adapter (bridges hermes.ts#sendMessage)
+//   raven    — real adapter (OpenAI-compatible gateway on 8855)
+//   ironclaw — stub that throws when a turn is run
+//   openclaw — stub that throws when a turn is run
+//
+// Chat dispatch is NOT routed through `router.runTurn`. The live path is
+// `hermes.ts#sendMessage`, which picks its transport from
+// `getConnectionConfig()` (gatewayRuntimePreset / URL probing). Until
+// that is unified, treat the harness router as metadata, not dispatch.
 
 import {
   createHarnessRouter,
@@ -19,6 +25,7 @@ import {
 import { createHermesHarness } from "./hermes-harness";
 import { createRavenHarness } from "./raven-harness";
 import { getConfigValue } from "../config";
+import { DEFAULT_RUNTIME_PROVIDER_ID } from "../../shared/runtime-orchestration";
 
 /** A stub harness for runtimes that don't have a full adapter yet. */
 function createStubHarness(
@@ -27,18 +34,21 @@ function createStubHarness(
 ): Harness {
   return {
     profile: {
+      // Honest metadata: a stub cannot stream or run tools. Advertising
+      // `true` here made capability probes report support that throws on
+      // first use.
       transport: "http",
-      supportsStreaming: true,
-      supportsToolCalls: true,
+      supportsStreaming: false,
+      supportsToolCalls: false,
       supportsCompaction: false,
-      supportsSessionReset: true,
+      supportsSessionReset: false,
       providerId,
       displayName,
     },
     turns: {
       async *runTurn() {
         throw new Error(
-          `${displayName} harness not yet implemented (P1 stub)`,
+          `${displayName} harness not yet implemented — no adapter is registered for turns`,
         );
       },
       async resetSession() {},
@@ -83,11 +93,31 @@ export function createHarnessRegistry(): HarnessRegistry {
     ["raven", createRavenHarness()],
   ]);
 
+  // Invariant: the map key MUST equal the adapter's own providerId, or
+  // `resolve()` can return an id the router looks up under a different
+  // key and reports "No harness for provider".
+  for (const [key, adapter] of adapters) {
+    if (key !== adapter.profile.providerId) {
+      throw new Error(
+        `harness registry key "${key}" does not match adapter providerId "${adapter.profile.providerId}"`,
+      );
+    }
+  }
+
   const resolve: HarnessResolver = async (_sessionId: string) => {
-    // Read the active runtime provider from config.
-    // Default to "hermes" if not set.
-    const providerId = getConfigValue("runtime.provider") || "hermes";
-    return providerId;
+    // Read the configured provider for the DEFAULT profile. The chat path
+    // is profile-scoped (hermes.ts#sendMessage takes a profile), but
+    // HarnessResolver's signature only carries a sessionId — it cannot
+    // reach the profile. Until that signature carries profile context,
+    // this returns the default profile's setting and must not be treated
+    // as authoritative for named profiles.
+    const configured = getConfigValue("runtime.provider");
+    if (!configured) return DEFAULT_RUNTIME_PROVIDER_ID;
+    // An unknown/typo'd id would otherwise become "No harness for
+    // provider" and be swallowed into route:error by the middleware.
+    return adapters.has(configured)
+      ? configured
+      : DEFAULT_RUNTIME_PROVIDER_ID;
   };
 
   const router = createHarnessRouter(adapters, resolve);

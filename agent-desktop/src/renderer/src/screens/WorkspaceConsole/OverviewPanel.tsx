@@ -54,6 +54,11 @@ export default function OverviewPanel({
       ? t("workspaceConsole.statusUnreachable", { defaultValue: "Not reachable" })
       : t("workspaceConsole.statusUnknown", { defaultValue: "Unknown" });
 
+  // A reachable server whose /v1/info or /v1/stack/status was refused is the
+  // exact shape a device token hits (§10.2). Saying only "Reachable" hides it.
+  const detailRefused =
+    data.probe?.reachable && (data.probe.infoRefused || data.probe.stackRefused);
+
   return (
     <div className="workspace-console-panel">
       <div className="workspace-console-card">
@@ -66,6 +71,14 @@ export default function OverviewPanel({
         </div>
         {data.probe?.error && (
           <p className="workspace-console-error">{data.probe.error}</p>
+        )}
+        {detailRefused && (
+          <p className="workspace-console-error">
+            {t("workspaceConsole.probeDetailRefused", {
+              defaultValue:
+                "The server is up, but it refused the identity/stack read — sign in to see the details.",
+            })}
+          </p>
         )}
       </div>
 

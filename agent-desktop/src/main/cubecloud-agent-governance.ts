@@ -24,8 +24,9 @@
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
-export type GovernanceVerdictAction = "accept" | "decline" | "cancel";
+import { classifyWorkspaceResponse, type WorkspaceResponseClass } from "./workspace-client";
 
+export type GovernanceVerdictAction = "accept" | "decline" | "cancel";
 export interface GovernanceVerdictBody {
   action: GovernanceVerdictAction;
   content?: unknown;
@@ -77,6 +78,14 @@ export interface GovernanceSurfacesResult {
   shares: unknown[];
   /** Per-surface fetch failures (older builds 404 — tolerated). */
   errors: string[];
+  /** True only when every surface answered. The UI cannot infer this from
+   *  `errors` alone, because "all three 403'd" and "the server has no policies"
+   *  produce the same empty arrays. */
+  success?: boolean;
+  /** Worst outcome across the three surfaces, in precedence order:
+   *  unauthenticated > out_of_scope > server_error > unsupported > ok. */
+  reason?: WorkspaceResponseClass;
+  status?: number | null;
 }
 
 function trimTrailingSlash(url: string): string {
@@ -105,6 +114,7 @@ function withTimeoutRace<T>(promise: Promise<T>, timeoutMs: number): Promise<T> 
 async function fetchJson(
   url: string,
   init: RequestInit = {},
+  authHeaders?: Record<string, string> | null,
 ): Promise<{
   ok: boolean;
   status: number | null;
@@ -115,7 +125,11 @@ async function fetchJson(
   const timer = setTimeout(() => controller.abort(), GOVERNANCE_TIMEOUT_MS);
   try {
     const response: Response = await withTimeoutRace(
-      fetch(url, { ...init, signal: controller.signal }),
+      fetch(url, {
+        ...init,
+        headers: { ...(init.headers as Record<string, string> | undefined), ...(authHeaders ?? {}) },
+        signal: controller.signal,
+      }),
       GOVERNANCE_TIMEOUT_MS,
     );
     const body = response.ok
@@ -176,6 +190,7 @@ function parseElicitation(raw: unknown): PendingElicitation | null {
 export async function listPendingElicitations(
   baseUrl: string,
   sessionId: string,
+  authHeaders?: Record<string, string> | null,
 ): Promise<PendingElicitationResult> {
   if (!sessionId || !sessionId.trim()) {
     return { success: false, requests: [], error: "sessionId is required" };
@@ -183,6 +198,8 @@ export async function listPendingElicitations(
   try {
     const { ok, status, body } = await fetchJson(
       `${trimTrailingSlash(baseUrl)}/v1/sessions/${encodeURIComponent(sessionId)}?include_items=true`,
+      {},
+      authHeaders,
     );
     if (!ok || typeof body !== "object" || body === null) {
       return {
@@ -212,6 +229,7 @@ export async function resolveElicitation(
   sessionId: string,
   elicitationId: string,
   verdict: { action: "accept" | "decline" | "cancel"; content?: unknown },
+  authHeaders?: Record<string, string> | null,
 ): Promise<GovernanceResolveResult> {
   if (!elicitationId || !elicitationId.trim()) {
     return { success: false, queued: null, error: "elicitationId is required" };
@@ -224,6 +242,7 @@ export async function resolveElicitation(
         headers: { "content-type": "application/json" },
         body: JSON.stringify(verdict),
       },
+      authHeaders,
     );
     const { ok, body, error: fetchError } = fetchResult;
     if (!ok) {
@@ -276,22 +295,25 @@ function extractArray(
 
 /** The row-R4/row-G governance view: one stable join of scheduled tasks,
  *  the policy registry, and sharing. Older builds 404 individual
- *  surfaces — recorded in `errors`, never thrown. */
+ *  surfaces — recorded in `errors`, never thrown.
+ *
+ *  Path note: the workspace registers `/v1/scheduled-tasks` (hyphen).
+ *  The underscore form `/v1/scheduled_tasks` is a live 404 — measured
+ *  against :6767 (hyphen 200, underscore 404). This module used the
+ *  underscore form, so the Scheduled Tasks half of the view was empty in
+ *  production while the unit test mocked the same wrong string and
+ *  stayed green. Path is now pinned by a test. */
 export async function listGovernanceSurfaces(
   baseUrl: string,
-): Promise<{
-  scheduledTasks: GovernanceSurfaceItem[];
-  policies: Array<{ name: string; mode: string | null }>;
-  shares: unknown[];
-  errors: string[];
-}> {
+  authHeaders?: Record<string, string> | null,
+): Promise<GovernanceSurfacesResult> {
   const base = trimTrailingSlash(baseUrl);
   const errors: string[] = [];
 
   const [tasks, policies, sharing] = await Promise.all([
-    fetchJson(`${base}/v1/scheduled_tasks`),
-    fetchJson(`${base}/v1/policy-registry`),
-    fetchJson(`${base}/v1/sharing`),
+    fetchJson(`${base}/v1/scheduled-tasks`, {}, authHeaders),
+    fetchJson(`${base}/v1/policy-registry`, {}, authHeaders),
+    fetchJson(`${base}/v1/sharing`, {}, authHeaders),
   ]);
 
   const scheduledTasks = extractArray(tasks.body, [
@@ -334,9 +356,56 @@ export async function listGovernanceSurfaces(
 
   const shares = extractArray(sharing.body, ["shares", "sharings", "data"]);
 
-  if (!tasks.ok && tasks.status !== null) errors.push(`scheduled_tasks HTTP ${tasks.status}`);
-  if (!policies.ok && policies.status !== null) errors.push(`policy-registry HTTP ${policies.status}`);
-  if (!sharing.ok && sharing.status !== null) errors.push(`sharing HTTP ${sharing.status}`);
+  // A multi-user workspace can answer 401 (no credential) or 403 (credential
+  // valid but fail-closed outside `_DELEGATED_ALLOWED_PREFIXES` — design doc
+  // §10.2). Both must be LOUD. Rendering either as an empty governance view is
+  // the silent failure that made the underscore-path bug survive a green suite.
+  const describe = (label: string, result: { ok: boolean; status: number | null }): string | null => {
+    if (result.ok || result.status === null) return null;
+    const kind = classifyWorkspaceResponse(result.status);
+    if (kind === "unauthenticated") return `${label}: not signed in (HTTP 401)`;
+    if (kind === "out_of_scope") return `${label}: outside delegated scope (HTTP 403)`;
+    return `${label} HTTP ${result.status}`;
+  };
 
-  return { scheduledTasks, policies: policyRows, shares, errors };
+  for (const [label, result] of [
+    ["scheduled-tasks", tasks],
+    ["policy-registry", policies],
+    ["sharing", sharing],
+  ] as const) {
+    const message = describe(label, result);
+    if (message) errors.push(message);
+  }
+
+  // Summarise across the three so the panel does not have to re-derive the
+  // worst case — and so "no policies" stays distinguishable from "403".
+  const all = [tasks, policies, sharing];
+  const success = all.every((r) => r.ok);
+  const reasonOf = (result: { ok: boolean; status: number | null }): WorkspaceResponseClass =>
+    result.ok ? "ok" : classifyWorkspaceResponse(result.status);
+  const RANK: Record<WorkspaceResponseClass, number> = {
+    ok: 0,
+    unsupported: 1,
+    server_error: 2,
+    unreachable: 3,
+    out_of_scope: 4,
+    unauthenticated: 5,
+  };
+  let worst: WorkspaceResponseClass = "ok";
+  for (const result of all) {
+    const kind = reasonOf(result);
+    if (RANK[kind] > RANK[worst]) worst = kind;
+  }
+  const worstStatus =
+    all.find((r) => reasonOf(r) === worst && !r.ok)?.status ?? (success ? 200 : null);
+
+  return {
+    scheduledTasks,
+    policies: policyRows,
+    shares,
+    errors,
+    success,
+    reason: worst,
+    status: worstStatus,
+  };
 }

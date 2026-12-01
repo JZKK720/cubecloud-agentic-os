@@ -4,8 +4,8 @@
 //
 // Writes: sidecar lifecycle in local mode only (headroom);
 // everything else read-only (rule 3). Config blocks: "openviking",
-// "weknora", "headroom" (the three blocks in MANAGED_APP_CONFIG_BLOCKS
-// this file touches).
+// "weknora", "xerj", "headroom" (the blocks in
+// MANAGED_APP_CONFIG_BLOCKS this file touches).
 //
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
@@ -44,6 +44,11 @@ import {
 } from "../browser-harness";
 import { probeLaya } from "../laya-probe";
 import {
+  probeXerj,
+  XERJ_DEFAULT_URL,
+  type XerjProbeResult,
+} from "../xerj-probe";
+import {
   getCodeGraphCliStatus,
   type CodeGraphCliStatus,
 } from "../codegraph";
@@ -69,6 +74,11 @@ export interface WeknoraAppConfig extends Record<string, unknown> {
   baseUrl: string;
   apiKey: string | null;
   tenantId: string | null;
+}
+
+export interface XerjAppConfig extends Record<string, unknown> {
+  baseUrl: string;
+  authHeader: string | null;
 }
 
 export function loadOpenVikingAppConfig(): OpenVikingAppConfig {
@@ -98,6 +108,20 @@ export function saveWeknoraAppConfig(
   patch: Partial<WeknoraAppConfig>,
 ): WeknoraAppConfig | null {
   return writeAppBlock<WeknoraAppConfig>("weknora", patch);
+}
+
+export function loadXerjAppConfig(): XerjAppConfig {
+  const block = readAppBlock<Partial<XerjAppConfig>>("xerj");
+  return {
+    baseUrl: block?.baseUrl ?? XERJ_DEFAULT_URL,
+    authHeader: block?.authHeader ?? null,
+  };
+}
+
+export function saveXerjAppConfig(
+  patch: Partial<XerjAppConfig>,
+): XerjAppConfig | null {
+  return writeAppBlock<XerjAppConfig>("xerj", patch);
 }
 
 // ── HTTP-probe adapters (openviking, weknora) ─────────────────────
@@ -202,6 +226,80 @@ export function createWeknoraApp(): ManagedApp {
     loadWeknoraAppConfig,
     "weknora",
   );
+}
+
+export function createXerjApp(): ManagedApp {
+  return {
+    id: "xerj",
+    label: "XERJ",
+    mode: "fabric-attach",
+
+    async discover(): Promise<ManagedAppDiscovery> {
+      const cfg = loadXerjAppConfig();
+      const result = await probeXerj(cfg.baseUrl, {
+        authHeader: cfg.authHeader,
+      });
+      return {
+        state: result.reachable ? "found" : "not-found",
+        detail: result.reachable
+          ? `XERJ reachable at ${result.baseUrl}`
+          : (result.error ?? "XERJ not reachable"),
+        scannedAt: result.scannedAt,
+      };
+    },
+
+    async health(): Promise<ManagedAppHealth> {
+      const cfg = loadXerjAppConfig();
+      const result: XerjProbeResult = await probeXerj(cfg.baseUrl, {
+        authHeader: cfg.authHeader,
+      });
+      return {
+        ok: result.reachable,
+        capabilities: ["inventory", "config"],
+        detail: result.reachable
+          ? `cluster ${result.clusterStatus ?? "unknown"}, indices ${result.indexCount ?? "?"}`
+          : (result.error ?? "unreachable"),
+        raw: result,
+        scannedAt: result.scannedAt,
+      };
+    },
+
+    async inventory(): Promise<ManagedAppInventory> {
+      const cfg = loadXerjAppConfig();
+      const result = await probeXerj(cfg.baseUrl, {
+        authHeader: cfg.authHeader,
+      });
+      return {
+        ok: result.reachable,
+        data: result,
+        error: result.reachable ? null : (result.error ?? "inventory unavailable"),
+      };
+    },
+
+    lifecycle() {
+      return null;
+    },
+
+    configSchema(): ManagedAppConfigSchema {
+      const cfg = loadXerjAppConfig();
+      return {
+        block: "xerj",
+        fields: [
+          { key: "baseUrl", label: "XERJ URL", type: "string", current: cfg.baseUrl },
+          {
+            key: "authHeader",
+            label: "Authorization header",
+            type: "secret",
+            current: cfg.authHeader ? "(set)" : null,
+          },
+        ],
+      };
+    },
+
+    governance() {
+      return null;
+    },
+  };
 }
 
 // ── CLI-probe adapters (gbrain, agent-reach, graphify,

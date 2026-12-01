@@ -78,9 +78,37 @@ function installApi(over: Partial<Window["hermesAPI"]> = {}): void {
         fingerprintedKeys: [],
         error: null,
       }),
+      registerXerjMcp: vi.fn().mockResolvedValue({ ok: true }),
       workspaceGovernanceResolve: vi
         .fn()
         .mockResolvedValue({ success: true, queued: true }),
+      // Device-grant surface — a local single-user workspace has no credential,
+      // which is the state every existing console test asserts against.
+      workspaceCredentialStatus: vi.fn().mockResolvedValue({
+        signedIn: false,
+        origin: null,
+        expiresAt: null,
+        storePath: "",
+      }),
+      workspaceDeviceAuthorize: vi.fn().mockResolvedValue({
+        success: false,
+        userCode: null,
+        verificationUri: null,
+        verificationUriComplete: null,
+        expiresIn: 0,
+        interval: 5,
+        reason: "unreachable",
+      }),
+      workspaceDevicePoll: vi.fn().mockResolvedValue({
+        success: false,
+        polls: 0,
+        expiresAt: null,
+      }),
+      workspaceCredentialRefresh: vi.fn().mockResolvedValue({
+        success: false,
+        expiresAt: null,
+      }),
+      workspaceCredentialSignOut: vi.fn().mockResolvedValue({ success: true }),
       openExternal: vi.fn(),
       ...over,
     },
@@ -138,6 +166,16 @@ describe("WorkspaceConsole", () => {
 
     await waitFor(() => expect(provision).toHaveBeenCalled());
     expect(screen.queryByText("sk-secret")).toBeNull();
+  });
+
+  it("installs XERJ MCP from the settings panel", async () => {
+    const registerXerjMcp = vi.fn().mockResolvedValue({ ok: true });
+    installApi({ registerXerjMcp });
+    render(<WorkspaceConsole />);
+    await waitFor(() => expect(screen.getByText("statusReachable")).toBeTruthy());
+    fireEvent.click(screen.getByText("tabSettings"));
+    fireEvent.click(screen.getByText("xerjMcpInstall"));
+    await waitFor(() => expect(registerXerjMcp).toHaveBeenCalled());
   });
 
   it("mirrors workspace sessions and agents read-only", async () => {
@@ -227,5 +265,108 @@ describe("WorkspaceConsole", () => {
         action: "accept",
       }),
     );
+  });
+
+  // ── Device-grant sign-in (design doc §10.3) ──────────────────────
+
+  it("offers the six tabs including identity", async () => {
+    render(<WorkspaceConsole />);
+    await waitFor(() => expect(screen.getByText("statusReachable")).toBeTruthy());
+    expect(screen.getByText("tabIdentity")).toBeTruthy();
+    expect(screen.getByText("tabOverview")).toBeTruthy();
+    expect(screen.getByText("tabSettings")).toBeTruthy();
+    expect(screen.getByText("tabSessions")).toBeTruthy();
+    expect(screen.getByText("tabPolicies")).toBeTruthy();
+    expect(screen.getByText("tabApprovals")).toBeTruthy();
+  });
+
+  it("shows the user code and opens the approval page when signing in", async () => {
+    const authorize = vi.fn().mockResolvedValue({
+      success: true,
+      deviceCode: "dev-1",
+      userCode: "ABCD-EFGH",
+      verificationUri: "http://127.0.0.1:6767/oauth/device",
+      verificationUriComplete:
+        "http://127.0.0.1:6767/oauth/device?user_code=ABCD-EFGH",
+      expiresIn: 600,
+      interval: 1,
+    });
+    const poll = vi.fn().mockResolvedValue({ success: true, polls: 1, expiresAt: 1 });
+    const open = vi.fn();
+    installApi({
+      workspaceDeviceAuthorize: authorize,
+      workspaceDevicePoll: poll,
+      openExternal: open,
+    });
+
+    render(<WorkspaceConsole />);
+    await waitFor(() => expect(screen.getByText("statusReachable")).toBeTruthy());
+    fireEvent.click(screen.getByText("tabIdentity"));
+    fireEvent.click(screen.getByText("identitySignIn"));
+
+    // The code the operator types into the browser is the whole UX of the flow,
+    // so it must be on screen in a form that can be read off and copied.
+    await waitFor(() => expect(screen.getByText("ABCD-EFGH")).toBeTruthy());
+    expect(open).toHaveBeenCalledWith(
+      "http://127.0.0.1:6767/oauth/device?user_code=ABCD-EFGH",
+    );
+    await waitFor(() => expect(poll).toHaveBeenCalled());
+  });
+
+  it("explains a rejected client instead of showing a bare failure", async () => {
+    installApi({
+      workspaceDeviceAuthorize: vi.fn().mockResolvedValue({
+        success: false,
+        deviceCode: null,
+        userCode: null,
+        verificationUri: null,
+        verificationUriComplete: null,
+        expiresIn: 0,
+        interval: 5,
+        reason: "invalid_client",
+      }),
+    });
+    render(<WorkspaceConsole />);
+    await waitFor(() => expect(screen.getByText("statusReachable")).toBeTruthy());
+    fireEvent.click(screen.getByText("tabIdentity"));
+    fireEvent.click(screen.getByText("identitySignIn"));
+    // "invalid_client" means the CLIENT SECRET is wrong — not that the user did
+    // something wrong, and not that the server is down. The message must say so.
+    await waitFor(() => expect(screen.getByText("identityBadSecret")).toBeTruthy());
+  });
+
+  it("reports the live session state for the resolved origin", async () => {
+    installApi({
+      workspaceCredentialStatus: vi.fn().mockResolvedValue({
+        signedIn: true,
+        origin: "http://127.0.0.1:6767",
+        expiresAt: Date.UTC(2026, 9, 15, 12, 0, 0),
+        storePath: "C:/Users/x/.hermes/desktop/workspace-credentials.json",
+      }),
+    });
+    render(<WorkspaceConsole />);
+    await waitFor(() => expect(screen.getByText("statusReachable")).toBeTruthy());
+    fireEvent.click(screen.getByText("tabIdentity"));
+    await waitFor(() => expect(screen.getByText("identityActive")).toBeTruthy());
+    // The store path must never leak into the UI — it is not operator-facing.
+    expect(screen.queryByText(/workspace-credentials\.json/)).toBeNull();
+  });
+
+  it("signs out and clears the surface", async () => {
+    const signOut = vi.fn().mockResolvedValue({ success: true });
+    installApi({
+      workspaceCredentialStatus: vi.fn().mockResolvedValue({
+        signedIn: true,
+        origin: "http://127.0.0.1:6767",
+        expiresAt: Date.now() + 600_000,
+        storePath: "",
+      }),
+      workspaceCredentialSignOut: signOut,
+    });
+    render(<WorkspaceConsole />);
+    await waitFor(() => expect(screen.getByText("statusReachable")).toBeTruthy());
+    fireEvent.click(screen.getByText("tabIdentity"));
+    fireEvent.click(screen.getByText("identitySignOut"));
+    await waitFor(() => expect(signOut).toHaveBeenCalled());
   });
 });

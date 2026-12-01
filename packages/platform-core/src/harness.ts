@@ -41,6 +41,15 @@ export interface HarnessTurnInput {
   history?: Array<{ role: string; content: string }>;
   /** Optional model override (otherwise uses the harness default). */
   model?: string;
+  /**
+   * Tool allow-list for this turn.
+   *
+   * Previously absent, which made the subagent's "read-only tools" guarantee
+   * a config-string convention rather than a capability boundary: the tools
+   * were never transmitted to the harness, so nothing could enforce them.
+   * A harness that receives this list MUST NOT invoke a tool outside it.
+   */
+  tools?: readonly string[];
 }
 
 /** A single delta in the streaming response. */

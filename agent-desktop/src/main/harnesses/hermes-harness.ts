@@ -69,9 +69,12 @@ export function createHermesHarness(): Harness {
           flush();
         },
         onError: (err: string) => {
+          // Record the failure and terminate the turn. The throw below is
+          // what surfaces it — pushing a `done` with no sessionId instead
+          // (the previous behaviour) made every failure look like a normal
+          // empty completion, so `runSubagent` reported success: true with
+          // an empty summary and the UI showed nothing at all.
           error = new Error(err);
-          // Yield a done with no sessionId to signal error
-          queue.push({ type: "done", sessionId: undefined });
           isDone = true;
           flush();
         },
@@ -95,7 +98,9 @@ export function createHermesHarness(): Harness {
         input.history, // history
       );
 
-      // Yield deltas as they arrive
+      // Yield deltas as they arrive. Loop exits on completion OR on the
+      // first error, so a failed turn cannot hang the consumer waiting
+      // for a delta that will never come.
       while (!isDone && !error) {
         if (queue.length > 0) {
           yield queue.shift()!;
@@ -107,14 +112,24 @@ export function createHermesHarness(): Harness {
         }
       }
 
-      // Drain any remaining deltas
+      // Drain deltas that arrived before the terminator, so partial text
+      // is not lost when a turn fails mid-stream.
       while (queue.length > 0) {
         yield queue.shift()!;
       }
 
+      // Surface the failure. Assigning to `error` and then returning
+      // quietly is how this adapter used to report every failure as
+      // success (see onError above).
+      if (error) throw error;
+
       // Ensure the handle promise settles (avoids unhandled rejection).
-      // The turn is already done — no need to abort.
-      void handlePromise;
+      // The turn is already done — no need to abort. `Promise.resolve`
+      // tolerates a synchronously-returning sendMessage (tests mock it
+      // that way; the real one is async).
+      await Promise.resolve(handlePromise).catch(() => {
+        /* the turn's outcome is already reported via callbacks */
+      });
     },
 
     async resetSession(_sessionId: string): Promise<void> {

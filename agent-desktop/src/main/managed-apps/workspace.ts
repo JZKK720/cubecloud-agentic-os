@@ -33,6 +33,7 @@ import {
   listPendingElicitations,
   resolveElicitation,
 } from "../cubecloud-agent-governance";
+import { authorizationHeader } from "../workspace-client";
 import {
   readAppBlock,
   writeAppBlock,
@@ -119,9 +120,12 @@ export function createWorkspaceApp(): ManagedApp {
     async inventory(): Promise<ManagedAppInventory> {
       const cfg = loadWorkspaceAppConfig();
       const base = normalizeWorkspaceOrigin(cfg.baseUrl) ?? cfg.baseUrl;
+      // The managed-app framework runs in the same process as the console, so
+      // it attaches the same per-user credential the UI uses.
+      const auth = await authorizationHeader(base);
       const [sessions, agents] = await Promise.all([
-        listWorkspaceSessions(base),
-        listWorkspaceAgents(base),
+        listWorkspaceSessions(base, {}, auth),
+        listWorkspaceAgents(base, 100, auth),
       ]);
       return {
         ok: sessions.success || agents.success,
@@ -174,16 +178,24 @@ export function createWorkspaceApp(): ManagedApp {
           if (!sessionId) {
             return { ok: false, error: "no governance session configured" };
           }
-          const result = await resolveElicitation(base, sessionId, id, {
-            action: verdict,
-          });
+          const result = await resolveElicitation(
+            base,
+            sessionId,
+            id,
+            { action: verdict },
+            await authorizationHeader(base),
+          );
           return { ok: result.success, error: result.success ? null : "resolve failed" };
         },
         /** Refresh pending items on demand (contract keeps `pending`
          *  as a snapshot; the panel calls refresh via inventory). */
         async refresh(): Promise<void> {
           if (!sessionId) return;
-          const result = await listPendingElicitations(base, sessionId);
+          const result = await listPendingElicitations(
+            base,
+            sessionId,
+            await authorizationHeader(base),
+          );
           if (result.success) {
             this.pending = result.requests.map((r) => ({
               id: r.elicitationId,

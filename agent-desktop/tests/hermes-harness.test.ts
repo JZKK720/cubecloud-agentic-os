@@ -69,7 +69,7 @@ describe("HermesHarness", () => {
     ]);
   });
 
-  it("runTurn yields error delta when sendMessage calls onError", async () => {
+  it("runTurn throws when sendMessage calls onError", async () => {
     mockSendMessage.mockImplementation(
       (
         _message: string,
@@ -85,19 +85,21 @@ describe("HermesHarness", () => {
     );
 
     const harness = createHermesHarness();
-    const deltas: Array<{ type: string; content?: string }> = [];
 
-    for await (const delta of harness.turns.runTurn({
-      sessionId: "test-2",
-      message: "hi",
-    })) {
-      deltas.push(delta as { type: string; content?: string });
-    }
+    // Regression: this adapter used to push `{type:"done", sessionId:
+    // undefined}` on error and return normally, so every failure looked
+    // like a successful empty completion (runSubagent reported
+    // success:true; the UI showed nothing). A failed turn must throw.
+    const consume = async (): Promise<void> => {
+      for await (const _delta of harness.turns.runTurn({
+        sessionId: "test-2",
+        message: "hi",
+      })) {
+        /* drain */
+      }
+    };
 
-    // Should yield a done delta with no sessionId (error case)
-    const doneDelta = deltas.find((d) => d.type === "done");
-    expect(doneDelta).toBeDefined();
-    expect((doneDelta as { sessionId?: string }).sessionId).toBeUndefined();
+    await expect(consume()).rejects.toThrow("Gateway down");
   });
 
   it("runTurn yields reasoning deltas when onReasoningChunk is called", async () => {
@@ -179,7 +181,7 @@ describe("HermesHarness", () => {
     expect(usageDelta!.completionTokens).toBe(5);
   });
 
-  it("abort stops the stream early", async () => {
+  it("abort stops the stream early and surfaces the failure", async () => {
     mockSendMessage.mockImplementation(
       (
         _message: string,
@@ -200,15 +202,19 @@ describe("HermesHarness", () => {
     const harness = createHermesHarness();
     const deltas: Array<{ type: string }> = [];
 
-    for await (const delta of harness.turns.runTurn({
-      sessionId: "test-5",
-      message: "hi",
-    })) {
-      deltas.push(delta as { type: string });
-    }
+    // An aborted/failed turn terminates the stream. It must also report
+    // the failure rather than looking like a clean empty completion.
+    const consume = async (): Promise<void> => {
+      for await (const delta of harness.turns.runTurn({
+        sessionId: "test-5",
+        message: "hi",
+      })) {
+        deltas.push(delta as { type: string });
+      }
+    };
 
-    // Should have a done delta with no sessionId (error case)
-    const doneDelta = deltas.find((d) => d.type === "done");
-    expect(doneDelta).toBeDefined();
+    await expect(consume()).rejects.toThrow("aborted");
+    // The stream terminated rather than hanging.
+    expect(deltas.filter((d) => d.type === "text")).toHaveLength(0);
   });
 });

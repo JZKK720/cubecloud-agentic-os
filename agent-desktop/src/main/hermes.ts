@@ -60,7 +60,7 @@ import {
   profileHome,
   getActiveProfileNameSync,
 } from "./utils";
-import { readModels } from "./models";
+import { readModels, resolveModelProvider } from "./models";
 import { HIDDEN_SUBPROCESS_OPTIONS } from "./process-options";
 import { type Attachment, escapeXmlAttr } from "../shared/attachments";
 import type { ConnectionDiagnostic } from "../shared/connection-diagnostics";
@@ -1163,13 +1163,19 @@ function sendMessageViaApi(
     // Runs the before_model middleware chain. Currently this
     // runs alongside the existing inline Headroom hook above
     // (which will eventually be replaced by the headroomCompress
-    // middleware). The runtimeRouteMiddleware is a no-op stub
-    // that will become the harness router insertion point (P1).
+    // middleware).
+    //
+    // NOTE — two caveats that the previous comment got wrong:
+    //   1. The chain's returned `messages` are DISCARDED below (we
+    //      destructure only `{ results }`) and the request body was
+    //      already serialised into `bodyBuf` above. So the memory-inject
+    //      and compaction middlewares are no-ops for the wire payload.
+    //   2. `runtimeRoute` does not route anything; it only produces a
+    //      label. Real transport selection happens via getApiUrl() /
+    //      gatewayRuntimePreset.
     try {
       // Create the harness registry (cached per process — the registry
       // reads config on each resolve, so it picks up config changes).
-      // This is the P1 integration point: the registry wires all 4
-      // runtime adapters into the middleware chain.
       if (!_harnessRegistry) {
         _harnessRegistry = createHarnessRegistry();
       }
@@ -1398,9 +1404,10 @@ function sendMessageViaApi(
           // see "compressed by Headroom: −X% on local Ollama"
           // in the chat usage footer when this is set.
           headroom: headroomStats ?? undefined,
-          // Middleware chain results from this turn. Includes
-          // the runtimeRoute label (currently "route:pass" —
-          // will become the harness routing decision in P1).
+          // Middleware chain results from this turn. The runtimeRoute
+          // label is a diagnostic hint only — it reflects
+          // config.yaml `runtime.provider`, NOT where the turn was
+          // actually sent (that is getApiUrl()/gatewayRuntimePreset).
           middleware: middlewareStats.length > 0 ? middlewareStats : undefined,
         });
       }
@@ -1730,6 +1737,16 @@ function sendMessageViaCli(
     delete env.OPENROUTER_API_KEY;
     delete env.ANTHROPIC_TOKEN;
     delete env.OPENROUTER_BASE_URL;
+  }
+
+  // P2: honour an explicit provider prefix in the model id. `anthropic:claude-…`
+  // dispatches to Anthropic even when the profile's configured provider differs.
+  // A bare id, or an OpenRouter `vendor/model` id, is left exactly as configured.
+  // This runs AFTER the block above because that block writes
+  // HERMES_INFERENCE_PROVIDER for custom base URLs and would clobber it.
+  const modelRoute = resolveModelProvider(mc.model, mc.provider);
+  if (modelRoute.provider !== mc.provider) {
+    env.HERMES_INFERENCE_PROVIDER = modelRoute.provider;
   }
 
   const proc = spawn(HERMES_PYTHON, args, {

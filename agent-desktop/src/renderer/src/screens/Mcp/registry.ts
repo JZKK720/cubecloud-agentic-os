@@ -73,7 +73,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Read git history, diffs, and status without a working shell.",
     category: "developer",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-git",
+    detail: "npx -y @cyanheads/git-mcp-server",
   },
 
   // ── Search ───────────────────────────────────────────
@@ -114,12 +114,15 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     hint: "No API key required for basic scrape and search (keyless tier, rate-limited per IP). Set FIRECRAWL_API_KEY for crawl/extract, or FIRECRAWL_API_URL for self-hosted instances.",
   },
   {
-    name: "kagi-search",
-    title: "Kagi Search",
-    description: "Privacy-respecting web search via Kagi.",
+    name: "kagi-summarizer",
+    title: "Kagi Summarizer",
+    description: "Privacy-respecting web search and page summarization via Kagi.",
     category: "search",
-    transport: "stdio",
-    detail: "npx -y @kagi-mcp/server",
+    transport: "http",
+    // Kagi's public MCP is a hosted endpoint; there is no official npm
+    // server (the old `@kagi-mcp/server` never existed on npm, and the
+    // only look-alike had no repository). Users supply their own key.
+    detail: "https://mcp.kagi.com/mcp",
     envKeys: ["KAGI_API_KEY"],
   },
 
@@ -170,7 +173,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Query and inspect local SQLite databases.",
     category: "data",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-sqlite",
+    detail: "npx -y @mokei/mcp-sqlite",
   },
   {
     name: "postgres",
@@ -191,12 +194,22 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     envKeys: ["REDIS_URL"],
   },
   {
+    name: "xerj",
+    title: "XERJ",
+    description:
+      "Elasticsearch-compatible engine with local cluster health and index inventory.",
+    category: "data",
+    transport: "stdio",
+    detail: "xerj mcp",
+    hint: "Use one-click install to register `xerj mcp` with XERJ_URL from your saved XERJ settings.",
+  },
+  {
     name: "mongodb",
     title: "MongoDB",
     description: "Query MongoDB collections and aggregations.",
     category: "data",
     transport: "stdio",
-    detail: "npx -y @mongodb/mcp-server",
+    detail: "npx -y mongodb-mcp-server",
     envKeys: ["MONGODB_URI"],
   },
 
@@ -215,7 +228,14 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Read and write a small RDF-style knowledge graph.",
     category: "memory",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-knowledge-graph",
+    // `@modelcontextprotocol/server-knowledge-graph` was removed from npm,
+    // and the only remaining namesake (`mcp-knowledge-graph`) carries a
+    // malware advisory (MAL-2025-47327) that Hermes' own MCP guard blocks.
+    // Rather than ship a command that cannot start (or worse, one that
+    // starts something malicious), this entry points at a binary the user
+    // installs and controls themselves.
+    detail: "mcp-knowledge-graph",
+    hint: "No maintained npm package remains. Install a knowledge-graph MCP you trust and put its binary on PATH, then edit this command. The former npm namesake has a malware advisory.",
   },
   {
     name: "qdrant",
@@ -278,7 +298,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Read and edit Notion pages and databases.",
     category: "productivity",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-notion",
+    detail: "npx -y @notionhq/notion-mcp-server",
     envKeys: ["NOTION_API_KEY"],
   },
   {
@@ -295,8 +315,11 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     title: "Linear",
     description: "Read and update Linear issues and projects.",
     category: "productivity",
-    transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-linear",
+    transport: "http",
+    // Linear's official MCP is a hosted endpoint (401 without a token),
+    // not an npm package. The old `@modelcontextprotocol/server-linear`
+    // was removed from npm.
+    detail: "https://mcp.linear.app/mcp",
     envKeys: ["LINEAR_API_KEY"],
   },
   {
@@ -305,7 +328,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Read and create Todoist tasks and projects.",
     category: "productivity",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-todoist",
+    detail: "npx -y @doist/todoist-mcp",
     envKeys: ["TODOIST_API_TOKEN"],
   },
 
@@ -327,7 +350,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Generic HTTP fetch with HTML-to-Markdown conversion.",
     category: "utility",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-fetch",
+    detail: "npx -y mcp-server-fetch-typescript",
   },
   {
     name: "time",
@@ -335,7 +358,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Get the current time and convert between timezones.",
     category: "utility",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-time",
+    detail: "npx -y @guanxiong/mcp-server-time",
   },
   {
     name: "weather",
@@ -343,7 +366,11 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Look up current weather and forecasts.",
     category: "utility",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-weather",
+    // `@modelcontextprotocol/server-weather` was removed from npm. No
+    // official replacement exists, so this points at the user's own
+    // binary rather than a package that 404s on first launch.
+    detail: "mcp-weather",
+    hint: "No maintained npm package remains. Install a weather MCP (or a free Open-Meteo-based server) and put its binary on PATH, then edit this command.",
     envKeys: ["WEATHER_API_KEY"],
   },
   {
@@ -352,7 +379,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Evaluate arithmetic and basic math expressions.",
     category: "utility",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-calculator",
+    detail: "npx -y mcp-calculator",
   },
   {
     name: "sentry",
@@ -360,7 +387,7 @@ export const BUNDLED_MCP_SERVERS: BundledMcpServer[] = [
     description: "Inspect Sentry issues and recent error events.",
     category: "developer",
     transport: "stdio",
-    detail: "npx -y @modelcontextprotocol/server-sentry",
+    detail: "npx -y @sentry/mcp-server",
     envKeys: ["SENTRY_AUTH_TOKEN"],
   },
 
@@ -508,6 +535,7 @@ export function validateMcpDetail(
  *  pip installs, or custom binaries still go through the add form
  *  so the user can supply credentials. */
 export function isOneClickInstall(entry: BundledMcpServer): boolean {
+  if (entry.name === "xerj") return true;
   const needsEnvKeys = (entry.envKeys?.length ?? 0) > 0;
   const usesNpx = /^npx\b/i.test(entry.detail.trim());
   return !needsEnvKeys && usesNpx;

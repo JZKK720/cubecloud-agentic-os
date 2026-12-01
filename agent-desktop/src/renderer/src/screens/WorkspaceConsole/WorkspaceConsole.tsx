@@ -14,13 +14,14 @@ import { useCallback, useState } from "react";
 import { ExternalLink, Refresh } from "../../assets/icons";
 import { useI18n } from "../../components/useI18n";
 import ApprovalsPanel from "./ApprovalsPanel";
+import IdentityPanel from "./IdentityPanel";
 import OverviewPanel from "./OverviewPanel";
 import PoliciesPanel from "./PoliciesPanel";
 import SessionsPanel from "./SessionsPanel";
 import SettingsPanel from "./SettingsPanel";
 import { useWorkspaceConsoleData } from "./useWorkspaceConsoleData";
 
-type Tab = "overview" | "settings" | "sessions" | "policies" | "approvals";
+type Tab = "overview" | "settings" | "sessions" | "policies" | "approvals" | "identity";
 
 const TABS: Array<{ id: Tab; labelKey: string; fallback: string }> = [
   { id: "overview", labelKey: "workspaceConsole.tabOverview", fallback: "Overview" },
@@ -28,6 +29,7 @@ const TABS: Array<{ id: Tab; labelKey: string; fallback: string }> = [
   { id: "sessions", labelKey: "workspaceConsole.tabSessions", fallback: "Sessions & agents" },
   { id: "policies", labelKey: "workspaceConsole.tabPolicies", fallback: "Policies & sharing" },
   { id: "approvals", labelKey: "workspaceConsole.tabApprovals", fallback: "Approvals" },
+  { id: "identity", labelKey: "workspaceConsole.tabIdentity", fallback: "Identity" },
 ];
 
 export default function WorkspaceConsole(): React.JSX.Element {
@@ -103,11 +105,20 @@ export default function WorkspaceConsole(): React.JSX.Element {
               onSessionId={setSessionId}
             />
           )}
-          {tab === "sessions" && <SessionsPanel data={data} />}
-          {tab === "policies" && <PoliciesPanel data={data} />}
-          {tab === "approvals" && (
-            <ApprovalsPanel data={data} sessionId={sessionId} />
+          {tab === "sessions" && (
+            <SessionsPanel data={data} onGoToIdentity={() => setTab("identity")} />
           )}
+          {tab === "policies" && (
+            <PoliciesPanel data={data} onGoToIdentity={() => setTab("identity")} />
+          )}
+          {tab === "approvals" && (
+            <ApprovalsPanel
+              data={data}
+              sessionId={sessionId}
+              onGoToIdentity={() => setTab("identity")}
+            />
+          )}
+          {tab === "identity" && <IdentityPanel data={data} />}
         </div>
       )}
     </div>

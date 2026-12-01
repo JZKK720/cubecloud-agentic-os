@@ -101,11 +101,11 @@ const CHANNELS = [
   ["everosSidecarStatus", () => []],
   ["everosSidecarLogTail", () => []],
 
-  // kanban
-  ["kanbanListBoards", () => []],
-  ["kanbanCurrentBoard", () => []],
-  ["kanbanListTasks", () => []],
-  ["kanbanGetTask", () => ["__nonexistent__"]],
+  // kanban (board + task-listing UI was REMOVED — only plan dispatch
+  // remains: kanbanCreateTask / kanbanDispatchOnce, covered elsewhere).
+  // The four list/board entries that used to live here referenced preload
+  // methods that no longer exist, so this suite reported them as "missing"
+  // on every run and the gate was red for its own rot, not a product bug.
 
   // plans
   ["plansList", () => []],
@@ -117,7 +117,6 @@ const CHANNELS = [
   ["knowledgeGet", () => ["__nonexistent__"]],
   ["knowledgeSearch", () => ["hello"]],
   ["knowledgeSources", () => []],
-  ["knowledgeToolManifest", () => []],
   ["schemasListBundled", () => []],
   ["schemasGetActiveId", () => []],
   ["schemasGetActive", () => []],

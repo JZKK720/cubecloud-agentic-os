@@ -60,13 +60,14 @@ const readOnly = [
   "decision-audit-path",
   "get-swarm-messages", "list-swarm-agents",
   "laya-probe",
-  "openviking-probe", "weknora-probe",
+  "openviking-probe", "weknora-probe", "xerj-probe",
   "workspace-agents-list", "workspace-console-url",
   "workspace-governance-elicitations", "workspace-governance-surfaces",
   // Foundry reads: docker inspect + volume list + four REST GETs.
   "helix-foundry-inspect", "helix-foundry-inventory",
   "foundry-workspaces", "foundry-ontologies", "foundry-connector-kinds", "foundry-get",
   "workspace-probe", "workspace-probe-url",
+  "workspace-credential-status",
   "workspace-provision-fingerprint",
   "workspace-sessions-list",
   "workspace-supervisor-log-tail", "workspace-supervisor-status",
@@ -101,6 +102,12 @@ const inStaging = [
   "decision-prescreen-approval", "decision-triage-skill",
   "workspace-provision-env",
   "workspace-supervisor-start", "workspace-supervisor-stop",
+  // MCP config.yaml writes — side effects on the operator's profile.
+  "register-xerj-mcp",
+  // Device-grant credential lifecycle (RFC 8628). The token never crosses
+  // the IPC boundary, but each verb does mutate the credential store.
+  "workspace-device-authorize", "workspace-device-poll",
+  "workspace-credential-refresh", "workspace-credential-sign-out",
 ];
 
 const seen = new Set(readOnly);
@@ -160,4 +167,16 @@ console.log("Unknown / not categorized:", unknown.length);
 if (unknown.length) {
   console.log("---");
   for (const ch of unknown) console.log(" ??", ch);
+  // Fail the gate. A channel that is neither categorized nor explicitly
+  // excluded means either (a) a new IPC channel shipped without its
+  // preload/main wiring being reviewed, or (b) an existing one drifted.
+  // Silently reporting and exiting 0 is what let 7 channels go
+  // uncategorized without anyone noticing.
+  console.log(
+    "\n❌ IPC audit failed — categorize the channels above in " +
+      "scripts/audit-smoke-safe.cjs (readOnly / inStaging / excluded).",
+  );
+  process.exitCode = 1;
+} else {
+  console.log("✅ every IPC channel is categorized.");
 }

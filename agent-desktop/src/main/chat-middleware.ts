@@ -183,15 +183,20 @@ export const headroomCompressMiddleware: BeforeModelMiddleware = async (
 // ── Middleware 2: Runtime routing (before_model) ───────────
 //
 // This middleware inspects the message and resolves the active
-// runtime provider via the harness registry. It annotates the
-// context with the routing decision so downstream code (and the
-// renderer) can show "routed to IronClaw for sandboxed execution"
-// when the provider changes.
+// runtimeRoute — records which runtime provider the harness registry
+// would resolve to. IMPORTANT: this does NOT dispatch the turn. The
+// live chat path is hermes.ts#sendMessage, which chooses its transport
+// from getConnectionConfig() (gatewayRuntimePreset / URL probing).
+// There are therefore TWO independent notions of "active runtime":
+//   - config.yaml `runtime.provider`  → this label
+//   - desktop.json `gatewayRuntimePreset` → actual dispatch
+// They are not synchronised, so the label below can disagree with where
+// the turn really went. Treat it as a diagnostic hint, not a fact.
 //
-// The actual turn dispatch still goes through hermes.ts — this
-// middleware just surfaces the routing decision in the middleware
-// stats. When P1 is fully wired, the HarnessRouter will be the
-// actual dispatch layer.
+// The middleware transforms nothing, so it reports `applied: false`.
+// (`applied` means "this middleware modified the payload"; reporting
+// `true` while returning ctx.messages untouched misled every consumer
+// that reads it as a change signal.)
 
 import type { HarnessRegistry } from "./harnesses/registry";
 
@@ -217,7 +222,7 @@ export function createRuntimeRouteMiddleware(
       const providerId = await registry.resolve("middleware");
       return {
         messages: ctx.messages,
-        applied: true,
+        applied: false, // label only — no payload change
         label: `route:${providerId}`,
         stats: { routedTo: providerId },
       };

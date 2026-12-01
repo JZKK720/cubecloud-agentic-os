@@ -82,6 +82,7 @@ export {
   READ_ONLY_TOOLS,
   createSubagentConfig,
   validateSubagentConfig,
+  assertToolAllowed,
   runSubagent,
 } from "./subagent";
 

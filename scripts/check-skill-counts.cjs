@@ -65,6 +65,13 @@ const skipDirs = new Set([
   ".review-extras",
 ]);
 
+// Vendored upstream checkouts live under here as gitlinks (mode 160000) with no
+// `.gitmodules` entry: CI checks them out EMPTY, a developer machine has them
+// populated. Their READMEs advertise their OWN skill counts, which this gate
+// then measured against our number — failing locally while passing on CI. A
+// gate whose answer depends on clone mode is one people learn to ignore.
+const skipSubtrees = [path.join("docs", "plans", "external-repos")];
+
 function walk(dir, out = []) {
   let entries;
   try {
@@ -73,6 +80,11 @@ function walk(dir, out = []) {
     return out;
   }
   for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    const rel = path.relative(process.cwd(), full);
+    if (skipSubtrees.some((s) => rel === s || rel.startsWith(s + path.sep))) {
+      continue;
+    }
     // Skip hidden dirs except .github (workflow files are .yml,
     // not .md, so this only really matters for the .agents/skills
     // .md metadata if it appears, which it doesn't).
@@ -89,7 +101,6 @@ function walk(dir, out = []) {
     if (entry.isDirectory() && entry.name === "references") {
       continue;
     }
-    const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (skipDirs.has(entry.name)) continue;
       walk(full, out);

@@ -117,9 +117,13 @@ vi.mock("../src/main/memory", () => ({
   readMemory: () => ({ memory: { entries: [] } }),
 }));
 
-vi.mock("../src/main/models", () => ({
-  readModels: () => [],
-}));
+vi.mock("../src/main/models", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/main/models")>();
+  return {
+    ...actual,
+    readModels: () => [],
+  };
+});
 
 vi.mock("../src/main/process-options", () => ({
   HIDDEN_SUBPROCESS_OPTIONS: {},

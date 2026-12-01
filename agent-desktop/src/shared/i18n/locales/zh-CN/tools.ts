@@ -143,6 +143,13 @@ export default {
     weknora: {
       reachable: "可达",
       unreachable: "不可达"
+    },
+    xerj: {
+      subtitle:
+        "搜索／索引引擎接入面。控制台可探测集群健康状态，并一键注册 `xerj mcp` 供 MCP 使用。",
+      reachable: "可达",
+      unreachable: "XERJ 不可达",
+      installMcp: "安装"
     }
   },
   empty: "没有可用的工具",

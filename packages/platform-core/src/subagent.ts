@@ -82,15 +82,36 @@ export function validateSubagentConfig(config: SubagentConfig): string[] {
   }
 
   if (config.readOnly) {
-    const writeTools = ["write", "execute", "shell", "rm", "mkdir", "mv", "cp"];
     for (const tool of config.tools) {
-      if (writeTools.includes(tool)) {
+      if (!(READ_ONLY_TOOLS as readonly string[]).includes(tool)) {
         errors.push(`readOnly subagent cannot use tool "${tool}"`);
       }
     }
   }
 
   return errors;
+}
+
+/**
+ * Throw if a harness turn reported a tool call outside its allow-list.
+ *
+ * The allow-list is only real if it is enforced at dispatch. Before this
+ * existed, `readOnly` was a config-string convention: `runSubagent` never
+ * sent `tools` to the router, and the swarm built its config by hand,
+ * bypassing validation entirely.
+ */
+export function assertToolAllowed(
+  toolName: string,
+  allowed: readonly string[] | undefined,
+): void {
+  if (allowed === undefined) return; // no allow-list configured → unrestricted
+  if (!allowed.includes(toolName)) {
+    const err = new Error(
+      `tool "${toolName}" is not permitted for this turn (allowed: ${allowed.join(", ") || "none"})`,
+    );
+    (err as Error & { nonRetryable?: boolean }).nonRetryable = true;
+    throw err;
+  }
 }
 
 // ── runSubagent ───────────────────────────────────────────
@@ -127,8 +148,16 @@ export async function runSubagent(
       // freshContext = true means no history is passed
       history: config.freshContext ? undefined : [],
       model: config.model,
+      // Transmit the allow-list so it can be enforced at dispatch, not just
+      // validated as a string in config.
+      tools: config.tools,
     })) {
       deltas.push(delta);
+      if (delta.type === "tool_call") {
+        // Enforcement point: a harness that ignores the allow-list cannot
+        // silently use a write tool on a read-only subagent.
+        assertToolAllowed(delta.name, config.tools);
+      }
       if (delta.type === "text") {
         textParts.push(delta.content);
       }

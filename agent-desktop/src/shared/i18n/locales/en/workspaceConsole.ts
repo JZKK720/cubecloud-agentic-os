@@ -31,6 +31,10 @@ export default {
   provisionWrite: "Provision",
   provisionWritten: "Provisioned",
   provisionBlocked: "Provisioning is gated in this mode.",
+  xerjMcpHint:
+    "Installs an MCP entry for XERJ (`xerj mcp`) using your saved XERJ config.",
+  xerjMcpInstall: "Install XERJ MCP",
+  xerjMcpInstalled: "XERJ MCP installed",
   sessionsTitle: "Workspace sessions",
   sessionsEmpty: "No sessions reported.",
   agentsTitle: "Workspace agents",

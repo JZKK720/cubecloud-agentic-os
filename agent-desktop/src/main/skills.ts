@@ -257,46 +257,105 @@ export function getDesktopBundledSkillPath(name: string): string | null {
 }
 
 /**
- * Walk a single root that contains `<skill>/SKILL.md` entries (flat, not
- * grouped by category) and return SkillSearchResult rows.
+ * Walk a skills root (one level) and return SkillSearchResult rows.
+ *
+ * The hub (cubecloud-skills-bundle-kit) installs FLAT:
+ * `<root>/<name>/SKILL.md`. The repo's own root is flat too. Neither
+ * writes a `category:` frontmatter field in practice (1 of 321 hub
+ * skills, 1 of 48 repo skills), so most rows legitimately come back
+ * `uncategorized`.
+ *
+ * Category precedence is SKILL.md frontmatter > "uncategorized". The
+ * previous code fell back to a synthetic `"desktop"` value, which
+ * collided with the real `bundled-desktop` *source* label and made the
+ * Skills screen's category filter lie.
  */
-function readFlatBundledRoot(
+export function readFlatBundledRoot(
   root: string,
   source: string,
 ): SkillSearchResult[] {
   if (!existsSync(root)) return [];
   const out: SkillSearchResult[] = [];
+  let entries: string[];
   try {
-    const entries = readdirSync(root);
-    for (const entry of entries) {
-      const entryPath = join(root, entry);
-      if (!statSync(entryPath).isDirectory()) continue;
-      const skillFile = join(entryPath, "SKILL.md");
-      if (!existsSync(skillFile)) continue;
-      try {
-        const content = readFileSync(skillFile, "utf-8").slice(0, 4000);
-        const meta = parseSkillFrontmatter(content);
-        out.push({
-          name: meta.name || entry,
-          description: meta.description || "",
-          category: meta.category || "desktop",
-          source,
-          installed: false,
-        });
-      } catch {
-        out.push({
-          name: entry,
-          description: "",
-          category: "desktop",
-          source,
-          installed: false,
-        });
-      }
-    }
+    entries = readdirSync(root);
   } catch {
-    // ignore
+    return out;
+  }
+  for (const entry of entries) {
+    const entryPath = join(root, entry);
+    try {
+      if (!statSync(entryPath).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    const skillFile = join(entryPath, "SKILL.md");
+    if (!existsSync(skillFile)) continue;
+    out.push(readSkillRow(entry, skillFile, source));
   }
   return out;
+}
+
+/** Build one row from a skill folder. Name and category prefer the
+ *  SKILL.md frontmatter and fall back to the folder name. */
+function readSkillRow(
+  entry: string,
+  skillFile: string,
+  source: string,
+): SkillSearchResult {
+  try {
+    const content = readFileSync(skillFile, "utf-8").slice(0, 4000);
+    const meta = parseSkillFrontmatter(content);
+    return {
+      name: meta.name || entry,
+      description: meta.description || "",
+      category: meta.category || "uncategorized",
+      source,
+      installed: false,
+    };
+  } catch {
+    return {
+      name: entry,
+      description: "",
+      category: "uncategorized",
+      source,
+      installed: false,
+    };
+  }
+}
+
+/**
+ * Collect bundled skills across several roots, deduplicating by skill
+ * name. Precedence is "first root wins" unless `prefer` names a source,
+ * in which case that source's copy wins any collision.
+ *
+ * This is the seam the skills-bundle-kit integration needs: the shipped
+ * repo skills and the hub's globally-installed copies collide on 34
+ * names (`sp-*`, `po-*`, `gstack-*`, `karpathy-guidelines`, …), and the
+ * operator should be able to choose which copy the console presents.
+ */
+export function listBundledRootsUnder(
+  roots: Array<{ path: string; source: string }>,
+  options: { prefer?: string } = {},
+): SkillSearchResult[] {
+  const byName = new Map<string, SkillSearchResult>();
+  for (const root of roots) {
+    for (const skill of readFlatBundledRoot(root.path, root.source)) {
+      const existing = byName.get(skill.name);
+      if (!existing) {
+        byName.set(skill.name, skill);
+        continue;
+      }
+      if (
+        options.prefer &&
+        skill.source === options.prefer &&
+        existing.source !== options.prefer
+      ) {
+        byName.set(skill.name, skill);
+      }
+    }
+  }
+  return Array.from(byName.values());
 }
 
 /**
@@ -350,16 +409,12 @@ export function listBundledSkills(): SkillSearchResult[] {
     }
   }
 
-  // 2) desktop-bundled skills: <workspace>/.agents/skills/<skill>/SKILL.md
-  // Dedup by skill name — the repo root and agent-desktop/.agents/skills/
-  // can both exist on disk with the same skills. Keep the first occurrence.
-  const seenNames = new Set<string>();
-  for (const root of DESKTOP_BUNDLED_SKILL_ROOTS) {
-    for (const skill of readFlatBundledRoot(root.path, root.source)) {
-      if (seenNames.has(skill.name)) continue;
-      seenNames.add(skill.name);
-      skills.push(skill);
-    }
+  // 2) desktop-bundled skills + user-global skills (the
+  // skills-bundle-kit's `~/.agents/skills/`). Dedup by skill name:
+  // the shipped repo skills and the hub's global copies collide on ~34
+  // names, so the repo copy still wins by default (unchanged behavior).
+  for (const skill of listBundledRootsUnder(DESKTOP_BUNDLED_SKILL_ROOTS)) {
+    skills.push(skill);
   }
 
   return skills.sort(

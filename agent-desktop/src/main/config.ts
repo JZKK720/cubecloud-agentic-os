@@ -1127,6 +1127,18 @@ export function getPlatformEnabled(profile?: string): Record<string, boolean> {
 }
 
 /**
+ * True when `platform` is one the desktop can actually toggle.
+ *
+ * `setPlatformEnabled` below returns early for anything absent from
+ * PLATFORM_RULES. Callers that report success (the `set-platform-enabled`
+ * IPC handler) MUST consult this first, or they return `true` for a write
+ * that never happened.
+ */
+export function isSupportedPlatform(platform: string): boolean {
+  return Object.prototype.hasOwnProperty.call(PLATFORM_RULES, platform);
+}
+
+/**
  * Toggle a platform's force-disable override in config.yaml.
  *
  * The Python gateway activates a platform when its env vars are set;

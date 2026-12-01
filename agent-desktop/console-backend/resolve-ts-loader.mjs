@@ -47,3 +47,32 @@ export async function resolve(specifier, context, nextResolve) {
     throw err;
   }
 }
+
+// The kernel runs the Electron-free main modules as ESM (node
+// --experimental-strip-types), but several were written for the bundler's
+// CJS output and reference `__filename` / `__dirname` directly
+// (headroom-mcp-server.ts resolves its own script path that way). Inject
+// the shims as a load-time prelude so the untouched sources keep working
+// in both worlds.
+const CJS_GLOBALS_RE = /\b__(filename|dirname)\b/;
+
+export async function load(url, context, nextLoad) {
+  const result = await nextLoad(url, context);
+  // node 24 reports type-stripped modules as "module-typescript" (not
+  // "module") — matching only "module" silently skips every .ts file.
+  const isEsm = result.format === "module" || result.format === "module-typescript";
+  if (url.startsWith("file:") && url.endsWith(".ts") && isEsm) {
+    const source =
+      typeof result.source === "string"
+        ? result.source
+        : Buffer.from(result.source).toString("utf8");
+    if (CJS_GLOBALS_RE.test(source)) {
+      const filename = fileURLToPath(url);
+      const prelude =
+        `const __filename = ${JSON.stringify(filename)};\n` +
+        `const __dirname = ${JSON.stringify(path.dirname(filename))};\n`;
+      return { ...result, source: prelude + source };
+    }
+  }
+  return result;
+}

@@ -1387,6 +1387,7 @@ export function runHermesDump(): Promise<string> {
  *  homer.ts — kernel side; this module's own discovery functions
  *  still form signatures with it). */
 import type { MemoryProviderInfo } from "./homer";
+import { readAppBlock } from "./managed-apps/config-blocks";
 export type { MemoryProviderInfo } from "./homer";
 
 /**
@@ -1697,11 +1698,11 @@ export function listMcpServers(
 
       let detail = "";
       if (hasUrl) {
-        const urlMatch = serverBlock.match(/url:\s*["']?([^\s"']+)/);
-        detail = urlMatch?.[1] || "HTTP";
+        detail = readYamlScalar(serverBlock, "url") ?? "HTTP";
       } else if (hasCommand) {
-        const cmdMatch = serverBlock.match(/command:\s*["']?([^\s"']+)/);
-        detail = cmdMatch?.[1] || "stdio";
+        const cmd = readYamlScalar(serverBlock, "command") ?? "stdio";
+        const args = readYamlList(serverBlock, "args");
+        detail = [cmd, ...args].join(" ");
       }
 
       servers.push({
@@ -1715,6 +1716,81 @@ export function listMcpServers(
   } catch {
     return [];
   }
+}
+
+// Read one scalar value for `key:` out of a server's YAML sub-block.
+// Handles the styles this app writes and the styles users hand-edit:
+//   command: 'npx -y pkg'      single-quoted (ours — backslashes literal)
+//   command: "npx -y pkg"      double-quoted
+//   command: npx -y pkg        bare
+// The old reader was `["']?([^\s"']+)`, which stopped at the first space
+// and so reported "npx" for "npx -y @scope/server" — the MCP screen then
+// displayed a command truncated to its first word.
+function readYamlScalar(block: string, key: string): string | null {
+  const line = block.match(new RegExp(`^[ \t]+${key}:[ \t]*(.*)$`, "m"))?.[1];
+  if (line === undefined) return null;
+  const raw = line.trim();
+  if (raw === "") return null;
+
+  // Single-quoted: `'` is escaped by doubling it.
+  if (raw.startsWith("'")) {
+    const end = raw.lastIndexOf("'");
+    const body = end > 0 ? raw.slice(1, end) : raw.slice(1);
+    return body.replace(/''/g, "'");
+  }
+
+  // Double-quoted: handle the common escapes; leave `\` literal otherwise
+  // so Windows paths hand-edited into the file are not mangled.
+  if (raw.startsWith('"')) {
+    const end = raw.lastIndexOf('"');
+    const body = end > 0 ? raw.slice(1, end) : raw.slice(1);
+    return body.replace(/\\(["\\nt])/g, (_m, ch: string) =>
+      ch === "n" ? "\n" : ch === "t" ? "\t" : ch,
+    );
+  }
+
+  return raw;
+}
+
+// Read a YAML block sequence (`args:\n  - 'x'\n  - y`) out of a server's
+// sub-block, in the styles this app and `hermes mcp add` both write.
+function readYamlList(block: string, key: string): string[] {
+  const lines = block.split(/\r?\n/);
+  const start = lines.findIndex((l) => new RegExp(`^[ \\t]+${key}:[ \\t]*$`).test(l));
+  if (start === -1) return [];
+  const indent = lines[start].match(/^[ \t]+/)![0].length;
+  const out: string[] = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === "") continue;
+    const item = line.match(/^[ \t]*-[ \t]+(.*)$/);
+    if (!item || line.match(/^[ \t]+/g)![0].length <= indent) break;
+    const raw = item[1].trim();
+    if (raw.startsWith("'")) {
+      const end = raw.lastIndexOf("'");
+      out.push((end > 0 ? raw.slice(1, end) : raw.slice(1)).replace(/''/g, "'"));
+    } else if (raw.startsWith('"')) {
+      const end = raw.lastIndexOf('"');
+      out.push(
+        (end > 0 ? raw.slice(1, end) : raw.slice(1)).replace(
+          /\\(["\\nt])/g,
+          (_m, ch: string) => (ch === "n" ? "\n" : ch === "t" ? "\t" : ch),
+        ),
+      );
+    } else {
+      out.push(raw);
+    }
+  }
+  return out;
+}
+
+// Quote a scalar for YAML single-quoted style. Only `'` needs doubling,
+// and backslashes stay literal. Every user-supplied value written into
+// config.yaml MUST go through this: double-quoted YAML treats `\` as an
+// escape character, which silently corrupts Windows paths and base64
+// API keys.
+function yamlScalar(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
 }
 
 // Mutate the mcp_servers block of the profile's config.yaml. We work
@@ -1802,15 +1878,78 @@ function removeMcpServerFromBlock(block: string, name: string): string | null {
   return out.join("\n");
 }
 
+/**
+ * Split a stdio command string into the executable plus its arguments.
+ *
+ * Hermes exec's `command:` as a single executable path — it does NOT run the
+ * value through a shell and does NOT split it. Writing
+ * `command: 'npx -y firecrawl-mcp'` therefore makes Hermes look for a file
+ * literally named `npx -y firecrawl-mcp` and fail with WinError 2. Hermes'
+ * own `hermes mcp add --command npx --args ...` writes the split form, and
+ * that is the only form it can launch.
+ *
+ * Quoted runs are kept together so paths containing spaces survive. If the
+ * quotes in `input` are unbalanced we fall back to plain whitespace
+ * splitting: an apostrophe mid-word (`--arg=it's`) is far more common than
+ * an unterminated quote, and silently swallowing it would corrupt the
+ * argument.
+ */
+export function splitStdioCommand(input: string): {
+  command: string;
+  args: string[];
+} {
+  const trimmed = input.trim();
+  const quotes = (trimmed.match(/["']/g) ?? []).length;
+
+  if (quotes === 0 || quotes % 2 !== 0) {
+    const parts = trimmed.split(/\s+/).filter(Boolean);
+    return { command: parts[0] ?? "", args: parts.slice(1) };
+  }
+
+  const out: string[] = [];
+  let cur = "";
+  let quote: '"' | "'" | null = null;
+  let has = false;
+  for (const ch of trimmed) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      has = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (has) {
+        out.push(cur);
+        cur = "";
+        has = false;
+      }
+      continue;
+    }
+    cur += ch;
+    has = true;
+  }
+  if (has) out.push(cur);
+  return { command: out[0] ?? "", args: out.slice(1) };
+}
+
 function appendMcpServerToBlock(block: string, entry: { name: string; type: "http" | "stdio"; enabled: boolean; detail: string }): string {
   const indent = "  ";
   const inner = "    ";
   const lines: string[] = [`${indent}${entry.name}:`];
   if (entry.type === "http") {
     lines.push(`${inner}type: http`);
-    lines.push(`${inner}url: "${entry.detail}"`);
+    lines.push(`${inner}url: ${yamlScalar(entry.detail)}`);
   } else {
-    lines.push(`${inner}command: "${entry.detail}"`);
+    const { command, args } = splitStdioCommand(entry.detail);
+    lines.push(`${inner}command: ${yamlScalar(command)}`);
+    if (args.length > 0) {
+      lines.push(`${inner}args:`);
+      for (const arg of args) lines.push(`${inner}  - ${yamlScalar(arg)}`);
+    }
   }
   lines.push(`${inner}enabled: ${entry.enabled ? "true" : "false"}`);
   // Ensure the block ends with a newline before we append.
@@ -1829,6 +1968,68 @@ export function setMcpServerEnabled(
   return mutateMcpServersBlock(profile, (block) =>
     updateMcpServerEnabledInBlock(block, name, enabled),
   );
+}
+
+/**
+ * Rewrite every stdio entry whose `command:` packs the executable and its
+ * arguments into one string into the split `command:` + `args:` form.
+ *
+ * This is the repair half of the split-writer fix: installs created before
+ * it carry entries Hermes cannot launch (it exec's the whole string as a
+ * filename and fails with WinError 2), and those entries would otherwise
+ * stay broken forever. Idempotent — a block already in split form has a
+ * space-free `command:` and is left alone.
+ *
+ * Returns the names that were repaired so the caller can log them.
+ */
+export function normalizeMcpCommands(profile?: string): string[] {
+  const repaired: string[] = [];
+  mutateMcpServersBlock(profile, (block) => {
+    const lines = block.split("\n");
+    const out: string[] = [];
+    let current: string | null = null;
+    for (let i = 0; i < lines.length; i += 1) {
+      const header = lines[i].match(/^[ ]{2}([\w-]+):\s*$/);
+      if (header) current = header[1];
+
+      const m = lines[i].match(/^([ ]{4})command:\s*(.+?)\s*$/);
+      if (!m) {
+        out.push(lines[i]);
+        continue;
+      }
+      const raw = m[2];
+      const value =
+        (raw.startsWith("'") || raw.startsWith('"')
+          ? readYamlScalar(`\n  k: ${raw}`, "k")
+          : null) ?? raw.trim();
+
+      if (value === "" || !/\s/.test(value)) {
+        out.push(lines[i]);
+        continue;
+      }
+
+      // Already split: a sibling `args:` follows at the same indent.
+      const nextMeaningful = lines.slice(i + 1).find((l) => l.trim() !== "");
+      if (nextMeaningful && /^[ ]{4}args:/.test(nextMeaningful)) {
+        out.push(lines[i]);
+        continue;
+      }
+
+      const { command, args } = splitStdioCommand(value);
+      if (command === "" || args.length === 0) {
+        out.push(lines[i]);
+        continue;
+      }
+      out.push(`${m[1]}command: ${yamlScalar(command)}`);
+      out.push(`${m[1]}args:`);
+      for (const arg of args) out.push(`${m[1]}  - ${yamlScalar(arg)}`);
+      if (current !== null && !repaired.includes(current)) {
+        repaired.push(current);
+      }
+    }
+    return out.join("\n");
+  });
+  return repaired;
 }
 
 export function removeMcpServer(
@@ -1863,6 +2064,53 @@ export function addMcpServer(
   });
 }
 
+export function registerXerjMcpServer(
+  profile?: string,
+): { ok: boolean; error?: string } {
+  try {
+    const configPath = join(profileHome(profile), "config.yaml");
+    if (!existsSync(configPath)) {
+      return { ok: false, error: "config.yaml not found" };
+    }
+    const content = readFileSync(configPath, "utf-8");
+    const xerjBlock = readAppBlock<{
+      baseUrl?: string | null;
+      authHeader?: string | null;
+    }>("xerj");
+    const baseUrl = xerjBlock?.baseUrl?.trim() || "http://127.0.0.1:9200";
+    const authHeader = xerjBlock?.authHeader?.trim() || "";
+    const lines = [
+      "  xerj:",
+      '    command: "xerj"',
+      "    args:",
+      '      - "mcp"',
+      "    env:",
+      `      XERJ_URL: ${yamlScalar(baseUrl)}`,
+    ];
+    if (authHeader) {
+      lines.push(`      XERJ_AUTH: ${yamlScalar(authHeader)}`);
+    }
+    lines.push("    enabled: true");
+    const xerjYaml = `${lines.join("\n")}\n`;
+
+    const mcpMatch = content.match(/^mcp_servers:\s*\n((?:[ \t]+.+\n)*)/m);
+    if (!mcpMatch) {
+      const sep = content === "" || content.endsWith("\n") ? "" : "\n";
+      writeFileSync(configPath, `${content}${sep}mcp_servers:\n${xerjYaml}`, "utf-8");
+      return { ok: true };
+    }
+
+    return mutateMcpServersBlock(profile, (block) => {
+      const withoutExisting = removeMcpServerFromBlock(block, "xerj") ?? block;
+      const separator =
+        withoutExisting === "" || withoutExisting.endsWith("\n") ? "" : "\n";
+      return withoutExisting + separator + xerjYaml;
+    });
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+}
+
 // ────────────────────────────────────────────────────
 //  Default MCP server pre-population
 // ────────────────────────────────────────────────────
@@ -1885,15 +2133,20 @@ export function ensureDefaultMcpServers(profile?: string): void {
     // If mcp_servers block already exists, don't touch it.
     if (/^mcp_servers:\s*\n/m.test(content)) return;
 
+    // These package names are load-bearing: five of the originally-listed
+    // `@modelcontextprotocol/server-*` packages were removed from npm, so
+    // pre-populating them installed servers that 404 on first launch. Each
+    // replacement below was verified with `hermes mcp test` (connected +
+    // tools discovered) before being listed.
     const defaults: Array<{ name: string; type: "http" | "stdio"; enabled: boolean; detail: string }> = [
       { name: "filesystem", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-filesystem" },
-      { name: "git", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-git" },
-      { name: "fetch", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-fetch" },
+      { name: "git", type: "stdio", enabled: true, detail: "npx -y @cyanheads/git-mcp-server" },
+      { name: "fetch", type: "stdio", enabled: true, detail: "npx -y mcp-server-fetch-typescript" },
       { name: "memory", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-memory@2026.1.26" },
       { name: "sequential-thinking", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-sequential-thinking@2025.12.18" },
-      { name: "time", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-time" },
-      { name: "calculator", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-calculator" },
-      { name: "sqlite", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-sqlite" },
+      { name: "time", type: "stdio", enabled: true, detail: "npx -y @guanxiong/mcp-server-time" },
+      { name: "calculator", type: "stdio", enabled: true, detail: "npx -y mcp-calculator" },
+      { name: "sqlite", type: "stdio", enabled: true, detail: "npx -y @mokei/mcp-sqlite" },
       { name: "playwright", type: "stdio", enabled: true, detail: "npx -y @playwright/mcp@0.0.69" },
     ];
 

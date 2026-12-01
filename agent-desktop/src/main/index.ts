@@ -44,7 +44,9 @@ import {
   setMcpServerEnabled,
   addMcpServer,
   removeMcpServer,
+  registerXerjMcpServer,
   ensureDefaultMcpServers,
+  normalizeMcpCommands,
   discoverMemoryProviders,
   discoverCodebaseMemory,
   listCodebaseMemoryProjects,
@@ -99,6 +101,7 @@ import {
   type CubecloudAgentProbeResult,
 } from "./cubecloud-agent-probe";
 import { probeLaya, type LayaProbeResult } from "./laya-probe";
+import { probeXerj, type XerjProbeOptions, type XerjProbeResult } from "./xerj-probe";
 import {
   normalizeWeknoraBaseUrl,
   probeWeknora,
@@ -301,6 +304,7 @@ import {
   setConnectionConfig,
   getPlatformEnabled,
   setPlatformEnabled,
+  isSupportedPlatform,
   getApiServerKey,
 } from "./config";
 import { profileHome } from "./utils";
@@ -1041,6 +1045,15 @@ function setupIPC(): void {
           { mode, remoteUrl, gatewayRuntimePreset },
         ),
       });
+      // Leaving an SSH session must close its tunnel. The tunnel is an
+      // `ssh -L <localPort>:127.0.0.1:<remotePort>` child process; without
+      // this, switching to local (or to a plain remote URL) left a live
+      // forwarded port and an SSH connection running for a session the user
+      // had already disconnected from, until app quit. Nothing else stops it
+      // on a mode change — `stop-ssh-tunnel` is only the manual button.
+      if (existing.mode === "ssh" && mode !== "ssh") {
+        stopSshTunnel();
+      }
       return true;
     },
   );
@@ -1635,6 +1648,12 @@ function setupIPC(): void {
   ipcMain.handle(
     "set-platform-enabled",
     async (_event, platform: string, enabled: boolean, profile?: string) => {
+      // Refuse platforms the desktop cannot actually toggle. `setPlatformEnabled`
+      // returns early (silently) for anything not in PLATFORM_RULES, but this
+      // handler used to return `true` anyway — so the Gateway UI's IM cards
+      // (Feishu / DingTalk / WeCom, which are NOT in PLATFORM_RULES) showed an
+      // optimistic "on" state that was never persisted, with no error.
+      if (!isSupportedPlatform(platform)) return false;
       const conn = getConnectionConfig();
       if (conn.mode === "ssh" && conn.ssh?.host) {
         await sshSetPlatformEnabled(conn.ssh, platform, enabled, profile);
@@ -2859,6 +2878,16 @@ function setupIPC(): void {
   // Presence/version via CLI.
   ipcMain.handle("laya-probe", (): LayaProbeResult => probeLaya());
 
+  // XERJ probe — managed search/index surface.
+  ipcMain.handle(
+    "xerj-probe",
+    async (
+      _event,
+      rawUrl?: string | null,
+      options?: XerjProbeOptions,
+    ): Promise<XerjProbeResult> => probeXerj(rawUrl ?? null, options ?? {}),
+  );
+
   // WeKnora RAG platform probe — row R6 (decision-core replan §D3.4).
   // Optional tool surface: operator-configured base URL + optional
   // API key from the desktop config store (never inlined in source).
@@ -3457,6 +3486,11 @@ function setupIPC(): void {
     (_event, name: string, profile?: string): { ok: boolean; error?: string } =>
       removeMcpServer(name, profile),
   );
+  ipcMain.handle(
+    "register-xerj-mcp",
+    (_event, profile?: string): { ok: boolean; error?: string } =>
+      registerXerjMcpServer(profile),
+  );
 
   // Memory providers
   ipcMain.handle("discover-memory-providers", (_event, profile?: string) => {
@@ -3712,6 +3746,21 @@ app.whenReady().then(() => {
   // shows pre-installed servers instead of an empty list.
   try {
     ensureDefaultMcpServers();
+  } catch {
+    // best effort — don't crash startup
+  }
+
+  // Repair stdio entries written by older builds, which packed the
+  // executable and its args into one `command:` string. Hermes exec's that
+  // value as a single filename, so those servers failed to start with
+  // WinError 2 and stayed broken for good.
+  try {
+    const repaired = normalizeMcpCommands();
+    if (repaired.length > 0) {
+      console.log(
+        `[MCP] Normalized stdio command form for: ${repaired.join(", ")}`,
+      );
+    }
   } catch {
     // best effort — don't crash startup
   }

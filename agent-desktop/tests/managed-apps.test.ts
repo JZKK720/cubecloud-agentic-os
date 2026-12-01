@@ -172,6 +172,7 @@ describe("ManagedApp config-block isolation", () => {
       "headroom",
       "openviking",
       "weknora",
+      "xerj",
     ]);
   });
 

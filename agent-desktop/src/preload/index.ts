@@ -1684,6 +1684,21 @@ const hermesAPI = {
   layaProbe: (): Promise<LayaProbeResult> =>
     ipcRenderer.invoke("laya-probe"),
 
+  // XERJ probe — managed search/index surface.
+  xerjProbe: (
+    rawUrl?: string | null,
+    options?: { authHeader?: string | null },
+  ): Promise<{
+    reachable: boolean;
+    baseUrl: string;
+    version: string | null;
+    clusterStatus: string | null;
+    indexCount: number | null;
+    authNote: string | null;
+    error: string | null;
+    scannedAt: string;
+  }> => ipcRenderer.invoke("xerj-probe", rawUrl, options),
+
   // WeKnora RAG platform probe — row R6.
   weknoraProbe: (
     rawUrl?: string | null,
@@ -2426,6 +2441,10 @@ const hermesAPI = {
     profile?: string,
   ): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("remove-mcp-server", name, profile),
+  registerXerjMcp: (
+    profile?: string,
+  ): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke("register-xerj-mcp", profile),
 
   // Log viewer
   readLogs: (

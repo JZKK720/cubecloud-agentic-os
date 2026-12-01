@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useI18n } from "../../components/useI18n";
+import ToolSuggestions from "../../components/ToolSuggestions";
+import InlineMarkup from "../../components/InlineMarkup";
 import { Refresh, CheckCircle, XCircle, Alert as AlertIcon } from "../../assets/icons";
 
 interface ToolsetInfo {
@@ -343,6 +345,15 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
     authNote: string | null;
     error: string | null;
   } | null>(null);
+  const [xerj, setXerj] = useState<{
+    reachable: boolean;
+    baseUrl: string;
+    version: string | null;
+    clusterStatus: string | null;
+    indexCount: number | null;
+    authNote: string | null;
+    error: string | null;
+  } | null>(null);
   const [governance, setGovernance] = useState<{
     policies: Array<{ name: string; mode: string | null }>;
     scheduledTasks: Array<{ id: string | null; name: string }>;
@@ -437,6 +448,20 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       });
     } catch {
       setOpenviking(null);
+    }
+    try {
+      const probe = await window.hermesAPI.xerjProbe();
+      setXerj({
+        reachable: probe.reachable,
+        baseUrl: probe.baseUrl,
+        version: probe.version,
+        clusterStatus: probe.clusterStatus,
+        indexCount: probe.indexCount,
+        authNote: probe.authNote,
+        error: probe.error,
+      });
+    } catch {
+      setXerj(null);
     }
     try {
       const surfaces = await window.hermesAPI.workspaceGovernanceSurfaces(null);
@@ -771,11 +796,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
             <p className="tools-agent-reach-subtitle">{gbrain.summary}</p>
           </div>
         ) : gbrain ? (
-          <div className="tools-agent-reach-not-installed"
-            dangerouslySetInnerHTML={{
-              __html: t("tools.panels.gbrain.notInstalled"),
-            }}
-          />
+          <div className="tools-agent-reach-not-installed">
+            <InlineMarkup text={t("tools.panels.gbrain.notInstalled")} />
+          </div>
         ) : null}
       </div>
 
@@ -850,6 +873,65 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         ) : null}
       </div>
 
+      {/* XERJ managed surface */}
+      <div className="tools-section-divider" />
+      <div className="tools-agent-reach">
+        <div className="tools-agent-reach-header">
+          <h2 className="tools-agent-reach-title">XERJ</h2>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <button
+              className="btn btn-secondary tools-agent-reach-refresh"
+              onClick={async () => {
+                try {
+                  await window.hermesAPI.registerXerjMcp();
+                } finally {
+                  void loadWorkspace();
+                }
+              }}
+            >
+              {t("tools.panels.xerj.installMcp", { defaultValue: "Install" })}
+            </button>
+            <button
+              className="btn btn-secondary tools-agent-reach-refresh"
+              onClick={loadWorkspace}
+              disabled={workspaceLoading}
+            >
+              <Refresh size={14} />
+              {workspaceLoading
+                ? t("tools.workspace.probing", { defaultValue: "Probing..." })
+                : t("tools.agentReachRefresh", { defaultValue: "Refresh" })}
+            </button>
+          </div>
+        </div>
+        <p className="tools-agent-reach-subtitle">
+          {t("tools.panels.xerj.subtitle", {
+            defaultValue:
+              "Search/index engine surface. The console can probe cluster health and register `xerj mcp` for one-click MCP use.",
+          })}
+        </p>
+        {xerj?.reachable ? (
+          <div className="tools-agent-reach-status">
+            <span className="tools-agent-reach-installed">
+              <CheckCircle size={14} />{" "}
+              {t("tools.panels.xerj.reachable", { defaultValue: "Reachable" })}
+              {xerj.version ? ` (v${xerj.version})` : ""}
+            </span>
+            <p className="tools-agent-reach-subtitle">
+              <code>{xerj.baseUrl}</code>
+              {` — cluster ${xerj.clusterStatus ?? "unknown"}, indices ${xerj.indexCount ?? "?"}`}
+              {xerj.authNote ? ` — ${xerj.authNote}` : ""}
+            </p>
+          </div>
+        ) : xerj ? (
+          <div className="tools-agent-reach-not-installed">
+            {t("tools.panels.xerj.unreachable", {
+              defaultValue: "XERJ not reachable",
+            })}
+            {xerj.error ? ` — ${xerj.error}` : ""}
+          </div>
+        ) : null}
+      </div>
+
       {/* Laya decision engine (DM0, decision-core replan §D3.3) */}
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
@@ -885,39 +967,6 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
                 laya.summary
               )}
             </span>
-          ) : null}
-        </div>
-      </div>
-
-      {/* WeKnora RAG knowledge platform (optional tool surface, row R6) */}
-      <div className="tools-section-divider" />
-      <div className="tools-agent-reach">
-        <div className="tools-agent-reach-header">
-          <h2 className="tools-agent-reach-title">
-            WeKnora (knowledge / RAG)
-          </h2>
-        </div>
-        <p className="tools-agent-reach-subtitle">
-          {t("tools.panels.weknora.subtitle", {
-            defaultValue:
-              "Optional enterprise RAG knowledge platform. Retrieval-only on the console side; your WeKnora server owns its data.",
-          })}
-        </p>
-        <div className="tools-agent-reach-status">
-          {weknora ? (
-            weknora.reachable ? (
-              <span className="tools-agent-reach-installed">
-                <CheckCircle size={14} />{' '}
-                {t("tools.panels.weknora.reachable", { defaultValue: "Reachable" })}
-                {weknora.kbCount !== null ? ` — ${weknora.kbCount} KB` : ""}
-                {weknora.authNote ? ` — ${weknora.authNote}` : ""}
-              </span>
-            ) : (
-              <span className="tools-agent-reach-not-installed">
-                {t("tools.panels.weknora.unreachable", { defaultValue: "Not reachable" })}
-                {weknora.error ? ` — ${weknora.error}` : ""}
-              </span>
-            )
           ) : null}
         </div>
       </div>
@@ -963,39 +1012,6 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         </div>
       </div>
 
-      {/* OpenViking context database (optional tool surface) */}
-      <div className="tools-section-divider" />
-      <div className="tools-agent-reach">
-        <div className="tools-agent-reach-header">
-          <h2 className="tools-agent-reach-title">
-            OpenViking (context database)
-          </h2>
-        </div>
-        <p className="tools-agent-reach-subtitle">
-          {t("tools.panels.openviking.subtitle", {
-            defaultValue:
-              "Optional agent context database — resources, memories, and skills in one browsable viking:// filesystem (interop-only; AGPL core).",
-          })}
-        </p>
-        <div className="tools-agent-reach-status">
-          {openviking ? (
-            openviking.reachable ? (
-              <span className="tools-agent-reach-installed">
-                <CheckCircle size={14} />{' '}
-                {t("tools.panels.openviking.reachable", { defaultValue: "Reachable" })}
-                {openviking.sessionCount !== null ? ` — ${openviking.sessionCount} sessions` : ""}
-                {openviking.authNote ? ` — ${openviking.authNote}` : ""}
-              </span>
-            ) : (
-              <span className="tools-agent-reach-not-installed">
-                {t("tools.panels.openviking.unreachable", { defaultValue: "Not reachable" })}
-                {openviking.error ? ` — ${openviking.error}` : ""}
-              </span>
-            )
-          ) : null}
-        </div>
-      </div>
-
       {/* Browser Harness */}
       <div className="tools-section-divider" />
       <div className="tools-agent-reach">
@@ -1035,57 +1051,19 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
                 <code>{browserHarness.doctorOutput}</code>
               </p>
             )}
-            <p
-              className="tools-agent-reach-subtitle"
-              dangerouslySetInnerHTML={{
-                __html: t("tools.panels.browserHarness.hint"),
-              }}
-            />
+            <p className="tools-agent-reach-subtitle">
+              <InlineMarkup text={t("tools.panels.browserHarness.hint")} />
+            </p>
           </div>
         ) : browserHarness ? (
-          <div
-            className="tools-agent-reach-not-installed"
-            dangerouslySetInnerHTML={{
-              __html: t("tools.panels.browserHarness.notInstalled"),
-            }}
-          />
+          <div className="tools-agent-reach-not-installed">
+            <InlineMarkup
+              text={t("tools.panels.browserHarness.notInstalled")}
+            />
+          </div>
         ) : null}
       </div>
 
-      {/* OfficeCLI — Office document creation/editing */}
-      <div className="tools-section-divider" />
-      <div className="tools-agent-reach">
-        <div className="tools-agent-reach-header">
-          <h2 className="tools-agent-reach-title">
-            {t("tools.panels.officecli.title")}
-          </h2>
-        </div>
-        <p className="tools-agent-reach-subtitle">
-          {t("tools.panels.officecli.subtitle")}
-        </p>
-        {officecli?.installed ? (
-          <div className="tools-agent-reach-status">
-            <span className="tools-agent-reach-installed">
-              <CheckCircle size={14} /> {t("tools.panels.officecli.installed")}
-              {officecli.detectedCommand &&
-                ` (${officecli.detectedCommand})`}
-            </span>
-            <p
-              className="tools-agent-reach-subtitle"
-              dangerouslySetInnerHTML={{
-                __html: t("tools.panels.officecli.hint"),
-              }}
-            />
-          </div>
-        ) : officecli ? (
-          <div
-            className="tools-agent-reach-not-installed"
-            dangerouslySetInnerHTML={{
-              __html: t("tools.panels.officecli.notInstalled"),
-            }}
-          />
-        ) : null}
-      </div>
 
       {/* Helix Foundry — optional data-ontology sidecar. Read-only: the card
           reports what Docker says about our compose project and, when the API
@@ -1165,15 +1143,14 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
             </span>
           )}
         </div>
-        <p
-          className="tools-agent-reach-subtitle"
-          dangerouslySetInnerHTML={{
-            __html: t("tools.panels.foundry.hint", {
+        <p className="tools-agent-reach-subtitle">
+          <InlineMarkup
+            text={t("tools.panels.foundry.hint", {
               defaultValue:
                 "Start it with <code>docker compose -f agent-desktop/resources/foundry/compose.yaml up -d --wait</code>. It publishes the site, the S3 store and the REST API on loopback only; <code>down -v</code> deletes stored connector credentials.",
-            }),
-          }}
-        />
+            })}
+          />
+        </p>
       </div>
 
       {/* Graphify — concept knowledge graph */}
@@ -1181,36 +1158,145 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
           <h2 className="tools-agent-reach-title">
-            {t("tools.panels.graphify.title")}
+            {t("tools.panels.discovered.title", {
+              defaultValue: "Discovered tools",
+            })}
           </h2>
         </div>
         <p className="tools-agent-reach-subtitle">
-          {t("tools.panels.graphify.subtitle")}
+          {t("tools.panels.discovered.subtitle", {
+            defaultValue:
+              "Installed separately. The desktop detects them and hands their binary to the runtime; it does not supervise or bundle them.",
+          })}
         </p>
-        {graphify?.installed ? (
-          <div className="tools-agent-reach-status">
-            <span className="tools-agent-reach-installed">
-              <CheckCircle size={14} /> {t("tools.panels.graphify.installed")}
-              {graphify.detectedCommand &&
-                ` (${graphify.detectedCommand})`}
-              {graphify.version && ` v${graphify.version}`}
-            </span>
-            <p
-              className="tools-agent-reach-subtitle"
-              dangerouslySetInnerHTML={{
-                __html: t("tools.panels.graphify.hint"),
-              }}
-            />
-          </div>
-        ) : graphify ? (
-          <div
-            className="tools-agent-reach-not-installed"
-            dangerouslySetInnerHTML={{
-              __html: t("tools.panels.graphify.notInstalled"),
-            }}
-          />
-        ) : null}
+        <table className="tools-discovered-table">
+          <tbody>
+            <tr>
+              <th scope="row">OpenViking</th>
+              <td>
+                {openviking === null ? (
+                  <span className="tools-agent-reach-subtitle">
+                    {t("tools.panels.discovered.probing", {
+                      defaultValue: "probing…",
+                    })}
+                  </span>
+                ) : openviking.reachable ? (
+                  <span className="tools-agent-reach-installed">
+                    <CheckCircle size={14} />{" "}
+                    {t("tools.panels.openviking.reachable", {
+                      defaultValue: "Reachable",
+                    })}
+                    {openviking.sessionCount !== null
+                      ? ` — ${openviking.sessionCount} sessions`
+                      : ""}
+                    {openviking.authNote ? ` — ${openviking.authNote}` : ""}
+                  </span>
+                ) : (
+                  <span className="tools-agent-reach-not-installed">
+                    {openviking.error ??
+                      t("tools.panels.openviking.unreachable", {
+                        defaultValue: "Not reachable",
+                      })}
+                  </span>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">WeKnora</th>
+              <td>
+                {weknora === null ? (
+                  <span className="tools-agent-reach-subtitle">
+                    {t("tools.panels.discovered.probing", {
+                      defaultValue: "probing…",
+                    })}
+                  </span>
+                ) : weknora.reachable ? (
+                  <span className="tools-agent-reach-installed">
+                    <CheckCircle size={14} />{" "}
+                    {t("tools.panels.weknora.reachable", {
+                      defaultValue: "Reachable",
+                    })}
+                    {weknora.kbCount !== null ? ` — ${weknora.kbCount} KB` : ""}
+                    {weknora.authNote ? ` — ${weknora.authNote}` : ""}
+                  </span>
+                ) : (
+                  <span className="tools-agent-reach-not-installed">
+                    {weknora.error ??
+                      t("tools.panels.weknora.unreachable", {
+                        defaultValue: "Not reachable",
+                      })}
+                  </span>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">OfficeCLI</th>
+              <td>
+                {officecli === null ? (
+                  <span className="tools-agent-reach-subtitle">
+                    {t("tools.panels.discovered.probing", {
+                      defaultValue: "probing…",
+                    })}
+                  </span>
+                ) : officecli.installed ? (
+                  <span className="tools-agent-reach-installed">
+                    <CheckCircle size={14} />{" "}
+                    {t("tools.panels.officecli.installed")}
+                    {officecli.detectedCommand
+                      ? ` (${officecli.detectedCommand})`
+                      : ""}
+                  </span>
+                ) : (
+                  <span className="tools-agent-reach-not-installed">
+                    <InlineMarkup
+                      text={t("tools.panels.officecli.notInstalled", {
+                        defaultValue: "Not installed",
+                      })}
+                    />
+                  </span>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Graphify</th>
+              <td>
+                {graphify === null ? (
+                  <span className="tools-agent-reach-subtitle">
+                    {t("tools.panels.discovered.probing", {
+                      defaultValue: "probing…",
+                    })}
+                  </span>
+                ) : graphify.installed ? (
+                  <span className="tools-agent-reach-installed">
+                    <CheckCircle size={14} />{" "}
+                    {t("tools.panels.graphify.installed")}
+                    {graphify.detectedCommand
+                      ? ` (${graphify.detectedCommand})`
+                      : ""}
+                    {graphify.version ? ` v${graphify.version}` : ""}
+                  </span>
+                ) : (
+                  <span className="tools-agent-reach-not-installed">
+                    <InlineMarkup
+                      text={t("tools.panels.graphify.notInstalled", {
+                        defaultValue: "Not installed",
+                      })}
+                    />
+                  </span>
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
+
+      {/* "Enhance your agent" used to live in the sidebar, below the nav.
+          It is a promotion for tools the user does not have yet, so it does
+          not belong in persistent navigation: it pushed the last nav items
+          below the fold and made the sidebar read as part advert. Here it
+          sits next to the tools themselves, which is the only place the
+          suggestion is actionable. */}
+      <ToolSuggestions />
     </div>
   );
 }

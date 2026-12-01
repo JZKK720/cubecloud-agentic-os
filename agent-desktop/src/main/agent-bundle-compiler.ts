@@ -225,6 +225,7 @@ async function gzipPromise(input: Uint8Array): Promise<Uint8Array> {
 export async function promoteAgentBundle(
   baseUrl: string,
   input: AgentBundleInput,
+  authHeaders?: Record<string, string> | null,
 ): Promise<AgentPromotionResult> {
   if (!input.name || input.name.trim() === "") {
     return {
@@ -248,7 +249,12 @@ export async function promoteAgentBundle(
     try {
       const response = await fetch(
         `${baseUrl.replace(/\/+$/, "")}/v1/sessions`,
-        { method: "POST", body: form, signal: controller.signal },
+        {
+          method: "POST",
+          body: form,
+          signal: controller.signal,
+          headers: { ...(authHeaders ?? {}) },
+        },
       );
       if (response.status === 409) {
         return {
