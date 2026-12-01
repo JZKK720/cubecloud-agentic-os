@@ -45,6 +45,7 @@ import {
 } from "../browser-harness";
 import { probeLaya } from "../laya-probe";
 import {
+  normalizeXerjBaseUrl,
   probeXerj,
   XERJ_DEFAULT_URL,
   type XerjProbeResult,
@@ -80,6 +81,17 @@ export interface WeknoraAppConfig extends Record<string, unknown> {
 export interface XerjAppConfig extends Record<string, unknown> {
   baseUrl: string;
   authHeader: string | null;
+}
+
+export interface XerjPublicConfig {
+  baseUrl: string;
+  authConfigured: boolean;
+}
+
+export interface XerjConfigPatch {
+  baseUrl?: string;
+  authHeader?: string;
+  clearAuth?: boolean;
 }
 
 export function loadOpenVikingAppConfig(): OpenVikingAppConfig {
@@ -123,6 +135,77 @@ export function saveXerjAppConfig(
   patch: Partial<XerjAppConfig>,
 ): XerjAppConfig | null {
   return writeAppBlock<XerjAppConfig>("xerj", patch);
+}
+
+function toXerjPublicConfig(config: XerjAppConfig): XerjPublicConfig {
+  return {
+    baseUrl: normalizeXerjBaseUrl(config.baseUrl) ?? XERJ_DEFAULT_URL,
+    authConfigured: Boolean(config.authHeader?.trim()),
+  };
+}
+
+export function readXerjPublicConfig(): XerjPublicConfig {
+  return toXerjPublicConfig(loadXerjAppConfig());
+}
+
+export function saveXerjPublicConfig(
+  patch: XerjConfigPatch,
+): { ok: boolean; config?: XerjPublicConfig; error?: string } {
+  const current = loadXerjAppConfig();
+  let baseUrl = normalizeXerjBaseUrl(current.baseUrl) ?? XERJ_DEFAULT_URL;
+
+  if (patch.baseUrl !== undefined) {
+    if (typeof patch.baseUrl !== "string") {
+      return { ok: false, error: "XERJ base URL must be a string" };
+    }
+
+    const rawBaseUrl = patch.baseUrl.trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(rawBaseUrl);
+    } catch {
+      return { ok: false, error: "XERJ base URL must be a valid http(s) origin" };
+    }
+
+    if (
+      parsed.pathname !== "/" ||
+      parsed.search !== "" ||
+      parsed.hash !== "" ||
+      rawBaseUrl.includes("?") ||
+      rawBaseUrl.includes("#") ||
+      parsed.username !== "" ||
+      parsed.password !== ""
+    ) {
+      return {
+        ok: false,
+        error:
+          "XERJ base URL must be an origin without credentials, path, query, or fragment",
+      };
+    }
+
+    const normalized = normalizeXerjBaseUrl(rawBaseUrl);
+    if (!normalized) {
+      return { ok: false, error: "XERJ base URL must be a valid http(s) origin" };
+    }
+    baseUrl = normalized;
+  }
+
+  let authHeader = current.authHeader;
+  if (patch.clearAuth === true) {
+    authHeader = null;
+  } else if (patch.authHeader !== undefined) {
+    if (typeof patch.authHeader !== "string") {
+      return { ok: false, error: "XERJ authorization header must be a string" };
+    }
+    authHeader = patch.authHeader.trim() || null;
+  }
+
+  const saved = writeAppBlock<XerjAppConfig>("xerj", { baseUrl, authHeader });
+  if (!saved) {
+    return { ok: false, error: "Unable to save XERJ config" };
+  }
+
+  return { ok: true, config: toXerjPublicConfig(saved) };
 }
 
 // ── HTTP-probe adapters (openviking, weknora) ─────────────────────

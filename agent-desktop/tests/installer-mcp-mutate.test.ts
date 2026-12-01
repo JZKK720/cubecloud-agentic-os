@@ -3,6 +3,21 @@ import { join } from "path";
 import { existsSync, mkdirSync, writeFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 
+const desktopConfigState = vi.hoisted(() => ({
+  value: {} as Record<string, unknown>,
+}));
+
+vi.mock("../src/main/config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/main/config")>();
+  return {
+    ...actual,
+    readDesktopConfig: vi.fn(() => ({ ...desktopConfigState.value })),
+    writeDesktopConfig: vi.fn((data: Record<string, unknown>) => {
+      desktopConfigState.value = { ...data };
+    }),
+  };
+});
+
 vi.mock("electron", () => ({
   BrowserWindow: class {
     static getAllWindows(): unknown[] {
@@ -57,6 +72,7 @@ hermes:
 `;
 
 beforeEach(() => {
+  desktopConfigState.value = {};
   mkdirSync(TEST_DIR, { recursive: true });
   // profileHome() reads HERMES_TEST_HOME (via our mock) as the home
   // root and writes config.yaml there.
@@ -251,6 +267,33 @@ describe("removeMcpServer", () => {
 });
 
 describe("registerXerjMcpServer", () => {
+  it("registers the origin and secret saved through the public config boundary", async () => {
+    const { saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const secret = "ApiKey mcp-registration-secret";
+    const saved = saveXerjPublicConfig({
+      baseUrl: "https://xerj.example.test:9443/",
+      authHeader: secret,
+    });
+    expect(saved.config).toEqual({
+      baseUrl: "https://xerj.example.test:9443",
+      authConfigured: true,
+    });
+    expect(JSON.stringify(saved)).not.toContain(secret);
+
+    const { registerXerjMcpServer } = await import("../src/main/installer");
+    expect(registerXerjMcpServer().ok).toBe(true);
+
+    const updated = await import("fs").then((m) =>
+      m.readFileSync(join(TEST_DIR, "config.yaml"), "utf-8"),
+    );
+    expect(updated).toContain(
+      "XERJ_URL: 'https://xerj.example.test:9443'",
+    );
+    expect(updated).toContain(`XERJ_AUTH: '${secret}'`);
+  });
+
   it("adds a xerj stdio entry with args and env", async () => {
     const { registerXerjMcpServer } = await import("../src/main/installer");
     const res = registerXerjMcpServer();

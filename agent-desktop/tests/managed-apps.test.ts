@@ -11,9 +11,24 @@
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
-import { describe, expect, it, vi, beforeAll } from "vitest";
+import { describe, expect, it, vi, beforeAll, beforeEach } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
+
+const desktopConfigState = vi.hoisted(() => ({
+  value: {} as Record<string, unknown>,
+}));
+
+vi.mock("../src/main/config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/main/config")>();
+  return {
+    ...actual,
+    readDesktopConfig: vi.fn(() => ({ ...desktopConfigState.value })),
+    writeDesktopConfig: vi.fn((data: Record<string, unknown>) => {
+      desktopConfigState.value = { ...data };
+    }),
+  };
+});
 
 // Adapter probes reach real external surfaces: CLI spawns (several
 // adapters wrap `execFileSync`/`spawnSync` probes — `probeGbrain`
@@ -61,6 +76,9 @@ beforeAll(() => {
       throw new TypeError("fetch failed");
     }),
   );
+});
+beforeEach(() => {
+  desktopConfigState.value = {};
 });
 import { createManagedAppRegistry, EXPECTED_MANAGED_APP_IDS } from "../src/main/managed-apps/registry";
 import { writeAppBlock, readAppBlock, MANAGED_APP_CONFIG_BLOCKS } from "../src/main/managed-apps/config-blocks";
@@ -263,6 +281,93 @@ describe("ManagedApp config-block isolation", () => {
     expect(after?.sessionId).toBe(probeValue);
     // Restore prior state (or clear if it was absent).
     writeAppBlock("workspace", { sessionId: (before?.sessionId as string) ?? null });
+  });
+});
+
+describe("Xerj public config", () => {
+  it("returns only the default public fields", async () => {
+    const { readXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+
+    expect(readXerjPublicConfig()).toEqual({
+      baseUrl: "http://127.0.0.1:9200",
+      authConfigured: false,
+    });
+  });
+
+  it("saves a normalized origin without exposing the auth header", async () => {
+    const {
+      loadXerjAppConfig,
+      readXerjPublicConfig,
+      saveXerjPublicConfig,
+    } = await import("../src/main/managed-apps/tools");
+    const secret = "ApiKey public-boundary-secret";
+
+    const result = saveXerjPublicConfig({
+      baseUrl: "https://xerj.example.test:9443/",
+      authHeader: secret,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        baseUrl: "https://xerj.example.test:9443",
+        authConfigured: true,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain(secret);
+    expect(result.config).not.toHaveProperty("authHeader");
+    const publicConfig = readXerjPublicConfig();
+    expect(publicConfig).toEqual(result.config);
+    expect(publicConfig).not.toHaveProperty("authHeader");
+    expect(JSON.stringify(publicConfig)).not.toContain(secret);
+    expect(loadXerjAppConfig().authHeader).toBe(secret);
+  });
+
+  it.each([
+    ["an invalid protocol", "ftp://xerj.example.test:9200"],
+    ["a path", "http://xerj.example.test:9200/api"],
+    ["a query", "http://xerj.example.test:9200?mode=test"],
+    ["a fragment", "http://xerj.example.test:9200#status"],
+  ])("rejects %s before writing", async (_label, baseUrl) => {
+    const { saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    expect(
+      saveXerjPublicConfig({
+        baseUrl: "http://127.0.0.1:9200",
+        authHeader: "ApiKey preserved",
+      }).ok,
+    ).toBe(true);
+    const before = readAppBlock<Record<string, unknown>>("xerj");
+
+    const result = saveXerjPublicConfig({ baseUrl });
+
+    expect(result.ok).toBe(false);
+    expect(readAppBlock("xerj")).toEqual(before);
+  });
+
+  it("preserves an omitted secret and clears it only when requested", async () => {
+    const { loadXerjAppConfig, saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const secret = "ApiKey preserved-secret";
+    expect(saveXerjPublicConfig({ authHeader: secret }).ok).toBe(true);
+
+    const changed = saveXerjPublicConfig({
+      baseUrl: "http://127.0.0.1:9300",
+    });
+    expect(changed.config).toEqual({
+      baseUrl: "http://127.0.0.1:9300",
+      authConfigured: true,
+    });
+    expect(loadXerjAppConfig().authHeader).toBe(secret);
+
+    const cleared = saveXerjPublicConfig({ clearAuth: true });
+    expect(cleared.config?.authConfigured).toBe(false);
+    expect(loadXerjAppConfig().authHeader).toBeNull();
+    expect(JSON.stringify(cleared)).not.toContain(secret);
   });
 });
 
