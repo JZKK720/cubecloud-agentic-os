@@ -23,18 +23,21 @@ const { chromium } = require("playwright");
 
 const cdpUrl = `http://127.0.0.1:${process.env.CDP_PORT || "9222"}`;
 
-// Nav labels in sidebar order, resolved from
-// src/shared/i18n/locales/en/navigation.ts against the Layout.tsx labelKey
-// order. NOTE: navigation.agents renders as "Profiles", and there are two
-// Workspace entries — `workspace` ("Workspace") and `workspaceConsole`
-// ("AI Workspace"). Getting these strings wrong silently skips a screen.
-const VIEWS = [
+// Primary labels in sidebar order, resolved from
+// src/shared/i18n/locales/en/navigation.ts against Layout.tsx's NAV_ITEMS.
+const PRIMARY_RAIL_VIEWS = [
   "Home",
   "Chat",
   "Sessions",
   "Plans",
   "Runtime",
   "Settings",
+];
+
+// Capability labels in Runtime Hub card order, resolved from
+// src/shared/i18n/locales/en/runtime.ts against catalog.ts. These screens are
+// not sidebar destinations unless an operator has explicitly pinned them.
+const RUNTIME_HUB_VIEWS = [
   "Profiles",
   "Persona",
   "Skills",
@@ -55,37 +58,52 @@ const VIEWS = [
   "Schedules",
   "Gateway",
 ];
+const VIEWS = [...PRIMARY_RAIL_VIEWS, ...RUNTIME_HUB_VIEWS];
 
 async function isOnMain(page) {
   return (await page.locator(".sidebar-nav").count()) > 0;
 }
 
-async function clickTab(page, label) {
-  const scope = page.locator(".sidebar-nav, .sidebar");
-  // The sidebar re-renders as the active view changes, so a resolved locator
-  // can go stale between scroll and click. Retry the whole resolve→click
-  // cycle rather than failing the view: a flaky harness produces false
-  // failures, which is worse than a slow one.
+async function clickExactLabeledButton(page, scope, label) {
+  // Sidebars and Runtime Hub cards re-render as the active view changes, so a
+  // resolved locator can go stale between scroll and click. Retry the whole
+  // resolve→click cycle in either scope rather than failing the view.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const exact = scope
-      .getByRole("button", { name: new RegExp(`^${label}$`) })
+      .getByRole("button", { name: label, exact: true })
       .first();
-    const target = (await exact.count())
-      ? exact
-      : scope.getByText(label, { exact: true }).first();
-    if (!(await target.count())) {
+    if (!(await exact.count())) {
       await page.waitForTimeout(250);
       continue;
     }
     try {
-      await target.scrollIntoViewIfNeeded({ timeout: 4000 });
-      await target.click({ timeout: 4000 });
+      await exact.scrollIntoViewIfNeeded({ timeout: 4000 });
+      await exact.click({ timeout: 4000 });
       return true;
     } catch {
       await page.waitForTimeout(400);
     }
   }
   return false;
+}
+
+async function clickTab(page, label) {
+  const sidebar = page.locator(".sidebar-nav, .sidebar");
+  if (PRIMARY_RAIL_VIEWS.includes(label)) {
+    return clickExactLabeledButton(page, sidebar, label);
+  }
+
+  if (!(await clickExactLabeledButton(page, sidebar, "Runtime"))) {
+    return false;
+  }
+
+  const hub = page.locator(".runtime-hub");
+  try {
+    await hub.waitFor({ state: "visible", timeout: 4000 });
+  } catch {
+    return false;
+  }
+  return clickExactLabeledButton(page, hub, label);
 }
 
 /** Audit the active pane's buttons.
@@ -296,7 +314,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error("[verify-click-paths] FAILED:", err.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error("[verify-click-paths] FAILED:", err.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { clickTab };
