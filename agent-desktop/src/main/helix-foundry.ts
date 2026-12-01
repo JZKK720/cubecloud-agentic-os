@@ -50,6 +50,13 @@ const COMPOSE_TIMEOUT_MS = 15 * 60_000;
 
 /** The compose project name in `resources/foundry/compose.yaml`. */
 export const FOUNDRY_COMPOSE_PROJECT = "cubecloud-foundry";
+/** The compose project name for the operator-managed joined deployment. */
+export const FOUNDRY_JOINED_COMPOSE_PROJECT = "cubecloud-stack";
+
+const FOUNDRY_COMPOSE_PROJECTS = [
+  FOUNDRY_COMPOSE_PROJECT,
+  FOUNDRY_JOINED_COMPOSE_PROJECT,
+] as const;
 
 /** The port the desktop tries first. 3000 is contended; see below. */
 export const FOUNDRY_DEFAULT_PORT = 3000;
@@ -94,8 +101,20 @@ export function extractDigest(image: string): string | null {
 }
 
 export type FoundryDiscoveryState = "running" | "stopped" | "no-docker";
+export type FoundryDeployment =
+  | "standalone"
+  | "joined"
+  | "none"
+  | "conflict";
 
 export interface FoundryDiscovery {
+  deployment: FoundryDeployment;
+  siteUrl: string | null;
+  apiUrl: string | null;
+  canStart: boolean;
+  canStop: boolean;
+  canOpen: boolean;
+  knownProjects: string[];
   state: FoundryDiscoveryState;
   /** Compose project the containers belong to, as Docker reports it. */
   project: string;
@@ -230,7 +249,47 @@ export type DockerRunner = (
   args: string[],
   env?: Record<string, string>,
   timeoutMs?: number,
-) => Promise<string>;/**
+) => Promise<string>;
+
+interface FoundryProjectInspection {
+  project: string;
+  containers: FoundryContainer[];
+  imagePinned: boolean;
+  running: number;
+  siteRunning: boolean;
+}
+
+function inspectProject(
+  project: string,
+  stdout: string,
+): FoundryProjectInspection {
+  const containers: FoundryContainer[] = [];
+  for (const row of parsePsRows(stdout)) {
+    if (labelOf(row, "com.docker.compose.project") !== project) continue;
+    containers.push({
+      service: labelOf(row, "com.docker.compose.service"),
+      image: str(row.Image),
+      state: str(row.State),
+      status: str(row.Status),
+    });
+  }
+  containers.sort((a, b) => a.service.localeCompare(b.service));
+
+  const site = containers.find((container) => container.service === "site");
+  const expected = pinnedSiteDigest();
+  const actual = site ? extractDigest(site.image) : null;
+
+  return {
+    project,
+    containers,
+    imagePinned: Boolean(expected && actual && actual === expected),
+    running: containers.filter((container) => container.state === "running")
+      .length,
+    siteRunning: site?.state === "running",
+  };
+}
+
+/**
  * Ask Docker for our compose project's containers.
  *
  * `runner` is a parameter rather than a module-level import on purpose: the
@@ -239,30 +298,51 @@ export type DockerRunner = (
  */
 export async function inspectFoundry(
   runner: DockerRunner = runDocker,
-): Promise<FoundryDiscovery> {  const scannedAt = new Date().toISOString();
-  const empty = (state: FoundryDiscoveryState, detail: string, error: string | null) => ({
+): Promise<FoundryDiscovery> {
+  const scannedAt = new Date().toISOString();
+  const empty = (
+    state: FoundryDiscoveryState,
+    detail: string,
+    error: string | null,
+  ): FoundryDiscovery => ({
+    deployment: "none",
+    siteUrl: null,
+    apiUrl: null,
+    canStart: state === "stopped",
+    canStop: false,
+    canOpen: false,
+    knownProjects: [],
     state,
     project: FOUNDRY_COMPOSE_PROJECT,
-    containers: [] as FoundryContainer[],
+    containers: [],
     imagePinned: false,
     detail,
     error,
     scannedAt,
   });
 
-  let stdout: string;
-  try {
-    stdout = await runner([
-      "ps",
-      "-a",
-      "--no-trunc",
-      "--filter",
-      `label=com.docker.compose.project=${FOUNDRY_COMPOSE_PROJECT}`,
-      "--format",
-      "{{json .}}",
-    ]);
-  } catch (error) {
-    const missing = isMissingBinaryError(error);
+  const projectResults = await Promise.all(
+    FOUNDRY_COMPOSE_PROJECTS.map(async (project) => {
+      try {
+        const stdout = await runner([
+          "ps",
+          "-a",
+          "--no-trunc",
+          "--filter",
+          `label=com.docker.compose.project=${project}`,
+          "--format",
+          "{{json .}}",
+        ]);
+        return { project, inspection: inspectProject(project, stdout) };
+      } catch (error) {
+        return { project, error };
+      }
+    }),
+  );
+
+  const failure = projectResults.find((result) => "error" in result);
+  if (failure && "error" in failure) {
+    const missing = isMissingBinaryError(failure.error);
     // Joined stack: the console runs inside Foundry's netns and has no docker
     // CLI at all, so Docker is the wrong source of truth there. The API's own
     // readiness endpoint is authoritative: `foundry` serves /readyz only once
@@ -270,8 +350,15 @@ export async function inspectFoundry(
     const probe = await probeApiReadiness();
     if (probe !== null) {
       return {
+        deployment: "joined",
+        siteUrl: null,
+        apiUrl: null,
+        canStart: false,
+        canStop: false,
+        canOpen: false,
+        knownProjects: [FOUNDRY_JOINED_COMPOSE_PROJECT],
         state: probe ? "running" : "stopped",
-        project: FOUNDRY_COMPOSE_PROJECT,
+        project: FOUNDRY_JOINED_COMPOSE_PROJECT,
         containers: [],
         // Inside the namespace the console cannot verify the digest; the
         // compose file pins it, so report pinned only when we could not check
@@ -293,68 +380,64 @@ export async function inspectFoundry(
     );
   }
 
-  const containers: FoundryContainer[] = [];
-  for (const row of parsePsRows(stdout)) {
-    if (labelOf(row, "com.docker.compose.project") !== FOUNDRY_COMPOSE_PROJECT) {
-      continue;
+  const inspections = projectResults.flatMap((result) =>
+    "error" in result ? [] : [result.inspection],
+  );
+  const knownProjects = inspections
+    .filter((inspection) => inspection.containers.length > 0)
+    .map((inspection) => inspection.project);
+  const runningProjects = inspections.filter(
+    (inspection) => inspection.siteRunning,
+  );
+
+  const active = runningProjects[0];
+  const stopped = active
+    ? null
+    : inspections.find((inspection) => inspection.containers.length > 0);
+
+  if (!active) {
+    const found = stopped;
+    if (!found) {
+      return {
+        ...empty(
+          "stopped",
+          "Helix Foundry is not running. Start it from the Tools screen.",
+          null,
+        ),
+        knownProjects,
+      };
     }
-    containers.push({
-      service: labelOf(row, "com.docker.compose.service"),
-      image: str(row.Image),
-      state: str(row.State),
-      status: str(row.Status),
-    });
-  }
-
-  if (containers.length === 0) {
-    return empty(
-      "stopped",
-      "Helix Foundry is not running. Start it from the Tools screen.",
-      null,
-    );
-  }
-
-  const site = containers.find((c) => c.service === "site");
-  // Docker reports three different image strings for one container:
-  //   `docker ps`          -> "ghcr.io/helixdb/foundry-site:0.1.2"   (tag only)
-  //   `.Config.Image`     -> "...:0.1.2@sha256:ce17..."             (what compose set)
-  //   `.Image` with       -> "...:0.1.2@sha256:ce17..."             (resolved)
-  //     --no-trunc
-  // Comparing the pinned reference against the tag-only form fails by
-  // construction — measured 2026-11-02. Extract the digest from whichever
-  // form arrives.
-  const expected = pinnedSiteDigest();
-  const actual = site ? extractDigest(site.image) : null;
-  const imagePinned = Boolean(expected && actual && actual === expected);
-
-  const running = containers.filter((c) => c.state === "running").length;
-  const siteRunning = site?.state === "running";
-  const healthy = siteRunning && imagePinned;
-
-  // `docker ps -a` lists stopped containers too, so the presence of rows says
-  // nothing about whether the stack is up. Without this check a stopped stack
-  // reported "running" — measured 2026-11-02.
-  if (!siteRunning) {
     return {
-      state: "stopped",
-      project: FOUNDRY_COMPOSE_PROJECT,
-      containers: containers.sort((a, b) => a.service.localeCompare(b.service)),
-      imagePinned,
-      detail: `The project exists but its site is not running (${running}/${containers.length} up).`,
-      error: null,
-      scannedAt,
+      ...empty(
+        "stopped",
+        `The project exists but its site is not running (${found.running}/${found.containers.length} up).`,
+        null,
+      ),
+      project: found.project,
+      containers: found.containers,
+      imagePinned: found.imagePinned,
+      knownProjects,
     };
   }
 
+  const deployment: FoundryDeployment =
+    active.project === FOUNDRY_JOINED_COMPOSE_PROJECT ? "joined" : "standalone";
+  const healthy = active.siteRunning && active.imagePinned;
+
   return {
+    deployment,
+    siteUrl: null,
+    apiUrl: null,
+    canStart: false,
+    canStop: deployment === "standalone",
+    canOpen: false,
+    knownProjects,
     state: "running",
-    project: FOUNDRY_COMPOSE_PROJECT,
-    containers: containers.sort((a, b) =>
-      a.service.localeCompare(b.service),
-    ),
-    imagePinned,
+    project: active.project,
+    containers: active.containers,
+    imagePinned: active.imagePinned,
     detail: healthy
-      ? `Running — ${running}/${containers.length} services up, site image pinned`
+      ? `Running — ${active.running}/${active.containers.length} services up, site image pinned`
       : `Site is up on an image that is not the pinned one — verify before use`,
     error: healthy ? null : "image-not-pinned",
     scannedAt,

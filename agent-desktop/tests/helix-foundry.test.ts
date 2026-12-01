@@ -33,15 +33,23 @@ import {
 } from "../src/main/helix-foundry";
 import { createHelixFoundryApp } from "../src/main/managed-apps/helix-foundry";
 
+const STANDALONE_PROJECT = "cubecloud-foundry";
+const JOINED_PROJECT = "cubecloud-stack";
+
 /** One `docker ps --format {{json .}}` row. */
-function psRow(service: string, image: string, state = "running") {
+function psRow(
+  service: string,
+  image: string,
+  state = "running",
+  project = STANDALONE_PROJECT,
+) {
   return JSON.stringify({
     ID: `id-${service}`,
-    Names: `${FOUNDRY_COMPOSE_PROJECT}-${service}-1`,
+    Names: `${project}-${service}-1`,
     Image: image,
     State: state,
     Status: state === "running" ? "Up 2 minutes (healthy)" : "Exited (0) 5 minutes ago",
-    Labels: `com.docker.compose.project=${FOUNDRY_COMPOSE_PROJECT},com.docker.compose.service=${service}`,
+    Labels: `com.docker.compose.project=${project},com.docker.compose.service=${service}`,
   });
 }
 
@@ -50,6 +58,14 @@ function fakeDocker(stdout: string, error?: unknown): DockerRunner {
   return async () => {
     if (error) throw error;
     return stdout;
+  };
+}
+
+function fakeDockerProjects(rowsByProject: Record<string, string>): DockerRunner {
+  return async (args) => {
+    const prefix = "label=com.docker.compose.project=";
+    const filter = args.find((arg) => arg.startsWith(prefix));
+    return filter ? rowsByProject[filter.slice(prefix.length)] ?? "" : "";
   };
 }
 
@@ -77,6 +93,28 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     const found = await inspectFoundry(runner);
     expect(found.state).toBe("stopped");
     expect(found.error).toBeNull();
+  });
+
+  it("selects a running standalone project", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: psRow("site", FOUNDRY_SITE_IMAGE),
+    });
+    const found = await inspectFoundry(runner);
+    expect(found.deployment).toBe("standalone");
+  });
+
+  it("selects a running joined project", async () => {
+    const runner = fakeDockerProjects({
+      [JOINED_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "running",
+        JOINED_PROJECT,
+      ),
+    });
+    const found = await inspectFoundry(runner);
+    expect(found.project).toBe(JOINED_PROJECT);
+    expect(found.deployment).toBe("joined");
   });
 
   it("ignores containers belonging to other compose projects", async () => {
