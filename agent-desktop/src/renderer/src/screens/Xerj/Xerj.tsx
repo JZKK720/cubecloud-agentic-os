@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../components/useI18n";
 import {
   Check,
   CheckCircle,
@@ -44,6 +45,7 @@ function errorDetail(error: unknown): string {
 export default function Xerj(props: {
   onOpenMcp?: () => void;
 }): React.JSX.Element {
+  const { t } = useI18n();
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [baseUrl, setBaseUrl] = useState("");
   const [authConfigured, setAuthConfigured] = useState(false);
@@ -66,7 +68,7 @@ export default function Xerj(props: {
       } catch (err) {
         if (!active) return;
         setError(
-          `Unable to load XERJ connection settings: ${errorDetail(err)}`,
+          t("runtime.xerjPane.loadError", { detail: errorDetail(err) }),
         );
       } finally {
         if (active) setLoadingConfig(false);
@@ -75,17 +77,14 @@ export default function Xerj(props: {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t]);
 
   const getOrigin = (): string | null => {
     const origin = normalizeOrigin(baseUrl);
     if (!origin) {
-      setFieldError(
-        "Base URL must be an http(s) origin without credentials, path, query, or fragment.",
-      );
-      setError(
-        "Base URL must be an http(s) origin without credentials, path, query, or fragment.",
-      );
+      const message = t("runtime.xerjPane.invalidBaseUrl");
+      setFieldError(message);
+      setError(message);
       setActionMessage(null);
       return null;
     }
@@ -110,7 +109,7 @@ export default function Xerj(props: {
     try {
       const result = await window.hermesAPI.xerjConfigSave(patch);
       if (!result.ok) {
-        setError(result.error ?? "Unable to save XERJ connection settings.");
+        setError(result.error ?? t("runtime.xerjPane.saveErrorFallback"));
         return;
       }
       if (result.config) {
@@ -118,9 +117,11 @@ export default function Xerj(props: {
         setAuthConfigured(result.config.authConfigured);
       }
       setAuthHeader("");
-      setActionMessage("Connection settings saved.");
+      setActionMessage(t("runtime.xerjPane.saveSuccess"));
     } catch (err) {
-      setError(`Unable to save XERJ connection settings: ${errorDetail(err)}`);
+      setError(
+        t("runtime.xerjPane.saveError", { detail: errorDetail(err) }),
+      );
     } finally {
       setBusy(null);
     }
@@ -135,14 +136,16 @@ export default function Xerj(props: {
         clearAuth: true,
       });
       if (!result.ok) {
-        setError(result.error ?? "Unable to clear the saved authorization.");
+        setError(result.error ?? t("runtime.xerjPane.clearErrorFallback"));
         return;
       }
       setAuthHeader("");
       setAuthConfigured(result.config?.authConfigured ?? false);
-      setActionMessage("Saved authorization cleared.");
+      setActionMessage(t("runtime.xerjPane.clearSuccess"));
     } catch (err) {
-      setError(`Unable to clear the saved authorization: ${errorDetail(err)}`);
+      setError(
+        t("runtime.xerjPane.clearError", { detail: errorDetail(err) }),
+      );
     } finally {
       setBusy(null);
     }
@@ -164,7 +167,7 @@ export default function Xerj(props: {
         : await window.hermesAPI.xerjProbeConfigured(origin);
       setProbeResult(result);
     } catch (err) {
-      setError(`Unable to test the XERJ connection: ${errorDetail(err)}`);
+      setError(t("runtime.xerjPane.testError", { detail: errorDetail(err) }));
     } finally {
       setBusy(null);
     }
@@ -177,12 +180,14 @@ export default function Xerj(props: {
     try {
       const result = await window.hermesAPI.registerXerjMcp();
       if (!result.ok) {
-        setError(result.error ?? "Unable to install or re-register XERJ MCP.");
+        setError(result.error ?? t("runtime.xerjPane.installErrorFallback"));
         return;
       }
-      setMcpMessage("XERJ MCP installed or re-registered.");
+      setMcpMessage(t("runtime.xerjPane.installSuccess"));
     } catch (err) {
-      setError(`Unable to install or re-register XERJ MCP: ${errorDetail(err)}`);
+      setError(
+        t("runtime.xerjPane.installError", { detail: errorDetail(err) }),
+      );
     } finally {
       setBusy(null);
     }
@@ -190,27 +195,28 @@ export default function Xerj(props: {
 
   const connectionLabel =
     busy === "test"
-      ? "Testing"
+      ? t("runtime.xerjPane.testingStatus")
       : probeResult
         ? probeResult.reachable
-          ? "Reachable"
-          : "Unreachable"
-        : "Not tested";
+          ? t("runtime.xerjPane.reachable")
+          : t("runtime.xerjPane.unreachable")
+        : t("runtime.xerjPane.notTested");
 
   return (
     <div className="mcp-container" data-testid="xerj-pane">
       <header className="mcp-header">
         <div className="mcp-header-text">
-          <h1 className="mcp-title">Xerj</h1>
+          <h1 className="mcp-title">{t("runtime.xerjPane.title")}</h1>
+          <p className="mcp-subtitle">{t("runtime.xerjPane.summary")}</p>
           <p className="mcp-subtitle">
-            Configure and verify the managed search service.
-          </p>
-          <p className="mcp-subtitle">
-            Last scan: {probeResult?.scannedAt ?? "Never"}
+            {t("runtime.xerjPane.lastScan", {
+              value:
+                probeResult?.scannedAt ?? t("runtime.xerjPane.never"),
+            })}
           </p>
         </div>
         <span className="mcp-badge" role="status">
-          Connection: {connectionLabel}
+          {t("runtime.xerjPane.connectionBadge", { status: connectionLabel })}
         </span>
       </header>
 
@@ -222,18 +228,18 @@ export default function Xerj(props: {
 
       {loadingConfig ? (
         <div className="mcp-empty" role="status">
-          Loading connection settings…
+          {t("runtime.xerjPane.loading")}
         </div>
       ) : (
         <>
           <section className="mcp-add" aria-labelledby="xerj-connection-title">
             <h2 className="mcp-add-title" id="xerj-connection-title">
-              Connection
+              {t("runtime.xerjPane.connection")}
             </h2>
             <div className="mcp-add-grid">
               <div className="mcp-add-field">
                 <label className="mcp-add-label" htmlFor="xerj-base-url">
-                  Base URL
+                  {t("runtime.xerjPane.baseUrl")}
                 </label>
                 <input
                   id="xerj-base-url"
@@ -245,7 +251,7 @@ export default function Xerj(props: {
                   aria-describedby={
                     fieldError ? "xerj-base-url-error" : undefined
                   }
-                  placeholder="http://127.0.0.1:9200"
+                  placeholder={t("runtime.xerjPane.baseUrlPlaceholder")}
                   onChange={(event) => {
                     setBaseUrl(event.target.value);
                     setFieldError(null);
@@ -269,7 +275,7 @@ export default function Xerj(props: {
                   className="mcp-add-label"
                   htmlFor="xerj-authorization"
                 >
-                  Authorization header
+                  {t("runtime.xerjPane.authorizationHeader")}
                 </label>
                 <input
                   id="xerj-authorization"
@@ -277,7 +283,9 @@ export default function Xerj(props: {
                   type="password"
                   autoComplete="new-password"
                   value={authHeader}
-                  placeholder="Enter a replacement value"
+                  placeholder={t(
+                    "runtime.xerjPane.authorizationPlaceholder",
+                  )}
                   onChange={(event) => {
                     setAuthHeader(event.target.value);
                     setActionMessage(null);
@@ -287,8 +295,8 @@ export default function Xerj(props: {
                 />
                 <span className="mcp-add-hint">
                   {authConfigured
-                    ? "A saved value is configured. Leave this empty to preserve it."
-                    : "No saved authorization."}
+                    ? t("runtime.xerjPane.authConfigured")
+                    : t("runtime.xerjPane.authMissing")}
                 </span>
               </div>
             </div>
@@ -300,7 +308,7 @@ export default function Xerj(props: {
                 onClick={() => void clearSavedAuth()}
                 disabled={!authConfigured || busy !== null}
               >
-                Clear saved authorization
+                {t("runtime.xerjPane.clearAuthorization")}
               </button>
               <button
                 type="button"
@@ -309,7 +317,9 @@ export default function Xerj(props: {
                 disabled={busy !== null}
               >
                 <Check size={14} aria-hidden="true" />
-                {busy === "save" ? "Saving…" : "Save connection"}
+                {busy === "save"
+                  ? t("runtime.xerjPane.saving")
+                  : t("runtime.xerjPane.saveConnection")}
               </button>
               <button
                 type="button"
@@ -318,7 +328,9 @@ export default function Xerj(props: {
                 disabled={busy !== null}
               >
                 <Refresh size={14} aria-hidden="true" />
-                {busy === "test" ? "Testing…" : "Test connection"}
+                {busy === "test"
+                  ? t("runtime.xerjPane.testing")
+                  : t("runtime.xerjPane.testConnection")}
               </button>
             </div>
             {actionMessage && (
@@ -330,11 +342,11 @@ export default function Xerj(props: {
 
           <section className="mcp-add" aria-labelledby="xerj-test-title">
             <h2 className="mcp-add-title" id="xerj-test-title">
-              Connection test
+              {t("runtime.xerjPane.connectionTest")}
             </h2>
             {!probeResult ? (
               <div className="mcp-empty">
-                No connection test has run yet.
+                {t("runtime.xerjPane.noTest")}
               </div>
             ) : (
               <>
@@ -346,35 +358,48 @@ export default function Xerj(props: {
                   ) : (
                     <XCircle size={14} aria-hidden="true" />
                   )}
-                  {probeResult.reachable ? "Reachable" : "Unreachable"}
+                  {probeResult.reachable
+                    ? t("runtime.xerjPane.reachable")
+                    : t("runtime.xerjPane.unreachable")}
                 </p>
                 {probeResult.error && (
                   <div className="mcp-error">{probeResult.error}</div>
                 )}
                 <dl className="mcp-list">
                   <div className="mcp-row">
-                    <dt className="mcp-row-label">Version</dt>
+                    <dt className="mcp-row-label">
+                      {t("runtime.xerjPane.version")}
+                    </dt>
                     <dd className="mcp-row-detail">
-                      {probeResult.version ?? "Unavailable"}
+                      {probeResult.version ??
+                        t("runtime.xerjPane.unavailableValue")}
                     </dd>
                   </div>
                   <div className="mcp-row">
-                    <dt className="mcp-row-label">Cluster status</dt>
+                    <dt className="mcp-row-label">
+                      {t("runtime.xerjPane.clusterStatus")}
+                    </dt>
                     <dd className="mcp-row-detail">
-                      {probeResult.clusterStatus ?? "Unavailable"}
+                      {probeResult.clusterStatus ??
+                        t("runtime.xerjPane.unavailableValue")}
                     </dd>
                   </div>
                   <div className="mcp-row">
-                    <dt className="mcp-row-label">Index count</dt>
+                    <dt className="mcp-row-label">
+                      {t("runtime.xerjPane.indexCount")}
+                    </dt>
                     <dd className="mcp-row-detail">
-                      {probeResult.indexCount ?? "Unavailable"}
+                      {probeResult.indexCount ??
+                        t("runtime.xerjPane.unavailableValue")}
                     </dd>
                   </div>
                   <div className="mcp-row">
-                    <dt className="mcp-row-label">Authorization</dt>
+                    <dt className="mcp-row-label">
+                      {t("runtime.xerjPane.authorization")}
+                    </dt>
                     <dd className="mcp-row-detail">
                       {probeResult.authNote ??
-                        "No authorization limitation reported."}
+                        t("runtime.xerjPane.noAuthorizationLimit")}
                     </dd>
                   </div>
                 </dl>
@@ -384,11 +409,10 @@ export default function Xerj(props: {
 
           <section className="mcp-add" aria-labelledby="xerj-mcp-title">
             <h2 className="mcp-add-title" id="xerj-mcp-title">
-              MCP registration
+              {t("runtime.xerjPane.mcpRegistration")}
             </h2>
             <p className="mcp-subtitle">
-              Install or refresh the local XERJ MCP entry using the saved
-              connection settings.
+              {t("runtime.xerjPane.mcpDescription")}
             </p>
             <div className="mcp-add-actions">
               <button
@@ -399,8 +423,8 @@ export default function Xerj(props: {
               >
                 <Download size={14} aria-hidden="true" />
                 {busy === "install"
-                  ? "Installing…"
-                  : "Install / re-register MCP"}
+                  ? t("runtime.xerjPane.installing")
+                  : t("runtime.xerjPane.installMcp")}
               </button>
               <button
                 type="button"
@@ -409,7 +433,7 @@ export default function Xerj(props: {
                 disabled={!props.onOpenMcp || busy !== null}
               >
                 <ExternalLink size={14} aria-hidden="true" />
-                Open MCP screen
+                {t("runtime.xerjPane.openMcp")}
               </button>
             </div>
             {mcpMessage && (

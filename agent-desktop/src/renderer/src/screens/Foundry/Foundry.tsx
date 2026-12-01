@@ -115,14 +115,18 @@ export default function Foundry(): React.JSX.Element {
         setInventory(await window.hermesAPI.helixFoundryInventory());
       } catch (err) {
         setInventory(null);
-        setError(`Unable to load Foundry inventory: ${errorDetail(err)}`);
+        setError(
+          t("foundry.inventoryLoadError", { detail: errorDetail(err) }),
+        );
       }
     } catch (err) {
-      setDiscoveryError(`Unable to inspect Helix Foundry: ${errorDetail(err)}`);
+      setDiscoveryError(
+        t("foundry.inspectError", { detail: errorDetail(err) }),
+      );
     } finally {
       setDiscoveryLoading(false);
     }
-  }, [loadWorkspaces]);
+  }, [loadWorkspaces, t]);
 
   useEffect(() => {
     void loadDiscovery();
@@ -164,17 +168,24 @@ export default function Foundry(): React.JSX.Element {
             ? null
             : result.desktopOnly
               ? (result.detail ??
-                "Lifecycle actions require the Agent Desktop process.")
+                t("foundry.lifecycleDesktopOnly"))
               : (result.error ?? result.detail),
         );
       } catch (err) {
-        setActionError(`Unable to ${name} Helix Foundry: ${errorDetail(err)}`);
+        setActionError(
+          t(
+            name === "start"
+              ? "foundry.startError"
+              : "foundry.stopError",
+            { detail: errorDetail(err) },
+          ),
+        );
       } finally {
         await loadDiscovery();
         setBusy(null);
       }
     },
-    [loadDiscovery],
+    [loadDiscovery, t],
   );
 
   const openSite = useCallback(async (): Promise<void> => {
@@ -184,11 +195,13 @@ export default function Foundry(): React.JSX.Element {
     try {
       await window.hermesAPI.openExternal(discovery.siteUrl);
     } catch (err) {
-      setActionError(`Unable to open Foundry: ${errorDetail(err)}`);
+      setActionError(
+        t("foundry.openError", { detail: errorDetail(err) }),
+      );
     } finally {
       setBusy(null);
     }
-  }, [discovery]);
+  }, [discovery, t]);
 
   const canManageStandalone =
     discovery?.deployment === "standalone" && discovery.state !== "no-docker";
@@ -199,28 +212,26 @@ export default function Foundry(): React.JSX.Element {
     discovery?.state === "running" && discovery.deployment !== "conflict";
   const status =
     discovery?.deployment === "conflict"
-      ? t("foundry.statusConflict", { defaultValue: "Conflict" })
+      ? t("foundry.statusConflict")
       : discovery?.state === "no-docker"
-        ? t("foundry.statusNoDocker", { defaultValue: "No Docker" })
+        ? t("foundry.statusNoDocker")
         : discovery?.state === "running"
-          ? t("foundry.statusRunning", { defaultValue: "Running" })
-          : t("foundry.statusStopped", { defaultValue: "Stopped" });
+          ? t("foundry.statusRunning")
+          : t("foundry.statusStopped");
   const deployment =
     discovery?.deployment === "standalone"
-      ? t("foundry.deploymentStandalone", {
-          defaultValue: "Standalone",
-        })
+      ? t("foundry.deploymentStandalone")
       : discovery?.deployment === "joined"
-        ? t("foundry.deploymentJoined", { defaultValue: "Joined" })
+        ? t("foundry.deploymentJoined")
         : discovery?.deployment === "conflict"
-          ? t("foundry.statusConflict", { defaultValue: "Conflict" })
-          : t("foundry.deploymentNone", { defaultValue: "None" });
+          ? t("foundry.statusConflict")
+          : t("foundry.deploymentNone");
   const pinStatus =
     discovery?.state === "running" && discovery.deployment !== "conflict"
       ? discovery.imagePinned
-        ? t("foundry.pinPinned", { defaultValue: "Pinned" })
-        : t("foundry.pinNotPinned", { defaultValue: "Not pinned" })
-      : t("foundry.pinUnverified", { defaultValue: "Unverified" });
+        ? t("foundry.pinPinned")
+        : t("foundry.pinNotPinned")
+      : t("foundry.pinUnverified");
 
   return (
     <div className="foundry-root mcp-container">
@@ -245,8 +256,8 @@ export default function Foundry(): React.JSX.Element {
             >
               <Play size={14} aria-hidden="true" />
               {busy === "start"
-                ? t("foundry.starting", { defaultValue: "Starting…" })
-                : t("foundry.start", { defaultValue: "Start" })}
+                ? t("foundry.starting")
+                : t("foundry.start")}
             </button>
           )}
           {canStop && (
@@ -262,8 +273,8 @@ export default function Foundry(): React.JSX.Element {
             >
               <Stop size={14} aria-hidden="true" />
               {busy === "stop"
-                ? t("foundry.stopping", { defaultValue: "Stopping…" })
-                : t("foundry.stop", { defaultValue: "Stop" })}
+                ? t("foundry.stopping")
+                : t("foundry.stop")}
             </button>
           )}
           {canOpen && (
@@ -275,8 +286,8 @@ export default function Foundry(): React.JSX.Element {
             >
               <ExternalLink size={14} aria-hidden="true" />
               {busy === "open"
-                ? t("foundry.opening", { defaultValue: "Opening…" })
-                : t("foundry.open", { defaultValue: "Open UI" })}
+                ? t("foundry.opening")
+                : t("foundry.open")}
             </button>
           )}
           <button
@@ -288,7 +299,7 @@ export default function Foundry(): React.JSX.Element {
           >
             <Refresh size={16} />
             {discoveryLoading
-              ? t("foundry.refreshing", { defaultValue: "Refreshing…" })
+              ? t("foundry.refreshing")
               : t("foundry.refresh")}
           </button>
         </div>
@@ -322,7 +333,7 @@ export default function Foundry(): React.JSX.Element {
               className="foundry-section-title mcp-add-title"
               id="foundry-status-title"
             >
-              {t("foundry.deployment", { defaultValue: "Deployment" })}
+              {t("foundry.deployment")}
             </h2>
             <div className="mcp-header-actions">
               <span className="mcp-badge" role="status">
@@ -330,7 +341,7 @@ export default function Foundry(): React.JSX.Element {
               </span>
               {discovery.deployment === "joined" && (
                 <span className="mcp-badge">
-                  {t("foundry.attachOnly", { defaultValue: "Attach-only" })}
+                  {t("foundry.attachOnly")}
                 </span>
               )}
             </div>
@@ -339,44 +350,40 @@ export default function Foundry(): React.JSX.Element {
           <div className="mcp-list">
             <div className="mcp-row">
               <span className="mcp-row-label">
-                {t("foundry.deployment", { defaultValue: "Deployment" })}
+                {t("foundry.deployment")}
               </span>
               <code className="mcp-row-detail">{deployment}</code>
             </div>
             <div className="mcp-row">
               <span className="mcp-row-label">
-                {t("foundry.project", { defaultValue: "Project" })}
+                {t("foundry.project")}
               </span>
               <code className="mcp-row-detail">
                 {discovery.project ||
-                  t("foundry.notDetected", { defaultValue: "Not detected" })}
+                  t("foundry.notDetected")}
               </code>
             </div>
             <div className="mcp-row">
               <span className="mcp-row-label">
-                {t("foundry.siteEndpoint", { defaultValue: "Site endpoint" })}
+                {t("foundry.siteEndpoint")}
               </span>
               <code className="mcp-row-detail">
                 {discovery.siteUrl ||
-                  t("foundry.unavailableValue", {
-                    defaultValue: "Unavailable",
-                  })}
+                  t("foundry.unavailableValue")}
               </code>
             </div>
             <div className="mcp-row">
               <span className="mcp-row-label">
-                {t("foundry.apiEndpoint", { defaultValue: "API endpoint" })}
+                {t("foundry.apiEndpoint")}
               </span>
               <code className="mcp-row-detail">
                 {discovery.apiUrl ||
-                  t("foundry.unavailableValue", {
-                    defaultValue: "Unavailable",
-                  })}
+                  t("foundry.unavailableValue")}
               </code>
             </div>
             <div className="mcp-row">
               <span className="mcp-row-label">
-                {t("foundry.pinStatus", { defaultValue: "Image pin" })}
+                {t("foundry.pinStatus")}
               </span>
               <code className="mcp-row-detail">{pinStatus}</code>
             </div>
@@ -394,12 +401,10 @@ export default function Foundry(): React.JSX.Element {
               )}
               {inventory.data?.dataAccess
                 ? t("foundry.inventoryStatus", {
-                    defaultValue: `Inventory: ${inventory.data.dataAccess}`,
+                    status: inventory.data.dataAccess,
                   })
                 : (inventory.error ??
-                  t("foundry.inventoryUnavailable", {
-                    defaultValue: "Inventory unavailable.",
-                  }))}
+                  t("foundry.inventoryUnavailable"))}
             </p>
           )}
         </section>
@@ -430,7 +435,7 @@ export default function Foundry(): React.JSX.Element {
             </h2>
             <p className="foundry-owner mcp-probe-result ok">
               <Check size={14} />
-              {t("foundry.owner")} {state.owner || "unknown"}
+              {t("foundry.owner")} {state.owner || t("foundry.unknownOwner")}
             </p>
             {state.workspaces.length === 0 ? (
               <p className="foundry-empty mcp-empty">

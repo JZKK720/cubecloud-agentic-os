@@ -27,6 +27,71 @@ export default {
   everosDesc: "Runtime e armazenamentos de memória",
   headroom: "Headroom",
   headroomDesc: "Orçamento de contexto e tokens",
+  xerj: "Xerj",
+  xerjDesc: "Configure e verifique o serviço de pesquisa gerenciado",
+  xerjPane: {
+    title: "Xerj",
+    summary: "Configure e verifique o serviço de pesquisa gerenciado.",
+    lastScan: "Última verificação: {{value}}",
+    never: "Nunca",
+    connectionBadge: "Conexão: {{status}}",
+    connection: "Conexão",
+    loading: "Carregando as configurações de conexão...",
+    baseUrl: "URL base",
+    baseUrlPlaceholder: "http://127.0.0.1:9200",
+    authorizationHeader: "Cabeçalho de autorização",
+    authorizationPlaceholder: "Digite um valor de substituição",
+    authConfigured:
+      "Um valor salvo está configurado. Deixe em branco para preservá-lo.",
+    authMissing: "Nenhuma autorização salva.",
+    clearAuthorization: "Limpar autorização salva",
+    saveConnection: "Salvar conexão",
+    saving: "Salvando...",
+    testConnection: "Testar conexão",
+    testing: "Testando...",
+    testingStatus: "Testando",
+    reachable: "Acessível",
+    unreachable: "Inacessível",
+    notTested: "Não testado",
+    connectionTest: "Teste de conexão",
+    noTest: "Nenhum teste de conexão foi executado.",
+    version: "Versão",
+    clusterStatus: "Status do cluster",
+    indexCount: "Quantidade de índices",
+    authorization: "Autorização",
+    unavailableValue: "Indisponível",
+    noAuthorizationLimit:
+      "Nenhuma limitação de autorização foi informada.",
+    mcpRegistration: "Registro MCP",
+    mcpDescription:
+      "Instale ou atualize a entrada local do XERJ MCP usando as configurações de conexão salvas.",
+    installMcp: "Instalar / registrar MCP novamente",
+    installing: "Instalando...",
+    openMcp: "Abrir tela MCP",
+    invalidBaseUrl:
+      "A URL base deve ser uma origem http(s) sem credenciais, caminho, consulta ou fragmento.",
+    loadError:
+      "Não foi possível carregar as configurações de conexão do XERJ: {{detail}}",
+    saveErrorFallback:
+      "Não foi possível salvar as configurações de conexão do XERJ.",
+    saveError:
+      "Não foi possível salvar as configurações de conexão do XERJ: {{detail}}",
+    saveSuccess: "Configurações de conexão salvas.",
+    clearErrorFallback:
+      "Não foi possível limpar a autorização salva.",
+    clearError:
+      "Não foi possível limpar a autorização salva: {{detail}}",
+    clearSuccess: "Autorização salva limpa.",
+    testError:
+      "Não foi possível testar a conexão do XERJ: {{detail}}",
+    installErrorFallback:
+      "Não foi possível instalar nem registrar o XERJ MCP novamente.",
+    installError:
+      "Não foi possível instalar nem registrar o XERJ MCP novamente: {{detail}}",
+    installSuccess: "XERJ MCP instalado ou registrado novamente.",
+  },
+  foundry: "Helix Foundry",
+  foundryDesc: "Inspecione ontologias e gerencie o ciclo de vida do Foundry",
   knowledge: "Conhecimento",
   knowledgeDesc: "Documentos, notas e referências",
   workspace: "Workspace",

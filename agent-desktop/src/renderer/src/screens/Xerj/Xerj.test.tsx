@@ -7,6 +7,88 @@ import {
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("../../components/useI18n", () => {
+  const messages: Record<string, string> = {
+    "runtime.xerjPane.title": "Localized Xerj",
+    "runtime.xerjPane.summary":
+      "Configure and verify the managed search service.",
+    "runtime.xerjPane.lastScan": "Last scan: {{value}}",
+    "runtime.xerjPane.never": "Never",
+    "runtime.xerjPane.connectionBadge": "Connection: {{status}}",
+    "runtime.xerjPane.connection": "Connection",
+    "runtime.xerjPane.loading": "Loading connection settings...",
+    "runtime.xerjPane.baseUrl": "Base URL",
+    "runtime.xerjPane.baseUrlPlaceholder": "http://127.0.0.1:9200",
+    "runtime.xerjPane.authorizationHeader": "Authorization header",
+    "runtime.xerjPane.authorizationPlaceholder":
+      "Enter a replacement value",
+    "runtime.xerjPane.authConfigured":
+      "A saved value is configured. Leave this empty to preserve it.",
+    "runtime.xerjPane.authMissing": "No saved authorization.",
+    "runtime.xerjPane.clearAuthorization": "Clear saved authorization",
+    "runtime.xerjPane.saveConnection": "Save connection",
+    "runtime.xerjPane.saving": "Saving...",
+    "runtime.xerjPane.testConnection": "Test connection",
+    "runtime.xerjPane.testing": "Testing...",
+    "runtime.xerjPane.testingStatus": "Testing",
+    "runtime.xerjPane.reachable": "Reachable",
+    "runtime.xerjPane.unreachable": "Unreachable",
+    "runtime.xerjPane.notTested": "Not tested",
+    "runtime.xerjPane.connectionTest": "Connection test",
+    "runtime.xerjPane.noTest": "No connection test has run yet.",
+    "runtime.xerjPane.version": "Version",
+    "runtime.xerjPane.clusterStatus": "Cluster status",
+    "runtime.xerjPane.indexCount": "Index count",
+    "runtime.xerjPane.authorization": "Authorization",
+    "runtime.xerjPane.unavailableValue": "Unavailable",
+    "runtime.xerjPane.noAuthorizationLimit":
+      "No authorization limitation reported.",
+    "runtime.xerjPane.mcpRegistration": "MCP registration",
+    "runtime.xerjPane.mcpDescription":
+      "Install or refresh the local XERJ MCP entry using the saved connection settings.",
+    "runtime.xerjPane.installMcp": "Install / re-register MCP",
+    "runtime.xerjPane.installing": "Installing...",
+    "runtime.xerjPane.openMcp": "Open MCP screen",
+    "runtime.xerjPane.invalidBaseUrl":
+      "Base URL must be an http(s) origin without credentials, path, query, or fragment.",
+    "runtime.xerjPane.loadError":
+      "Unable to load XERJ connection settings: {{detail}}",
+    "runtime.xerjPane.saveErrorFallback":
+      "Unable to save XERJ connection settings.",
+    "runtime.xerjPane.saveError":
+      "Unable to save XERJ connection settings: {{detail}}",
+    "runtime.xerjPane.saveSuccess": "Connection settings saved.",
+    "runtime.xerjPane.clearErrorFallback":
+      "Unable to clear the saved authorization.",
+    "runtime.xerjPane.clearError":
+      "Unable to clear the saved authorization: {{detail}}",
+    "runtime.xerjPane.clearSuccess": "Saved authorization cleared.",
+    "runtime.xerjPane.testError":
+      "Unable to test the XERJ connection: {{detail}}",
+    "runtime.xerjPane.installErrorFallback":
+      "Unable to install or re-register XERJ MCP.",
+    "runtime.xerjPane.installError":
+      "Unable to install or re-register XERJ MCP: {{detail}}",
+    "runtime.xerjPane.installSuccess":
+      "XERJ MCP installed or re-registered.",
+  };
+  const t = (key: string, options?: Record<string, unknown>): string => {
+    return Object.entries(options ?? {}).reduce(
+      (message, [name, value]) =>
+        message.replaceAll(`{{${name}}}`, String(value)),
+      messages[key] ?? key,
+    );
+  };
+
+  return {
+    useI18n: () => ({
+      locale: "en",
+      setLocale: () => {},
+      t,
+    }),
+  };
+});
+
 import Xerj from "./Xerj";
 
 type XerjApiMocks = {
@@ -65,6 +147,14 @@ async function renderLoadedXerj(): Promise<void> {
 }
 
 describe("Xerj operator pane", () => {
+  it("renders localized pane copy", async () => {
+    installXerjApi();
+
+    render(<Xerj />);
+
+    expect(await screen.findByText("Localized Xerj")).toBeInTheDocument();
+  });
+
   it("loads public config without rendering the saved authorization value", async () => {
     const existingSecret = "ApiKey existing-secret-value";
     installXerjApi({
@@ -104,7 +194,9 @@ describe("Xerj operator pane", () => {
     });
 
     render(<Xerj />);
-    expect(screen.getByText("Loading connection settings…")).toBeInTheDocument();
+    expect(
+      screen.getByText("Loading connection settings..."),
+    ).toBeInTheDocument();
 
     await act(async () => {
       resolveRead?.(DEFAULT_CONFIG);

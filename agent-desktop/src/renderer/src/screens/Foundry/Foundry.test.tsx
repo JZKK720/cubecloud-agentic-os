@@ -1,32 +1,73 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../../components/useI18n", () => ({
-  useI18n: () => ({
-    locale: "en",
-    setLocale: () => {},
-    t: (key: string, options?: Record<string, unknown>) => {
-      const messages: Record<string, string> = {
-        "foundry.title": "Helix Foundry",
-        "foundry.summary": "Foundry inventory and lifecycle status.",
-        "foundry.refresh": "Refresh",
-        "foundry.unavailable": "Foundry is not reachable",
-        "foundry.unavailableHint": "Start Foundry, then refresh.",
-        "foundry.workspaces": "Workspaces",
-        "foundry.owner": "Signed in as",
-        "foundry.noWorkspaces": "No workspaces.",
-        "foundry.ontologies": "Ontologies",
-        "foundry.noOntologies": "No ontologies.",
-        "foundry.connectors": "Available connector kinds",
-        "foundry.noKinds": "No connector kinds.",
-      };
-      return (
-        messages[key] ??
-        (typeof options?.defaultValue === "string" ? options.defaultValue : key)
-      );
-    },
-  }),
-}));
+vi.mock("../../components/useI18n", () => {
+  const messages: Record<string, string> = {
+    "foundry.title": "Helix Foundry",
+    "foundry.summary": "Foundry inventory and lifecycle status.",
+    "foundry.refresh": "Refresh",
+    "foundry.refreshing": "Refreshing...",
+    "foundry.start": "Start",
+    "foundry.starting": "Starting...",
+    "foundry.stop": "Stop",
+    "foundry.stopping": "Stopping...",
+    "foundry.open": "Open UI",
+    "foundry.opening": "Opening...",
+    "foundry.statusRunning": "Running",
+    "foundry.statusStopped": "Stopped",
+    "foundry.statusConflict": "Conflict",
+    "foundry.statusNoDocker": "No Docker",
+    "foundry.deployment": "Deployment",
+    "foundry.deploymentStandalone": "Standalone",
+    "foundry.deploymentJoined": "Joined",
+    "foundry.deploymentNone": "None",
+    "foundry.attachOnly": "Attach-only",
+    "foundry.project": "Project",
+    "foundry.notDetected": "Not detected",
+    "foundry.siteEndpoint": "Site endpoint",
+    "foundry.apiEndpoint": "API endpoint",
+    "foundry.unavailableValue": "Unavailable",
+    "foundry.pinStatus": "Image pin",
+    "foundry.pinPinned": "Pinned",
+    "foundry.pinNotPinned": "Not pinned",
+    "foundry.pinUnverified": "Unverified",
+    "foundry.inventoryStatus": "Inventory: {{status}}",
+    "foundry.inventoryUnavailable": "Inventory unavailable.",
+    "foundry.inventoryLoadError":
+      "Unable to load Foundry inventory: {{detail}}",
+    "foundry.inspectError":
+      "Unable to inspect Helix Foundry: {{detail}}",
+    "foundry.lifecycleDesktopOnly":
+      "Lifecycle actions require the Agent Desktop process.",
+    "foundry.startError": "Unable to start Helix Foundry: {{detail}}",
+    "foundry.stopError": "Unable to stop Helix Foundry: {{detail}}",
+    "foundry.openError": "Unable to open Foundry: {{detail}}",
+    "foundry.unknownOwner": "unknown",
+    "foundry.unavailable": "Foundry is not reachable",
+    "foundry.unavailableHint": "Start Foundry, then refresh.",
+    "foundry.workspaces": "Workspaces",
+    "foundry.owner": "Signed in as",
+    "foundry.noWorkspaces": "No workspaces.",
+    "foundry.ontologies": "Ontologies",
+    "foundry.noOntologies": "No ontologies.",
+    "foundry.connectors": "Available connector kinds",
+    "foundry.noKinds": "No connector kinds.",
+  };
+  const t = (key: string, options?: Record<string, unknown>): string =>
+    Object.entries(options ?? {}).reduce(
+      (message, [name, value]) =>
+        message.replaceAll(`{{${name}}}`, String(value)),
+      messages[key] ?? key,
+    );
+
+  return {
+    useI18n: () => ({
+      locale: "en",
+      setLocale: () => {},
+      t,
+    }),
+  };
+});
 
 import Foundry from "./Foundry";
 
