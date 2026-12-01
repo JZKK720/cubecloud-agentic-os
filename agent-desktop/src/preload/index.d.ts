@@ -1703,6 +1703,13 @@ interface HermesAPI {
     limit?: number,
     patch?: Partial<EverOsConfig>,
   ) => Promise<EverOsRecentResult>;
+  /** Force extraction of a session's accumulated messages. Without this,
+   *  `everosAddMemory` only buffers and short conversations never produce
+   *  an episode, so `everosSearch` returns no hits. */
+  everosFlush: (
+    sessionId: string,
+    patch?: Partial<EverOsConfig>,
+  ) => Promise<{ success: boolean; status: string | null; error?: string }>;
 
   // EverOS sidecar (lifecycle manager around the
   // `everos server start` Python process). Purely additive —

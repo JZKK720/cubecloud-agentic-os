@@ -79,6 +79,7 @@ import {
   searchMemoriesV2,
   addMemoryV2,
   getMemoriesV2,
+  flushMemoriesV2,
   toEverOsV2Config,
   EVEROS_V2_DEFAULT_USER_ID,
   type EverOsV2SearchMethod,
@@ -2836,6 +2837,29 @@ function setupIPC(): void {
           createdAt: ep.timestamp ? Date.parse(ep.timestamp) || null : null,
         })),
         error: result.error ?? undefined,
+      };
+    },
+  );
+
+  // V2.10.88 — EverOS extraction flush.
+  //
+  // `everos-add-memory` only accumulates messages into a session buffer.
+  // Without a flush, a short conversation leaves boundary detection with
+  // nothing to cut (measured: `boundaries=0` for 1-4 message sessions), so
+  // nothing is ever extracted and `everos-search` returns no hits. The
+  // renderer had no way to trigger the flush, so the memory surface could
+  // write but never retrieve.
+  ipcMain.handle(
+    "everos-flush",
+    async (_event, sessionId: string, patch?: Partial<EverOsConfig>) => {
+      if (!sessionId || !sessionId.trim()) {
+        return { success: false, status: null, error: "sessionId is required" };
+      }
+      const res = await flushMemoriesV2(await resolveV2(patch), sessionId);
+      return {
+        success: res.success,
+        status: res.data?.status ?? null,
+        error: res.error ?? undefined,
       };
     },
   );

@@ -1536,6 +1536,11 @@ const hermesAPI = {
     patch?: Partial<EverOsConfig>,
   ): Promise<EverOsRecentResult> =>
     ipcRenderer.invoke("everos-list-recent", limit, patch),
+  everosFlush: (
+    sessionId: string,
+    patch?: Partial<EverOsConfig>,
+  ): Promise<{ success: boolean; status: string | null; error?: string }> =>
+    ipcRenderer.invoke("everos-flush", sessionId, patch),
 
   // EverOS sidecar (lifecycle manager around the
   // `everos server start` Python process). Purely additive —

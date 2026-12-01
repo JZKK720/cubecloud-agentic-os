@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T02:30:20.717Z",
+  "generatedAt": "2026-12-01T03:17:55.529Z",
   "totals": {
-    "handlers": 297,
-    "delegate": 212,
+    "handlers": 298,
+    "delegate": 213,
     "desktopOnly": 11,
     "manual": 74
   },
@@ -1469,6 +1469,13 @@
       "channel": "everos-list-recent",
       "kind": "delegate",
       "fn": "getMemoriesV2",
+      "module": "./everos-v2",
+      "sshDegrade": false
+    },
+    {
+      "channel": "everos-flush",
+      "kind": "delegate",
+      "fn": "flushMemoriesV2",
       "module": "./everos-v2",
       "sshDegrade": false
     },
