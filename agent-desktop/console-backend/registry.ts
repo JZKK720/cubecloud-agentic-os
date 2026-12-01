@@ -63,6 +63,9 @@ export interface ConsoleServerOptions {
   /** Shared-secret required on every non-health request. When set, a
    *  request without a matching `x-console-token` header is refused 401. */
   readonly authToken?: string | null;
+  /** Exact browser origin when the kernel is exposed through a reverse
+   *  proxy. Overrides the origin derived from the request Host and socket. */
+  readonly publicOrigin?: string | null;
   /**
    * AG-UI run endpoint (`POST /api/ag-ui/run`).
    *
@@ -92,9 +95,6 @@ export type AgUiRunHandler = (input: {
   emit: (event: AgUiEvent) => void;
 }) => Promise<void>;
 
-/** Loopback origins/names the browser shell legitimately serves from. */
-const SAME_ORIGIN_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-
 /** The shell's session cookie. The token is delivered here rather than
  *  embedded in /shim.js: a cross-origin page CAN load and execute a
  *  script (no CORS needed) and could read an embedded global, but it can
@@ -114,20 +114,49 @@ function readCookie(req: IncomingMessage, name: string): string | null {
   return null;
 }
 
-function originAllowed(req: IncomingMessage): boolean {
+function normalizeOrigin(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.href !== `${url.origin}/`) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function expectedRequestOrigin(
+  req: IncomingMessage,
+  publicOrigin?: string | null,
+): string | null {
+  if (typeof publicOrigin === "string" && publicOrigin.trim()) {
+    return normalizeOrigin(publicOrigin);
+  }
+  const host = req.headers.host;
+  if (typeof host !== "string" || host.length === 0) return null;
+  const scheme = (req.socket as { encrypted?: boolean }).encrypted
+    ? "https:"
+    : "http:";
+  return normalizeOrigin(`${scheme}//${host}`);
+}
+
+function originAllowed(
+  req: IncomingMessage,
+  publicOrigin?: string | null,
+): boolean {
   const origin = req.headers.origin;
-  if (typeof origin !== "string" || origin === "" || origin === "null") {
+  if (origin === undefined) {
     // No Origin header: not a browser cross-site request (curl, the
     // container HEALTHCHECK, server-side clients). Allowed — the token
     // is the gate for those callers.
     return true;
   }
-  try {
-    return SAME_ORIGIN_HOSTS.has(new URL(origin).hostname);
-  } catch {
-    // Unparseable Origin is not a trustworthy same-origin claim.
-    return false;
-  }
+  if (typeof origin !== "string") return false;
+  const fetchSite = req.headers["sec-fetch-site"];
+  if (fetchSite !== undefined && fetchSite !== "same-origin") return false;
+  const normalized = normalizeOrigin(origin);
+  const expected = expectedRequestOrigin(req, publicOrigin);
+  return normalized !== null && expected !== null && normalized === expected;
 }
 
 export function createConsoleServer(
@@ -157,7 +186,7 @@ export function createConsoleServer(
       // for the container HEALTHCHECK, which holds no credential.
       const gated = url.pathname.startsWith("/api/");
       if (gated) {
-        if (!originAllowed(req)) {
+        if (!originAllowed(req, options.publicOrigin)) {
           res.statusCode = 403;
           res.end(
             JSON.stringify({ success: false, error: "cross-origin request refused" }),

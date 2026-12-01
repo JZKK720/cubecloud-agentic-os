@@ -65,7 +65,11 @@ function request(
  *  answers 404 (no renderer in the test tree) while still exercising the
  *  cookie bootstrap and the /shim.js route. */
 async function withKernel(
-  options: { authToken?: string | null; rendererRoot?: string | null },
+  options: {
+    authToken?: string | null;
+    rendererRoot?: string | null;
+    publicOrigin?: string | null;
+  },
   fn: (base: string) => Promise<void>,
 ): Promise<void> {
   const registry = new ConsoleRouteRegistry();
@@ -78,6 +82,7 @@ async function withKernel(
     rendererRoot:
       options.rendererRoot ?? join(tmpdir(), "console-kernel-test-no-renderer"),
     authToken: options.authToken ?? null,
+    publicOrigin: options.publicOrigin,
   });
   await new Promise<void>((resolve, reject) => {
     server.listen(0, "127.0.0.1", () => {
@@ -159,16 +164,76 @@ describe("console kernel transport security", () => {
     });
   });
 
-  it("accepts a same-origin POST with the correct token", async () => {
+  it("accepts the exact request origin with the correct token", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
-        headers: { "x-console-token": TOKEN, origin: base },
+        headers: {
+          "x-console-token": TOKEN,
+          origin: base,
+          "sec-fetch-site": "same-origin",
+        },
       });
       expect(res.status).toBe(200);
       expect(JSON.parse(res.body)).toMatchObject({ success: true });
     });
+  });
+
+  it("refuses a same-host origin on a different port", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          "x-console-token": TOKEN,
+          origin: "http://127.0.0.1:1",
+        },
+      });
+      expect(res.status).toBe(403);
+    });
+  });
+
+  it("refuses an exact origin with Sec-Fetch-Site: same-site", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          "x-console-token": TOKEN,
+          origin: base,
+          "sec-fetch-site": "same-site",
+        },
+      });
+      expect(res.status).toBe(403);
+    });
+  });
+
+  it("uses a configured public origin instead of the request Host", async () => {
+    await withKernel(
+      {
+        authToken: TOKEN,
+        publicOrigin: "https://console.example.test/",
+      },
+      async (base) => {
+        const configured = await request(`${base}/api/console/kernelHome`, {
+          method: "POST",
+          body: "[]",
+          headers: {
+            "x-console-token": TOKEN,
+            origin: "https://console.example.test",
+          },
+        });
+        expect(configured.status).toBe(200);
+
+        const requestDerived = await request(`${base}/api/console/kernelHome`, {
+          method: "POST",
+          body: "[]",
+          headers: { "x-console-token": TOKEN, origin: base },
+        });
+        expect(requestDerived.status).toBe(403);
+      },
+    );
   });
 
   it("keeps /health reachable without a token (container HEALTHCHECK)", async () => {

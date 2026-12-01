@@ -275,11 +275,14 @@ async function main(): Promise<void> {
     process.env.CONSOLE_KERNEL_TOKEN?.trim() ||
     randomBytes(32).toString("hex");
   const tokenGateEnabled = authToken.length > 0;
+  const publicOrigin =
+    process.env.CONSOLE_PUBLIC_ORIGIN?.trim() || null;
 
   const server = createConsoleServer(registry, {
     rendererRoot,
     pushSinks,
     authToken: tokenGateEnabled ? authToken : null,
+    publicOrigin,
     // AG-UI is the kernel's *edge* protocol: an external client drives a
     // turn over SSE. Backed by the same harness router the desktop chat path
     // uses, so a run answers instead of returning NO_TURN_SOURCE. Wired here

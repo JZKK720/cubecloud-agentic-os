@@ -97,6 +97,9 @@ services:
       # drive the HTTP surface from outside the browser; leave it unset for
       # the normal cookie-only path.
       CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
+      # Exact external browser origin when TLS or a reverse proxy fronts the
+      # kernel. If unset, Origin is matched to the request Host over HTTP.
+      CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-}
       # Where the kernel should find the agent runtime. A container's
       # loopback is its own, so the default 127.0.0.1:8642 resolves to
       # nothing and every AG-UI turn returns RUN_STARTED → RUN_FINISHED
