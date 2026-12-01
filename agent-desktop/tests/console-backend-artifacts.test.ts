@@ -74,6 +74,23 @@ describe("generated console-backend artifacts are not stale", () => {
     }
   });
 
+  it("generated-route-map.json records the Xerj and Foundry control routes", () => {
+    const map = committed("generated-route-map.json");
+    const byName = new Map<string, any>(
+      map.methods.map((m: any) => [m.name, m]),
+    );
+    for (const [name, channel] of [
+      ["xerjConfigRead", "xerj-config-read"],
+      ["xerjConfigSave", "xerj-config-save"],
+      ["helixFoundryStart", "helix-foundry-start"],
+      ["helixFoundryStop", "helix-foundry-stop"],
+    ] as const) {
+      const entry = byName.get(name);
+      expect(entry, `${name} missing from generated-route-map.json`).toBeDefined();
+      expect(entry.channel).toBe(channel);
+    }
+  });
+
   it("records the configured XERJ probe route", () => {
     const map = committed("generated-route-map.json");
     const entry = (map.methods as any[]).find(
