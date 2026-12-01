@@ -304,4 +304,6 @@ workspace-supervisor-status
 workspace-supervisor-stop
 write-soul
 write-user-profile
+xerj-config-read
+xerj-config-save
 xerj-probe

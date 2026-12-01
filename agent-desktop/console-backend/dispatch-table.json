@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T16:33:23.424Z",
+  "generatedAt": "2026-12-01T16:57:46.993Z",
   "totals": {
-    "handlers": 311,
-    "delegate": 218,
+    "handlers": 313,
+    "delegate": 220,
     "desktopOnly": 11,
     "manual": 82
   },
@@ -1592,6 +1592,20 @@
       "kind": "delegate",
       "fn": "probeXerj",
       "module": "./xerj-probe",
+      "sshDegrade": false
+    },
+    {
+      "channel": "xerj-config-read",
+      "kind": "delegate",
+      "fn": "readXerjPublicConfig",
+      "module": "./managed-apps/tools",
+      "sshDegrade": false
+    },
+    {
+      "channel": "xerj-config-save",
+      "kind": "delegate",
+      "fn": "saveXerjPublicConfig",
+      "module": "./managed-apps/tools",
       "sshDegrade": false
     },
     {

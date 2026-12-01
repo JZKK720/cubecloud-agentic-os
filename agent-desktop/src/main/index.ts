@@ -239,6 +239,11 @@ import {
 } from "./helix-foundry";
 import { createHelixFoundryApp } from "./managed-apps/helix-foundry";
 import {
+  readXerjPublicConfig,
+  saveXerjPublicConfig,
+  validateXerjConfigPatchInput,
+} from "./managed-apps/tools";
+import {
   runEvalSuite,
   DEFAULT_EVAL_CASES,
   type EvalReport,
@@ -3009,6 +3014,12 @@ function setupIPC(): void {
       rawUrl?: string | null,
       options?: XerjProbeOptions,
     ): Promise<XerjProbeResult> => probeXerj(rawUrl ?? null, options ?? {}),
+  );
+  ipcMain.handle("xerj-config-read", () => readXerjPublicConfig());
+  ipcMain.handle(
+    "xerj-config-save",
+    (_event, patch: unknown) =>
+      saveXerjPublicConfig(validateXerjConfigPatchInput(patch)),
   );
 
   // WeKnora RAG platform probe — row R6 (decision-core replan §D3.4).

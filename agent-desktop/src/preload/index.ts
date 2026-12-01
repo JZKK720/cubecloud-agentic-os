@@ -15,6 +15,10 @@ import type { LayaProbeResult } from "../main/laya-probe";
 import type { WeknoraProbeResult } from "../main/weknora-probe";
 import type { OpenVikingProbeResult } from "../main/openviking-probe";
 import type { AgentPromotionResult } from "../main/agent-bundle-compiler";
+import type {
+  XerjConfigPatch,
+  XerjPublicConfig,
+} from "../main/managed-apps/tools";
 import type { ProvisionResult } from "../main/cubecloud-agent-config";
 import type {
   GovernanceSurfacesResult,
@@ -1678,6 +1682,16 @@ const hermesAPI = {
   // Laya decision-engine probe — DM0.
   layaProbe: (): Promise<LayaProbeResult> =>
     ipcRenderer.invoke("laya-probe"),
+
+  xerjConfigRead: (): Promise<XerjPublicConfig> =>
+    ipcRenderer.invoke("xerj-config-read"),
+  xerjConfigSave: (
+    patch: XerjConfigPatch,
+  ): Promise<{
+    ok: boolean;
+    config?: XerjPublicConfig;
+    error?: string;
+  }> => ipcRenderer.invoke("xerj-config-save", patch),
 
   // XERJ probe — managed search/index surface.
   xerjProbe: (

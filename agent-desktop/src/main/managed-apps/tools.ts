@@ -94,6 +94,51 @@ export interface XerjConfigPatch {
   clearAuth?: boolean;
 }
 
+export function validateXerjConfigPatchInput(
+  input: unknown,
+): XerjConfigPatch {
+  if (
+    input === null ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    (Object.getPrototypeOf(input) !== Object.prototype &&
+      Object.getPrototypeOf(input) !== null)
+  ) {
+    throw new TypeError("XERJ config patch must be an object");
+  }
+
+  const patch = input as Record<string, unknown>;
+  const allowedFields = new Set(["baseUrl", "authHeader", "clearAuth"]);
+  if (
+    Reflect.ownKeys(patch).some(
+      (key) => typeof key !== "string" || !allowedFields.has(key),
+    )
+  ) {
+    throw new TypeError("XERJ config patch contains unsupported fields");
+  }
+
+  const validated: XerjConfigPatch = {};
+  if (Object.prototype.hasOwnProperty.call(patch, "baseUrl")) {
+    if (typeof patch.baseUrl !== "string") {
+      throw new TypeError("XERJ base URL must be a string");
+    }
+    validated.baseUrl = patch.baseUrl;
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "authHeader")) {
+    if (typeof patch.authHeader !== "string") {
+      throw new TypeError("XERJ authorization header must be a string");
+    }
+    validated.authHeader = patch.authHeader;
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "clearAuth")) {
+    if (typeof patch.clearAuth !== "boolean") {
+      throw new TypeError("XERJ clearAuth must be a boolean");
+    }
+    validated.clearAuth = patch.clearAuth;
+  }
+  return validated;
+}
+
 export function loadOpenVikingAppConfig(): OpenVikingAppConfig {
   const block = readAppBlock<Partial<OpenVikingAppConfig>>("openviking");
   return {

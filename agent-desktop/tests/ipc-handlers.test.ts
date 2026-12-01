@@ -5,6 +5,14 @@ import { join } from "path";
 const ROOT = join(__dirname, "..");
 const indexSrc = readFileSync(join(ROOT, "src/main/index.ts"), "utf-8");
 const preloadSrc = readFileSync(join(ROOT, "src/preload/index.ts"), "utf-8");
+const xerjToolsSrc = readFileSync(
+  join(ROOT, "src/main/managed-apps/tools.ts"),
+  "utf-8",
+);
+const genericBridgeSrc = readFileSync(
+  join(ROOT, "console-backend/generic-bridge.ts"),
+  "utf-8",
+);
 
 /**
  * Extract all IPC channel names registered in main/index.ts.
@@ -67,6 +75,8 @@ describe("New IPC handlers from v0.8/v0.9 features", () => {
     "discover-memory-providers",
     "helix-foundry-start",
     "helix-foundry-stop",
+    "xerj-config-read",
+    "xerj-config-save",
   ];
 
   for (const ch of newChannels) {
@@ -78,6 +88,45 @@ describe("New IPC handlers from v0.8/v0.9 features", () => {
       expect(preloadChannels).toContain(ch);
     });
   }
+});
+
+describe("XERJ config IPC boundary", () => {
+  it("imports the public config helpers and shared validator in main", () => {
+    expect(indexSrc).toContain("validateXerjConfigPatchInput,");
+    expect(indexSrc).toMatch(
+      /ipcMain\.handle\(\s*"xerj-config-read",\s*\(\)\s*=>\s*readXerjPublicConfig\(\),?\s*\);?/,
+    );
+    expect(indexSrc).toMatch(
+      /ipcMain\.handle\(\s*"xerj-config-save",[\s\S]*?saveXerjPublicConfig\(validateXerjConfigPatchInput\(patch\)\),?\s*\);/,
+    );
+  });
+
+  it("uses the shared validator in the kernel bridge", () => {
+    expect(genericBridgeSrc).toMatch(
+      /import \{\s*validateXerjConfigPatchInput,[\s\S]*?\} from "\.\.\/src\/main\/managed-apps\/tools\.ts";/,
+    );
+    expect(genericBridgeSrc).toContain(
+      "const patch = validateXerjConfigPatchInput(args[0]);",
+    );
+    expect(genericBridgeSrc).not.toMatch(
+      /function\s+validateXerj(?:Config)?PatchInput/,
+    );
+  });
+
+  it("allowlists only the documented config fields and primitive types", () => {
+    expect(xerjToolsSrc).toMatch(
+      /export function validateXerjConfigPatchInput\([\s\S]*?\): XerjConfigPatch/,
+    );
+    expect(xerjToolsSrc).toContain(
+      'new Set(["baseUrl", "authHeader", "clearAuth"])',
+    );
+    expect(xerjToolsSrc).toMatch(
+      /typeof patch\.baseUrl !== "string"[\s\S]*?typeof patch\.authHeader !== "string"[\s\S]*?typeof patch\.clearAuth !== "boolean"/,
+    );
+    expect(indexSrc).not.toMatch(
+      /function\s+validateXerj(?:Config)?PatchInput/,
+    );
+  });
 });
 
 // ─── Legacy handlers still present ──────────────────────

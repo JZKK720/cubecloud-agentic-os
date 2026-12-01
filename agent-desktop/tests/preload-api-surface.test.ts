@@ -98,6 +98,13 @@ describe("New APIs from v0.8/v0.9 features", () => {
     expect(typeMethods).toContain("xerjProbe");
   });
 
+  it("has XERJ config APIs", () => {
+    expect(preloadMethods).toContain("xerjConfigRead");
+    expect(preloadMethods).toContain("xerjConfigSave");
+    expect(typeMethods).toContain("xerjConfigRead");
+    expect(typeMethods).toContain("xerjConfigSave");
+  });
+
   it("has Helix Foundry lifecycle APIs", () => {
     expect(preloadMethods).toContain("helixFoundryStart");
     expect(preloadMethods).toContain("helixFoundryStop");

@@ -22,9 +22,8 @@ import { dirname, join, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import type { ConsoleRouteRegistry } from "./registry.ts";
 import type { ServerResponse } from "http";
-// Type-only: erased at compile time, so the kernel gains no runtime dependency
-// on these modules. `importMain` returns `Record<string, unknown>`, so the
-// Tier-C handlers below need the real signatures to cast against.
+// These bindings keep the kernel's dynamic main-module imports typed. The
+// XERJ boundary validator is the one runtime import shared with the desktop.
 import type {
   EverOsAddResult,
   EverOsConfig,
@@ -41,6 +40,11 @@ import type {
   HeadroomRetrieveResult,
   HeadroomStats,
 } from "../src/main/headroom.ts";
+import {
+  validateXerjConfigPatchInput,
+  type XerjConfigPatch,
+  type XerjPublicConfig,
+} from "../src/main/managed-apps/tools.ts";
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 const srcMain = resolve(moduleDir, "..", "src", "main");
@@ -262,6 +266,8 @@ export async function seedGenericBridge(
   // dispatch table has not observed yet, while skipping any capability the
   // loop already registered or claimed instead of double-registering.
   const EXPLICIT_BRIDGE_CHANNELS = [
+    "xerj-config-read",
+    "xerj-config-save",
     "helix-foundry-start",
     "helix-foundry-stop",
     "foundry-workspaces",
@@ -893,6 +899,23 @@ function manualHandler(
         desktopOnly: true,
         error: "skill triage needs an interactive decision; use the desktop build",
       });
+    case "xerj-config-read":
+      return async () => {
+        const tools = await importMain("./managed-apps/tools");
+        return (tools.readXerjPublicConfig as () => XerjPublicConfig)();
+      };
+    case "xerj-config-save":
+      return async (args: unknown[]) => {
+        const patch = validateXerjConfigPatchInput(args[0]);
+        const tools = await importMain("./managed-apps/tools");
+        return (tools.saveXerjPublicConfig as (
+          value: XerjConfigPatch,
+        ) => {
+          ok: boolean;
+          config?: XerjPublicConfig;
+          error?: string;
+        })(patch);
+      };
     // ── Helix Foundry lifecycle stays inside Agent Desktop ──
     case "helix-foundry-start":
     case "helix-foundry-stop":

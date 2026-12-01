@@ -9,6 +9,10 @@ import type {
   RuntimeProviderSnapshot,
   TaskOrchestratorSnapshot,
 } from "../shared/runtime-orchestration";
+import type {
+  XerjConfigPatch,
+  XerjPublicConfig,
+} from "../main/managed-apps/tools";
 
 interface ElectronAPI {
   process: {
@@ -1828,6 +1832,14 @@ interface HermesAPI {
   mooTasksSidecarClearLogs: () => Promise<unknown>;
   // Knowledge surface tool manifest.
   knowledgeToolManifest: () => Promise<unknown>;
+  xerjConfigRead: () => Promise<XerjPublicConfig>;
+  xerjConfigSave: (
+    patch: XerjConfigPatch,
+  ) => Promise<{
+    ok: boolean;
+    config?: XerjPublicConfig;
+    error?: string;
+  }>;
   // XERJ probe — managed search/index surface.
   xerjProbe: (
     rawUrl?: string | null,

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T16:33:23.520Z",
+  "generatedAt": "2026-12-01T16:57:46.898Z",
   "totals": {
-    "methods": 326,
-    "withChannel": 325,
+    "methods": 328,
+    "withChannel": 327,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1025,6 +1025,16 @@
     {
       "name": "layaProbe",
       "channel": "laya-probe",
+      "kind": "invoke"
+    },
+    {
+      "name": "xerjConfigRead",
+      "channel": "xerj-config-read",
+      "kind": "invoke"
+    },
+    {
+      "name": "xerjConfigSave",
+      "channel": "xerj-config-save",
       "kind": "invoke"
     },
     {

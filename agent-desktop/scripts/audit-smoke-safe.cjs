@@ -65,7 +65,7 @@ const readOnly = [
   "decision-audit-path",
   "get-swarm-messages", "list-swarm-agents",
   "laya-probe",
-  "openviking-probe", "weknora-probe", "xerj-probe",
+  "openviking-probe", "weknora-probe", "xerj-probe", "xerj-config-read",
   "workspace-agents-list", "workspace-console-url",
   "workspace-governance-elicitations", "workspace-governance-surfaces",
   // Foundry reads: docker inspect + volume list + four REST GETs.
@@ -116,7 +116,7 @@ const inStaging = [
   "workspace-provision-env",
   "workspace-supervisor-start", "workspace-supervisor-stop",
   // MCP config.yaml writes — side effects on the operator's profile.
-  "register-xerj-mcp",
+  "register-xerj-mcp", "xerj-config-save",
   // Device-grant credential lifecycle (RFC 8628). The token never crosses
   // the IPC boundary, but each verb does mutate the credential store.
   "workspace-device-authorize", "workspace-device-poll",
