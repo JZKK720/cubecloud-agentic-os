@@ -64,6 +64,7 @@ vi.mock("../Home/Home", () => ({
 }));
 
 import Layout from "./Layout";
+import { RUNTIME_CARDS } from "../RuntimeHub/catalog";
 
 function installHermesAPI(
   overrides: Partial<{
@@ -181,6 +182,12 @@ function navButton(label: string): HTMLButtonElement {
 }
 
 describe("Layout navigation", () => {
+  it("exposes Xerj and Helix Foundry through the Runtime Hub", () => {
+    expect(RUNTIME_CARDS.map((card) => card.view)).toEqual(
+      expect.arrayContaining(["xerj", "foundry"]),
+    );
+  });
+
   it("does not expose Office in the Agent Desktop sidebar", async () => {
     installHermesAPI();
 

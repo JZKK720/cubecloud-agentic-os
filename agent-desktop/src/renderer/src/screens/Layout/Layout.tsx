@@ -64,6 +64,8 @@ const Soul = lazy(() => import("../Soul/Soul"));
 const CodeGraph = lazy(() => import("../CodeGraph/CodeGraph"));
 const EverOS = lazy(() => import("../EverOS/EverOS"));
 const Headroom = lazy(() => import("../Headroom/Headroom"));
+const Xerj = lazy(() => import("../Xerj/Xerj"));
+const Foundry = lazy(() => import("../Foundry/Foundry"));
 const Swarm = lazy(() => import("../Swarm/Swarm"));
 const Knowledge = lazy(() => import("../Knowledge/Knowledge"));
 type View =
@@ -83,6 +85,8 @@ type View =
   | "codegraph"
   | "everos"
   | "headroom"
+  | "xerj"
+  | "foundry"
   | "knowledge"
   | "workspace"
   | "workspaceConsole"
@@ -641,6 +645,18 @@ function Layout({
         {visitedViews.has("headroom") && (
           <div style={paneStyle("headroom")}>
             <Headroom visible={view === "headroom"} />
+          </div>
+        )}
+
+        {visitedViews.has("xerj") && (
+          <div style={paneStyle("xerj")}>
+            <Xerj />
+          </div>
+        )}
+
+        {visitedViews.has("foundry") && (
+          <div style={paneStyle("foundry")}>
+            <Foundry />
           </div>
         )}
 

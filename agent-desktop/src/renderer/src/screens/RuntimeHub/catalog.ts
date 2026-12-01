@@ -37,6 +37,8 @@ export type RuntimePane =
   | "codegraph"
   | "everos"
   | "headroom"
+  | "xerj"
+  | "foundry"
   | "knowledge"
   | "workspace"
   | "workspaceConsole"
@@ -103,6 +105,13 @@ export const RUNTIME_GROUPS: RuntimeGroup[] = [
         titleKey: "headroom",
         descKey: "headroomDesc",
         installCommand: 'python -m pip install --user "headroom-ai[all]"',
+      },
+      { view: "xerj", icon: Database, titleKey: "xerj", descKey: "xerjDesc" },
+      {
+        view: "foundry",
+        icon: Database,
+        titleKey: "foundry",
+        descKey: "foundryDesc",
       },
       { view: "knowledge", icon: BookOpen, titleKey: "knowledge", descKey: "knowledgeDesc" },
     ],
