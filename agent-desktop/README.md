@@ -310,6 +310,62 @@ Local server discovery is loopback-only by default; LAN hosts are
 opt-in via the `extraHosts` argument in the renderer's
 `scanLocalServers` call.
 
+## Runtime support surfaces: Xerj and Helix Foundry
+
+**Xerj and Helix Foundry remain support surfaces, not chat runtimes.**
+They appear in the Runtime Hub for operator access, while the chat-runtime
+catalog remains Hermes, DeepSeek Harness, and Raven.
+
+### Xerj
+
+1. Open **Runtime → Xerj**.
+2. Set the **Base URL** (default:
+   `http://127.0.0.1:9200`) and, when required, the
+   **Authorization header**.
+3. Select **Save connection**. Leaving the authorization field empty
+   preserves a saved value; **Clear saved authorization** removes it.
+4. Select **Test connection** to probe the configured service and inspect
+   its version, cluster status, index count, and authorization note.
+5. Select **Install / re-register MCP** to install or refresh the local
+   `xerj mcp` entry with the saved connection settings, then use
+   **Open MCP screen** to inspect it.
+
+The Xerj binary and service are external to Agent Desktop. The desktop
+does not download, install, or start them; it only stores the connection
+configuration, probes the running service, and registers the MCP command.
+Install `xerj` on `PATH` and run the Xerj service separately before using
+this surface.
+
+### Helix Foundry
+
+For the desktop-managed standalone deployment:
+
+1. Make Docker available and open **Runtime → Helix Foundry**.
+2. Select **Start** to start the bundled `cubecloud-foundry` compose
+   project on a free loopback port.
+3. Use **Open UI** after discovery reports the site endpoint.
+4. Select **Stop** when finished. Stop uses `docker compose stop`, so the
+   containers, volumes, and stored connector credentials remain intact.
+
+The workspace, ontology, and connector inventory is read-only.
+
+`compose.stack.yaml` is a separate joined Compose project named
+`cubecloud-stack`; it is not an overlay for, or a component of, the
+existing `cc` project. Do not start it alongside an active `cc` project.
+Stop or replace the active `cc` deployment first, then the joined project can
+be started explicitly by an operator:
+
+```bash
+docker compose -f compose.stack.yaml -p cubecloud-stack up -d --wait
+```
+
+When `cubecloud-stack` is active, **Runtime → Helix Foundry** reports the
+deployment as **Joined / Attach-only**. The desktop-side attach can refresh
+and read inventory; **Open UI** opens the external Foundry site, which is
+outside that read-only attach. Start and Stop are hidden, and the desktop
+does not start, stop, switch, or migrate the joined project or the separate
+`cc` deployment.
+
 ## Optional sidecars (user-initiated, not bundled)
 
 - **CodeGraph** (`pip install codegraph` + `codegraph init`) — semantic

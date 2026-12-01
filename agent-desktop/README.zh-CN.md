@@ -181,6 +181,51 @@ Hermes 是默认对话路径。DeepSeek Harness 与 Raven 是可选通道，且�
 
 本地服务器发现默认仅限环回；LAN 主机需通过渲染端 `scanLocalServers` 调用的 `extraHosts` 参数显式启用。
 
+## Runtime 支持界面：Xerj 与 Helix Foundry
+
+**Xerj 和 Helix Foundry 仍是支持界面，不是对话运行时。**
+它们出现在运行时中心，供操作者直接访问；对话运行时目录仍仅包含 Hermes、DeepSeek Harness 和 Raven。
+
+### Xerj
+
+1. 打开 **运行时 → Xerj**。
+2. 设置**基础 URL**（默认 `http://127.0.0.1:9200`），并按需填写
+   **授权标头**。
+3. 选择**保存连接**。授权标头留空会保留已保存的值；选择**清除已保存的授权信息**会将其删除。
+4. 选择**测试连接**，探测已配置的服务，并查看版本、集群状态、索引数量和授权说明。
+5. 选择**安装 / 重新注册 MCP**，使用已保存的连接设置安装或刷新本地
+   `xerj mcp` 条目，再通过**打开 MCP 界面**检查结果。
+
+Xerj 二进制与服务位于 Agent Desktop 之外。桌面不会下载、安装或启动它们；桌面只保存连接配置、探测正在运行的服务并注册 MCP 命令。使用此界面前，请先将
+`xerj` 安装到 `PATH`，并单独启动 Xerj 服务。
+
+### Helix Foundry
+
+对于由桌面管理的独立部署：
+
+1. 确保 Docker 可用，然后打开 **运行时 → Helix Foundry**。
+2. 选择**启动**，在空闲的环回端口上启动随包附带的
+   `cubecloud-foundry` Compose 项目。
+3. 发现站点端点后，使用**打开界面**。
+4. 完成后选择**停止**。停止操作使用 `docker compose stop`，因此容器、
+   卷和已保存的连接器凭据都会保留。
+
+工作区、本体和连接器清单均为只读。
+
+`compose.stack.yaml` 是名为 `cubecloud-stack` 的独立联合 Compose 项目；
+它既不是现有 `cc` 项目的 overlay，也不是该项目的一部分。不要在 `cc`
+项目仍处于活动状态时启动它。必须先停止或替换活动的 `cc` 部署，然后由操作者显式启动联合项目：
+
+```bash
+docker compose -f compose.stack.yaml -p cubecloud-stack up -d --wait
+```
+
+`cubecloud-stack` 运行时，**运行时 → Helix Foundry** 会将部署报告为
+**已接入 / 仅连接**。桌面侧的连接只会刷新和读取清单；**打开界面**
+会打开外部 Foundry 站点，不属于这一只读连接。该模式不会显示“启动”或
+“停止”，桌面也不会启动、停止、切换或迁移该联合项目，更不会操作与之
+独立的 `cc` 部署。
+
 ## 可选 sidecar（由用户主动启用，不内置）
 
 - **CodeGraph**（`pip install codegraph` + `codegraph init`）— 语义代码智能路径。详见
