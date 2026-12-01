@@ -17,14 +17,16 @@ intelligence** — without coupling the workflow to a hosted wrapper or
 a single-vendor CLI.
 
 **Latest release: [v2.10.86](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)** —
-DeepSeek Harness as a fifth runtime lane (local-first Ollama default, operator MCP inventory projected into the runtime, optional API key exported to the child process), AG-UI served at `POST /api/ag-ui/run`, and the i18n renderer-key fix. Carries the v2.10.78 foundation unchanged: Swarm multi-agent screen, Knowledge Vault, IM channels, harness adapter framework, provider router, tool policy, memory service, auto-compaction, run queue, subagent infrastructure.
+Runtime consolidation (IronClaw and OpenClaw removed), the console kernel and
+joined compose stack, Helix Foundry, Vector → Loki observability, and the CI
+repairs that make the container image and Windows release artifacts publish.
 
 ## What the user sees
 
-- A **multi-runtime picker** on first launch — Hermes (default, port
-  8642), IronClaw (gateway-handoff, port 3231), and OpenClaw
-  (optional, port 18789). Runtime choice and provider choice are
-  separate decisions.
+- A **runtime picker** on first launch — Hermes (default, port 8642),
+  DeepSeek Harness (optional stdio lane), and Raven (optional 18792
+  WebSocket-RPC attach lane with its own WebUI on 18793). Runtime choice
+  and provider choice are separate decisions.
 - A **provider layer** that talks to local providers (Ollama, LM
   Studio, vLLM, llama.cpp, any OpenAI-compatible endpoint) and remote
   APIs (OpenAI, Anthropic, Google Gemini, Azure OpenAI, OpenRouter,
@@ -38,8 +40,6 @@ DeepSeek Harness as a fifth runtime lane (local-first Ollama default, operator M
   history, resume and cross-conversation search.
 - **Profile switching** — isolated per-profile providers, sessions,
   and state.
-- **Sandbox Tasks** screen (V2.10.65) for IronClaw WASM-sandbox
-  workflows.
 - **Swarm** screen (V2.10.78) — dispatch read-only subagents for
   research and analysis, with a live SVG topology graph showing agent
   status and message flow. Max 5 concurrent subagents.
@@ -61,7 +61,7 @@ DeepSeek Harness as a fifth runtime lane (local-first Ollama default, operator M
   [Skills ecosystem — 3 layers](#skills-ecosystem--3-layers) below.
 - **Auto-updater** via `electron-updater` pointing at this repo's
   GitHub Releases feed.
-- **i18n** — 9 locales wired through i18next.
+- **i18n** — 8 locales wired through i18next.
 
 ## Preview
 
@@ -128,38 +128,22 @@ for different audiences and serve different purposes.
 
 ### Layer 1 — Desktop-bundled (48 skills, ships in the asar)
 
-These are the skills visible in the **Skills → Browse** tab on first
-launch. They live at `agent-desktop/.agents/skills/<name>/SKILL.md`
-inside the packaged binary, so they are available offline from the
-moment the user installs the desktop.
+These are the 48 skills visible in **Skills → Browse**. They live at
+`agent-desktop/.agents/skills/<name>/SKILL.md` inside the packaged binary,
+so they are available offline from first launch.
 
-**5 new operator-targeted skills (V2.10.71):**
+The current bundle covers the surfaces the operator actually uses:
 
-| Skill              | When the operator should use it                                                                                                    |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `first-5-minutes`  | "I'm new", "where do I start", "just installed" — walks through picking a runtime, attaching a provider, running the first chat    |
-| `runtime-attach`   | "Runtime won't connect", "ECONNREFUSED 127.0.0.1:8642" — the 5 things to check when an attach fails (Hermes / IronClaw / OpenClaw) |
-| `models-page-scan` | "Models page doesn't see my Ollama", "health dot is red" — loopback scan, health probe, LAN opt-in                                 |
-| `sidecar-setup`    | "How do I install CodeGraph / EverOS / Headroom" — the 3 optional sidecars, opt-in per profile                                     |
-| `session-search`   | "Find my chat about X", "search past sessions" — SQLite FTS5 patterns, what it can and can't do                                    |
+| Category              | Representative skills                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| Runtime and workflow  | `sp-plan`, `sp-execute`, `sp-debug`, `sp-verify`, `sp-finish-branch`                  |
+| Autonomous execution  | `fable-mode`, `sp-parallel`, `sp-subagents`, `full-output-enforcement`                |
+| Engineering practices | `karpathy-guidelines`, `po-tdd`, `po-diagnose`, `gstack-qa`, `gstack-investigate`      |
+| Design and quality    | `design-taste-frontend`, `high-end-visual-design`, `industrial-brutalist-ui`           |
+| Image and brand       | `brandkit`, `image-to-code`, `imagegen-frontend-mobile`, `imagegen-frontend-web`      |
 
-**23 existing skills (kept from the runtime integration):**
-
-| Category              | Skills                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------- |
-| Runtime patterns      | `hermes-agent`, `hermes-imports`, `openclaw-persona-forge`                                    |
-| Engineering practices | `karpathy-guidelines`, `careful`, `continuous-learning-v2`, `learn`, `eval-harness`, `freeze` |
-| Electron-specific     | `electron-pro`, `windows-desktop-e2e`                                                         |
-| Design and quality    | `design-taste-frontend`                                                                       |
-| Workflow              | `plan-tune`, `wiki-conventions`, `kanban-task-shape`, `diff-overlay-writer`                   |
-| Meta-harnesses        | `agent-harness-construction`, `autonomous-agent-harness`, `agentic-engineering`               |
-| Tooling               | `markitdown-mcp`, `office-hours`, `investigate`                                               |
-
-The user can install any of these with one click. The 5 new
-operator-targeted skills are flagged in the Browse tab with
-`source: "bundled-desktop"` and a `source: "cubecloud"` tag in the
-frontmatter so the operator can tell which ones were written for the
-desktop vs upstream-adapted.
+The directory is the source of truth; the Browse tab reads the packaged
+frontmatter rather than a hard-coded list.
 
 ### Layer 2 — Hermes-bundled (installed when the runtime is installed)
 
@@ -250,9 +234,9 @@ them via PATH lookup and degrades gracefully if missing:
 
 | Component     | Purpose                                              | Install                              | Local-first? |
 | ------------- | ---------------------------------------------------- | ------------------------------------ | ------------ |
-| **Docker**    | Discover Hermes/IronClaw/OpenClaw runtime containers | [Docker Desktop](https://docker.com) | ✅           |
-| **IronClaw**  | WASM-sandbox gateway runtime (3rd core runtime)      | IronClaw's own installer             | ✅           |
-| **OpenClaw**  | Optional gateway runtime                             | `npm install -g openclaw@latest`     | ✅           |
+| **Docker**    | Discover supported runtime containers                | [Docker Desktop](https://docker.com) | ✅           |
+| **DeepSeek Harness** | Optional stdio runtime                          | DeepSeek Harness installer            | ✅           |
+| **Raven**     | Optional EverOS-backed attached lane                  | Raven's own installer                | ✅           |
 | **CodeGraph** | Code-structure graph (optional sidecar)              | Install `codegraph` binary on PATH   | ✅           |
 | **EverOS**    | Memory distill / cost watchdog / skill audit         | `pip install everos`                 | ✅           |
 | **Headroom**  | Context compression proxy + MCP                      | `pip install headroom-ai[proxy]`     | ✅           |
@@ -283,31 +267,34 @@ On first launch, the app:
 2. **Local mode:** checks whether the chosen runtime is already
    running; if not, runs the official installer with dependency
    resolution and progress tracking.
-3. **Remote / SSH mode:** prompts for the gateway URL, validates the
-   `/v1/models` endpoint over HTTPS, and skips the local install.
+3. **Remote / SSH mode:** prompts for the gateway URL and validates the
+   selected runtime's transport contract — HTTPS/SSE for Hermes,
+   WebSocket-RPC for Raven — then skips the local install.
 4. Prompts for the **provider** (local model endpoint or remote API)
    and stores the credential in the per-profile credential pool.
 5. Launches the main workspace once setup is complete.
 
-In local mode, chat requests go through `http://127.0.0.1:8642`
-(Hermes) or `http://127.0.0.1:3231` (IronClaw) with SSE streaming. In
-remote mode, the app talks to the configured remote URL with the
-same streaming protocol. The renderer parses the stream in real time,
-rendering tool progress, Markdown content, and token usage as it
-arrives.
+Hermes chat runs through the default HTTP/SSE gateway at
+`http://127.0.0.1:8642`. DeepSeek Harness is a child-process JSON-RPC
+stdio runtime, not an HTTP gateway. Raven attaches to its WebSocket-RPC
+gateway on 18792; it serves `/health`, `/auth`, and `/rpc`, so Raven's own
+WebUI on 18793 is the interactive chat surface. Remote Hermes mode uses
+the configured HTTPS or SSH-tunnel endpoint. The renderer only parses
+the transports that the selected runtime actually exposes.
 
 ## Supported runtimes and providers
 
 ### Runtime providers (3)
 
-| Runtime      | Role                              | Default port | Integration mode   |
-| ------------ | --------------------------------- | ------------ | ------------------ |
-| **Hermes**   | Default core runtime              | 8642         | `native-core`      |
-| **IronClaw** | WASM-sandbox gateway-handoff lane | 3231         | `optional-bridge`  |
-| **OpenClaw** | Optional future lane              | 18789        | `optional-runtime` |
+| Runtime            | Role                                      | Endpoint                  | Integration mode   |
+| ------------------ | ----------------------------------------- | ------------------------- | ------------------ |
+| **Hermes**         | Default HTTP/SSE chat runtime             | 127.0.0.1:8642            | `native-core`      |
+| **DeepSeek Harness** | Optional child-process stdio runtime     | JSON-RPC over `dsh --profile sdk` | `optional-stdio` |
+| **Raven**          | Optional EverOS-backed attached lane      | WebSocket RPC :18792; WebUI :18793 | `optional-gateway` |
 
-Hermes and IronClaw are the current lanes. OpenClaw is wired through
-the runtime picker but ships as an optional attach target.
+Hermes is the default chat path. DeepSeek Harness and Raven are optional
+lanes with different transports; they are not OpenAI-compatible aliases
+for Hermes.
 
 ### Provider types (loopback and remote)
 
@@ -421,10 +408,10 @@ contains the expected `node_modules/`, `out/main/index.js`, and
   (35 skills, mirrored to `~/.agents/skills/`)
 - **The runtime orchestration deep-dive** —
   [`../docs/handbook/ARCHITECTURE.md`](../docs/handbook/ARCHITECTURE.md#runtime-orchestration-deep)
-- **The Hermes / IronClaw / OpenClaw attach smokes** —
-  [`../docs/hermes-agent-attach.smoke.md`](../docs/hermes-agent-attach.smoke.md)
-  and
-  [`../docs/ironclaw-attach.smoke.md`](../docs/ironclaw-attach.smoke.md)
+- **The Hermes attach smoke** —
+  [`../docs/hermes-agent-attach.smoke.md`](../docs/hermes-agent-attach.smoke.md);
+  optional runtimes are covered by the current runtime catalog and its
+  orchestration tests.
 
 ## License
 

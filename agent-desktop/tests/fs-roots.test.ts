@@ -54,27 +54,26 @@ describe("symlink escape", () => {
     const base = mkdtempSync(join(tmpdir(), "fsroots-"));
     const inside = join(base, "inside");
     const outside = join(base, "outside");
-    mkdirSync(inside, { recursive: true });
-    mkdirSync(outside, { recursive: true });
-    writeFileSync(join(outside, "secret.txt"), "top secret");
-    const link = join(inside, "link.txt");
     try {
-      symlinkSync(join(outside, "secret.txt"), link);
-    } catch {
-      rmSync(base, { recursive: true, force: true });
-      return; // symlinks unavailable (needs privilege on Windows); skip
-    }
+      mkdirSync(inside, { recursive: true });
+      mkdirSync(outside, { recursive: true });
+      const outsideFile = join(outside, "secret.txt");
+      writeFileSync(outsideFile, "top secret");
 
-    const roots = allowedFsRoots(real(inside));
-    // The guard is applied to the REALPATH, which resolves to `outside`.
-    expect(roots.some((r) => real(outside).startsWith(r))).toBe(false);
-    expect(isInsideRoots(real(outside), roots)).toBe(false);
-    // The genuine file inside the root still passes. (The link itself
-    // resolves outside; use a real inside file for this half of the check.)
-    const insideFile = join(inside, "inside.txt");
-    writeFileSync(insideFile, "inside");
-    expect(isInsideRoots(real(insideFile), allowedFsRoots(real(inside)))).toBe(true);
-    rmSync(base, { recursive: true, force: true });
+      const link = join(inside, "outside-link");
+      symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
+
+      const roots = allowedFsRoots(real(inside));
+      const escapedFile = real(join(link, "secret.txt"));
+      expect(escapedFile).toBe(real(outsideFile));
+      expect(isInsideRoots(escapedFile, roots)).toBe(false);
+
+      const insideFile = join(inside, "inside.txt");
+      writeFileSync(insideFile, "inside");
+      expect(isInsideRoots(real(insideFile), roots)).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });
 

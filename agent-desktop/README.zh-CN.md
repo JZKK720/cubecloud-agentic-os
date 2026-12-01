@@ -11,22 +11,24 @@
 Cubecloud Agent Desktop 是一个原生 Electron 桌面应用，为单个操作者提供统一的控制面板，用于管理**运行时选择**、**提供者选择**、**技能**、**记忆**、**计划任务**和**可选的代码智能**——而不会将工作流绑定到托管包装层或单一供应商 CLI。
 
 **最新版本：[v2.10.86](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)** —
-MCP 注册表大修：Firecrawl 替换 Tavily（无密钥额度，可自托管），
-新增 SkillSpector 和 OpenKnowledge，Qdrant 默认使用本地 Docker（无需 API 密钥）。
+运行时整合（移除 IronClaw 与 OpenClaw）、console kernel 和联合 compose
+栈、Helix Foundry、Vector → Loki 可观测性，以及容器镜像和 Windows 发布
+产物的 CI 修复。
 
 ## 用户可见内容
 
-- 首次启动时的**多运行时选择器** — Hermes（默认，端口 8642）、IronClaw（网关交接，端口 3231）和 OpenClaw（可选，端口 18789）。运行时选择与提供者选择是相互独立的决策。
+- 首次启动时的**运行时选择器** — Hermes（默认，端口 8642）、
+  DeepSeek Harness（可选 stdio 通道）和 Raven（可选，18792 WebSocket-RPC
+  接入通道，自带 WebUI 位于 18793）。运行时选择与提供者选择是相互独立的决策。
 - **提供者层** — 与本地提供者（Ollama、LM Studio、vLLM、llama.cpp、任何 OpenAI 兼容端点）和远程 API（OpenAI、Anthropic、Google Gemini、Azure OpenAI、OpenRouter，以及操作者自己的网关）通信。
 - **模型页面** — 扫描 `127.0.0.1` 上的运行中本地服务器，并以单击方式提供 Ollama / LM Studio 建议，每张卡片带 30 秒探测间隔的健康点。
 - **对话界面** — 支持 SSE 流式传输、Markdown 渲染、语法高亮和令牌用量显示。
 - **会话管理** — 全文搜索（SQLite FTS5）、按日期分组的历史记录、跨对话恢复与搜索。
 - **配置文件切换** — 每个配置文件的提供者、会话和状态相互隔离。
-- **Sandbox Tasks 屏幕**（V2.10.65）— 用于 IronClaw WASM 沙盒工作流。
 - **可选 sidecar** — CodeGraph（语义代码智能）、EverOS（记忆 + harness）、Headroom（上下文压缩）— 全部由用户主动启用，不会静默安装。
 - **技能、记忆、计划任务、看板和方案** 面板 — 由用户控制的、可检视的 JSON 注册表支持。
 - **自动更新** — 通过 `electron-updater` 指向本仓库的 GitHub Releases feed。
-- **国际化** — 通过 i18next 支持 9 种语言环境。
+- **国际化** — 通过 i18next 支持 8 种语言环境。
 
 ## 预览
 
@@ -85,31 +87,20 @@ Skills 表面来自三个相互独立的技能树，各有不同的生命周期�
 
 ### 第 1 层 —— 桌面内置（48 个技能，随 asar 打包发布）
 
-这些是首次启动后可在 **Skills → Browse** 标签页看到的技能。它们位于打包后二进制内的 `agent-desktop/.agents/skills/<name>/SKILL.md`，因此从用户安装桌面的那一刻起，就可以在离线状态下使用。
+这些是 **Skills → Browse** 中的 48 个技能，位于打包后二进制内的
+`agent-desktop/.agents/skills/<name>/SKILL.md`，从首次启动起即可离线使用。
 
-**5 个新增的运维导向技能（V2.10.71）：**
+当前集合覆盖操作者实际会用到的工作面：
 
-| 技能 | 何时应使用 |
+| 类别 | 代表技能 |
 |---|---|
-| `first-5-minutes` | "我是新手"、"从哪里开始"、"刚装好" —— 引导完成选择运行时、挂载提供者、跑通第一次对话 |
-| `runtime-attach` | "运行时连不上"、"ECONNREFUSED 127.0.0.1:8642" —— attach 失败时排查的 5 件事（Hermes / IronClaw / OpenClaw） |
-| `models-page-scan` | "Models 页面看不到我的 Ollama"、"健康指示灯是红的" —— 回环扫描、健康探针、LAN 显式启用 |
-| `sidecar-setup` | "怎么装 CodeGraph / EverOS / Headroom" —— 3 个可选 sidecar，每个 profile 独立启用 |
-| `session-search` | "找到我关于 X 的对话"、"搜索历史会话" —— SQLite FTS5 模式，能做什么、不能做什么 |
+| 运行时与工作流 | `sp-plan`、`sp-execute`、`sp-debug`、`sp-verify`、`sp-finish-branch` |
+| 自主执行 | `fable-mode`、`sp-parallel`、`sp-subagents`、`full-output-enforcement` |
+| 工程实践 | `karpathy-guidelines`、`po-tdd`、`po-diagnose`、`gstack-qa`、`gstack-investigate` |
+| 设计与质量 | `design-taste-frontend`、`high-end-visual-design`、`industrial-brutalist-ui` |
+| 图像与品牌 | `brandkit`、`image-to-code`、`imagegen-frontend-mobile`、`imagegen-frontend-web` |
 
-**23 个已有技能（沿袭自运行时集成）：**
-
-| 类别 | 技能 |
-|---|---|
-| 运行时模式 | `hermes-agent`、`hermes-imports`、`openclaw-persona-forge` |
-| 工程实践 | `karpathy-guidelines`、`careful`、`continuous-learning-v2`、`learn`、`eval-harness`、`freeze` |
-| Electron 专属 | `electron-pro`、`windows-desktop-e2e` |
-| 设计与质量 | `design-taste-frontend` |
-| 工作流 | `plan-tune`、`wiki-conventions`、`kanban-task-shape`、`diff-overlay-writer` |
-| 元调度 | `agent-harness-construction`、`autonomous-agent-harness`、`agentic-engineering` |
-| 工具 | `markitdown-mcp`、`office-hours`、`investigate` |
-
-用户可以一键安装任意一项。5 个新增的运维导向技能会在 Browse 标签页上用 `source: "bundled-desktop"` 以及 frontmatter 中的 `source: "cubecloud"` 标记出来，方便运维区分哪些是为桌面写的、哪些是从上游适配的。
+目录本身是唯一事实源；Browse 标签页读取打包后的 frontmatter，不维护一份手写清单。
 
 ### 第 2 层 —— Hermes 内置（安装运行时后引入）
 
@@ -162,23 +153,26 @@ MCP 服务器不随包发布，桌面在 **MCP** 界面按需启用。启用后�
 
 1. 询问是在**本地**运行智能体（桌面在 `127.0.0.1:<port>` 上启动运行时）、通过 HTTPS 连接到**远程**网关，还是通过 SSH 隧道进行**SSH 转发**。
 2. **本地模式：** 检查所选运行时是否已在运行；若未运行，则执行官方安装程序，进行依赖解析与进度跟踪。
-3. **远程 / SSH 模式：** 提示输入网关 URL，通过 HTTPS 验证 `/v1/models` 端点，并跳过本地安装。
+3. **远程 / SSH 模式：** 提示输入网关 URL，并验证所选运行时实际暴露的传输约束——Hermes 使用 HTTPS/SSE，Raven 使用 WebSocket-RPC——随后跳过本地安装。
 4. 提示输入**提供者**（本地模型端点或远程 API），并将凭据存储于每配置文件的凭据池中。
 5. 设置完成后启动主工作区。
 
-在本地模式下，对话请求通过 SSE 流式传输走 `http://127.0.0.1:8642`（Hermes）或 `http://127.0.0.1:3231`（IronClaw）。在远程模式下，应用以同样的流式协议与配置的远程 URL 通信。渲染端实时解析流，呈现工具进度、Markdown 内容和令牌用量。
+Hermes 对话走默认 HTTP/SSE 网关 `http://127.0.0.1:8642`。DeepSeek
+Harness 是子进程 JSON-RPC stdio 运行时，不是 HTTP 网关。Raven 接入
+18792 的 WebSocket-RPC 网关；该网关提供 `/health`、`/auth` 与 `/rpc`，
+而 Raven 自己位于 18793 的 WebUI 才是交互式对话界面。渲染端只解析所选运行时真实暴露的传输。
 
 ## 支持的运行时与提供者
 
 ### 运行时提供者（3 个）
 
-| 运行时 | 角色 | 默认端口 | 集成模式 |
+| 运行时 | 角色 | 端点 | 集成模式 |
 |---|---|---|---|
-| **Hermes** | 默认核心运行时 | 8642 | `native-core` |
-| **IronClaw** | WASM 沙盒网关交接通道 | 3231 | `optional-bridge` |
-| **OpenClaw** | 可选未来通道 | 18789 | `optional-runtime` |
+| **Hermes** | 默认 HTTP/SSE 对话运行时 | 127.0.0.1:8642 | `native-core` |
+| **DeepSeek Harness** | 可选子进程 stdio 运行时 | `dsh --profile sdk` JSON-RPC | `optional-stdio` |
+| **Raven** | 可选 EverOS 后端接入通道 | WebSocket RPC :18792；WebUI :18793 | `optional-gateway` |
 
-Hermes 与 IronClaw 是当前通道。OpenClaw 已接入运行时选择器，但作为可选接入目标提供。
+Hermes 是默认对话路径。DeepSeek Harness 与 Raven 是可选通道，且使用不同传输；它们不是 Hermes 的 OpenAI 兼容别名。
 
 ### 提供者类型（环回与远程）
 
@@ -265,7 +259,7 @@ npm run verify:bundle
 - **活跃 / 暂存 / 镜像索引** — [`../docs/RETIRED_AND_LEGACY.md`](../docs/RETIRED_AND_LEGACY.md)
 - **技能生态** — [`../.agents/skills/README.md`](../.agents/skills/README.md)（35 个技能，镜像至 `~/.agents/skills/`）
 - **运行时编排深入文档** — [`../docs/handbook/ARCHITECTURE.md`](../docs/handbook/ARCHITECTURE.md#runtime-orchestration-deep)
-- **Hermes / IronClaw / OpenClaw 接入 smoke** — [`../docs/hermes-agent-attach.smoke.md`](../docs/hermes-agent-attach.smoke.md) 与 [`../docs/ironclaw-attach.smoke.md`](../docs/ironclaw-attach.smoke.md)
+- **Hermes 接入 smoke** — [`../docs/hermes-agent-attach.smoke.md`](../docs/hermes-agent-attach.smoke.md)；可选运行时由当前运行时目录及编排测试覆盖。
 
 ## 许可证
 

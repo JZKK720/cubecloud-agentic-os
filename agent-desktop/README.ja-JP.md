@@ -10,23 +10,25 @@
 
 Cubecloud Agent Desktop は、ネイティブの Electron デスクトップで、単一オペレーターに対し**ランタイム選択**、**プロバイダー選択**、**スキル**、**メモリ**、**スケジュール**、**オプションのコードインテリジェンス**を統合したコントロールプレーンを提供します。ホスト型ラッパーや単一ベンダ CLI にワークフローを縛り付けません。
 
-**最新リリース：[v2.10.73](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.73)** —
-MCP レジストリ刷新：Firecrawl が Tavily を置き換え（キーレス枠、セルフホスト可能）、
-SkillSpector と OpenKnowledge を追加、Qdrant はローカル Docker がデフォルト（API キー不要）。
+**最新リリース：[v2.10.86](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)** —
+ランタイム統合（IronClaw / OpenClaw の削除）、console kernel と compose スタック、
+Helix Foundry、Vector → Loki 可観測性、コンテナと Windows リリースの CI 修正を含みます。
 
 ## ユーザーに見えるもの
 
-- 初回起動時の**マルチラuntimeピッカー** — Hermes（デフォルト、ポート 8642）、IronClaw（ゲートウェイ引き渡し、ポート 3231）、OpenClaw（オプション、ポート 18789）。ランタイム選択とプロバイダー選択は独立した決定です。
+- 初回起動時の**ランタイムピッカー** — Hermes（デフォルト、ポート 8642）、
+  DeepSeek Harness（オプションの stdio レーン）、Raven（18792 の
+  WebSocket-RPC、WebUI は 18793）の各レーンから選択。ランタイムとプロバイダーは
+  別々に選びます。
 - **プロバイダーレイヤー** — ローカルプロバイダー（Ollama、LM Studio、vLLM、llama.cpp、あらゆる OpenAI 互換エンドポイント）とリモート API（OpenAI、Anthropic、Google Gemini、Azure OpenAI、OpenRouter、その他オペレーター独自のゲートウェイ）に接続。
 - **Models ページ** — `127.0.0.1` 上のローカルサーバーをスキャンし、Ollama / LM Studio をワンクリックで提案。各カードに 30 秒間隔のプローブによるヘルスドットを表示。
 - **チャット UI** — SSE ストリーミング、Markdown レンダリング、シンタックスハイライト、トークン使用量のフッター表示。
 - **セッション管理** — 全文検索（SQLite FTS5）、日付グルーピング履歴、会話横断の復元と検索。
 - **プロファイル切替** — プロバイダー、セッション、状態をプロファイルごとに分離。
-- **Sandbox Tasks 画面**（V2.10.65） — IronClaw WASM サンドボックスワークフロー向け。
 - **オプション sidecar** — CodeGraph（セマンティックコード解析）、EverOS（メモリ + ハーネス）、Headroom（コンテキスト圧縮）。いずれもユーザー主導で有効化し、サイレントインストールはしません。
 - **スキル、メモリ、スケジュール、カンバン、プラン**の各画面 — ユーザーが確認できる JSON レジストリで支えられています。
 - **自動アップデータ** — `electron-updater` 経由で本リポジトリの GitHub Releases フィードを参照。
-- **i18n** — i18next により 9 ロケールを配線。
+- **i18n** — i18next により 8 ロケールを配線。
 
 ## プレビュー
 
@@ -85,31 +87,21 @@ Skills サーフェスは、互いに独立した 3 つのスキルツリーか�
 
 ### 第 1 層 —— デスクトップ内蔵（48 スキル、asar に同梱）
 
-これらは初回起動時に **Skills → Browse** タブに表示されるスキルです。パッケージ済みバイナリ内の `agent-desktop/.agents/skills/<name>/SKILL.md` に置かれているため、ユーザーがデスクトップをインストールした瞬間からオフラインで利用可能です。
+**Skills → Browse** には 48 スキルが表示されます。各スキルはパッケージ内の
+`agent-desktop/.agents/skills/<name>/SKILL.md` に置かれ、初回起動からオフラインで利用できます。
 
-**5 件の新規運用者向けスキル（V2.10.71）：**
+現行バンドルは実際に使われる作業面をカバーします。
 
-| スキル | 運用者が使うべき場面 |
+| カテゴリ | 代表スキル |
 |---|---|
-| `first-5-minutes` | 「初めてです」「どこから始めればいいですか」「インストールしたばかりです」—— ランタイム選択、プロバイダ接続、初回チャットまでの手順 |
-| `runtime-attach` | 「ランタイムが繋がらない」「ECONNREFUSED 127.0.0.1:8642」—— attach 失敗時に確認すべき 5 項目（Hermes / IronClaw / OpenClaw） |
-| `models-page-scan` | 「Models ページに Ollama が出てこない」「ヘルスランプが赤い」—— ループバックスキャン、ヘルスプローブ、LAN オプトイン |
-| `sidecar-setup` | 「CodeGraph / EverOS / Headroom の入れ方」—— 任意の 3 つの sidecar、profile ごとにオプトイン |
-| `session-search` | 「X に関する自分のチャットを探したい」「過去のセッションを検索」—— SQLite FTS5 のパターン、できること／できないこと |
+| ランタイムとワークフロー | `sp-plan`、`sp-execute`、`sp-debug`、`sp-verify`、`sp-finish-branch` |
+| 自律実行 | `fable-mode`、`sp-parallel`、`sp-subagents`、`full-output-enforcement` |
+| エンジニアリング | `karpathy-guidelines`、`po-tdd`、`po-diagnose`、`gstack-qa`、`gstack-investigate` |
+| デザインと品質 | `design-taste-frontend`、`high-end-visual-design`、`industrial-brutalist-ui` |
+| 画像とブランド | `brandkit`、`image-to-code`、`imagegen-frontend-mobile`、`imagegen-frontend-web` |
 
-**既存の 23 スキル（ランタイム統合から引き継ぎ）：**
-
-| カテゴリ | スキル |
-|---|---|
-| ランタイムパターン | `hermes-agent`、`hermes-imports`、`openclaw-persona-forge` |
-| エンジニアリング習慣 | `karpathy-guidelines`、`careful`、`continuous-learning-v2`、`learn`、`eval-harness`、`freeze` |
-| Electron 専用 | `electron-pro`、`windows-desktop-e2e` |
-| デザインと品質 | `design-taste-frontend` |
-| ワークフロー | `plan-tune`、`wiki-conventions`、`kanban-task-shape`、`diff-overlay-writer` |
-| メタハーネス | `agent-harness-construction`、`autonomous-agent-harness`、`agentic-engineering` |
-| ツール | `markitdown-mcp`、`office-hours`、`investigate` |
-
-ユーザーはこれらを 1 クリックでインストールできます。新規 5 件の運用者向けスキルは Browse タブで `source: "bundled-desktop"` フラグと frontmatter の `source: "cubecloud"` タグが表示され、デスクトップ向けに新規執筆されたか上流由来かを区別できます。
+ディレクトリが唯一の事実源で、Browse タブは手書きリストではなく
+パッケージ済み frontmatter を読み取ります。
 
 ### 第 2 層 —— Hermes 内蔵（ランタイム導入時に追加）
 
@@ -123,25 +115,28 @@ Hermes ランタイムをインストールすると（初回ローカル導入�
 
 ## インストール
 
-最新の安定版インストーラーは **v2.10.73** です。公開先：
-<https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.73>。
+最新の安定版インストーラーは **v2.10.86** です。公開先：
+<https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86>。
 過去のリリースは
 [Releases ページ](https://github.com/JZKK720/cubecloud-agentic-os/releases)
-に掲載。v0.6.0 と v0.6.1 は廃止済みの `apps/desktop-shell/` ラッパーツリーからビルドされたため、プレリリースとしてマークされています。**v2.10.73 以降を使用してください**。
+に掲載。v0.6.0 と v0.6.1 は廃止済みの `apps/desktop-shell/` ラッパーツリーからビルドされたため、プレリリースとしてマークされています。**v2.10.86 以降を使用してください**。
 
 ### Windows
 
-[v2.10.73 リリース](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.73)
-から `cubecloud-agent-desktop-2.10.73-setup.exe` をダウンロードして実行してください。NSIS インストーラーはユーザーごとにワンクリックで、Windows の「プログラムと機能」に `cubecloud-agent-desktop` を登録します。
+[v2.10.86 リリース](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)
+から `cubecloud-agent-desktop-2.10.86-setup.exe` をダウンロードして実行してください。NSIS インストーラーはユーザーごとにワンクリックで、Windows の「プログラムと機能」に `cubecloud-agent-desktop` を登録します。
 
 > **Windows ユーザーへ：** インストーラーはコード署名されていません。Windows SmartScreen が初回起動時に警告を表示します。**詳細情報** → **実行** をクリックしてください。コード署名は既知のフォローアップ項目です。企業証明書を含む OEM ビルドパスは
 > [`../docs/legal/COMMERCIAL_LICENSE.md`](../docs/legal/COMMERCIAL_LICENSE.md) を参照してください。
 
-インストーラーを避けたい場合は `cubecloud-agent-desktop-2.10.73-portable.exe` をダウンロードしてください。インストール不要の単一ファイル版です。
+インストーラーを避けたい場合は `cubecloud-agent-desktop-2.10.86-portable.exe` をダウンロードしてください。インストール不要の単一ファイル版です。
 
 ### macOS / Linux
 
-`electron-builder` は macOS（`.dmg`）と Linux（`.deb`、`.rpm`、`.AppImage`、`.snap`）ターゲットを生成できますが、本リポジトリの CI パイプラインは現時点で Windows アーティファクトのみを出力します。マルチプラットフォーム CI はフォローアップであり、App Store Connect、コード署名、Linux ストアの資格情報をリポジトリ設定に追加する必要があります。
+v2.10.82 以降、macOS / Linux のリリースジョブは削除されています。Apple の
+公証と Linux の署名資格情報が本リポジトリにないため、失敗を残し続けるより
+Windows のみの配布に切り替えました。`build:mac` と Linux のリリースターゲットは
+現在サポートされません。
 
 ## 仕組み
 
@@ -149,23 +144,30 @@ Hermes ランタイムをインストールすると（初回ローカル導入�
 
 1. エージェントを**ローカル**で実行するか（`127.0.0.1:<port>` でランタイムを起動）、HTTPS 経由で**リモート**ゲートウェイに接続するか、SSH トンネルで**SSH フォワード**するかを尋ねます。
 2. **ローカルモード：** 選択したランタイムが既に動作しているかを確認します。動作していない場合は、依存関係解決と進捗表示付きで公式インストーラーを実行します。
-3. **リモート / SSH モード：** ゲートウェイ URL の入力を求め、HTTPS 経由で `/v1/models` エンドポイントを検証し、ローカルインストールをスキップします。
+3. **リモート / SSH モード：** ゲートウェイ URL の入力を求め、選択した
+   ランタイムの実際の転送契約（Hermes は HTTPS/SSE、Raven は
+   WebSocket-RPC）を検証し、ローカルインストールをスキップします。
 4. **プロバイダー**（ローカルモデルエンドポイントまたはリモート API）の入力を求め、認証情報をプロファイル単位の資格情報プールに保存します。
 5. セットアップ完了後にメインワークスペースを起動します。
 
-ローカルモードでは、チャットリクエストは SSE ストリーミングで `http://127.0.0.1:8642`（Hermes）または `http://127.0.0.1:3231`（IronClaw）へ送られます。リモートモードでは、同じストリーミングプロトコルで設定されたリモート URL と通信します。レンダラーはストリームをリアルタイムで解析し、ツールの進捗、Markdown コンテンツ、トークン使用量を順次描画します。
+Hermes のチャットは既定の HTTP/SSE ゲートウェイ
+`http://127.0.0.1:8642` を使います。DeepSeek Harness は HTTP ゲートウェイではなく、
+子プロセスの JSON-RPC stdio ランタイムです。Raven は 18792 の
+WebSocket-RPC に接続し、18793 の独自 WebUI が対話画面になります。
+レンダラーは選択したランタイムが実際に公開する転送方式だけを解析します。
 
 ## サポートされるランタイムとプロバイダー
 
 ### ランタイムプロバイダー（3 種類）
 
-| ランタイム | 役割 | デフォルトポート | 統合モード |
+| ランタイム | 役割 | エンドポイント | 統合モード |
 |---|---|---|---|
-| **Hermes** | デフォルトのコアランタイム | 8642 | `native-core` |
-| **IronClaw** | WASM サンドボックスゲートウェイ引き渡しレーン | 3231 | `optional-bridge` |
-| **OpenClaw** | オプションの将来レーン | 18789 | `optional-runtime` |
+| **Hermes** | 既定の HTTP/SSE チャットランタイム | 127.0.0.1:8642 | `native-core` |
+| **DeepSeek Harness** | オプションの子プロセス stdio ランタイム | `dsh --profile sdk` JSON-RPC | `optional-stdio` |
+| **Raven** | オプションの EverOS バックエンド接続レーン | WebSocket RPC :18792、WebUI :18793 | `optional-gateway` |
 
-Hermes と IronClaw が現在のレーンです。OpenClaw はランタイムピッカーから選択可能ですが、オプションのアタッチターゲットとして提供されます。
+Hermes が既定のチャット経路です。DeepSeek Harness と Raven は異なる転送方式を使う
+オプションレーンであり、Hermes の OpenAI 互換別名ではありません。
 
 ### プロバイダー種別（ループバック / リモート）
 
@@ -250,7 +252,8 @@ npm run verify:bundle
 - **ライブ / スクラッチパッド / ミラー索引** — [`../docs/RETIRED_AND_LEGACY.md`](../docs/RETIRED_AND_LEGACY.md)
 - **スキルエコシステム** — [`../.agents/skills/README.md`](../.agents/skills/README.md)（35 個のスキル、`~/.agents/skills/` にミラー）
 - **ランタイムオーケストレーション詳細** — [`../docs/handbook/ARCHITECTURE.md`](../docs/handbook/ARCHITECTURE.md#runtime-orchestration-deep)
-- **Hermes / IronClaw / OpenClaw アタッチ smoke** — [`../docs/hermes-agent-attach.smoke.md`](../docs/hermes-agent-attach.smoke.md) と [`../docs/ironclaw-attach.smoke.md`](../docs/ironclaw-attach.smoke.md)
+- **Hermes 接続 smoke** — [`../docs/hermes-agent-attach.smoke.md`](../docs/hermes-agent-attach.smoke.md)。
+  オプションランタイムは現行のランタイムカタログとオーケストレーションテストで検証します。
 
 ## ライセンス
 
