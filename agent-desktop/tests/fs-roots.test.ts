@@ -69,10 +69,11 @@ describe("symlink escape", () => {
     // The guard is applied to the REALPATH, which resolves to `outside`.
     expect(roots.some((r) => real(outside).startsWith(r))).toBe(false);
     expect(isInsideRoots(real(outside), roots)).toBe(false);
-    // The genuine file inside the root still passes.
-    expect(isInsideRoots(real(join(inside, "link.txt")), allowedFsRoots(real(outside)))).toBe(
-      false,
-    );
+    // The genuine file inside the root still passes. (The link itself
+    // resolves outside; use a real inside file for this half of the check.)
+    const insideFile = join(inside, "inside.txt");
+    writeFileSync(insideFile, "inside");
+    expect(isInsideRoots(real(insideFile), allowedFsRoots(real(inside)))).toBe(true);
     rmSync(base, { recursive: true, force: true });
   });
 });
