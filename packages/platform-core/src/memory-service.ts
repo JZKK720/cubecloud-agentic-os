@@ -57,6 +57,15 @@ export interface MemoryService {
   history(id: string): MemoryEntry[];
   /** Clear all entries. */
   clear(): void;
+  /**
+   * Hydrate the service from persisted entries (e.g. the flat memory file).
+   *
+   * Required by the adoption plan (P4) and previously missing: without it the
+   * service could only ever hold what it captured in this process, so it could
+   * not back a store that outlives a restart. Replaces the in-memory set;
+   * history is preserved for ids that survive.
+   */
+  restore(entries: MemoryEntry[]): void;
 }
 
 // ── normalizeEntryText ─────────────────────────────────────
@@ -211,6 +220,26 @@ export function createMemoryService(
     clear() {
       _entries = [];
       _history.clear();
+    },
+
+    restore(entries: MemoryEntry[]) {
+      // Defensive copy — callers often pass a parsed array they keep using.
+      const incoming = Array.isArray(entries) ? entries : [];
+      _entries = incoming.slice(-config.maxEntries).map((e, i) => ({
+        id: e.id || `mem-restored-${Date.now()}-${i}`,
+        content: e.content ?? "",
+        label: e.label ?? "",
+        createdAt: typeof e.createdAt === "number" ? e.createdAt : Date.now(),
+        revision: e.revision || `r1-${Date.now()}-${i}`,
+      }));
+      // Keep the monotonic counter ahead of anything restored, so a later
+      // capture cannot collide with a restored id.
+      _seq = Math.max(_seq, _entries.length);
+      // Drop history for ids that no longer exist.
+      const live = new Set(_entries.map((e) => e.id));
+      for (const id of [..._history.keys()]) {
+        if (!live.has(id)) _history.delete(id);
+      }
     },
   };
 }

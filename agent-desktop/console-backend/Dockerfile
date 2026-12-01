@@ -40,6 +40,13 @@
 # while transforming src/main/*.
 FROM node:24-alpine AS renderer-builder
 WORKDIR /build
+# better-sqlite3 is a native module. Its prebuilt binary is fetched from GitHub,
+# and when that fetch times out npm falls back to `node-gyp rebuild`, which needs
+# a toolchain the alpine image does not ship. Without these three packages a
+# flaky network fails the whole image build at `npm rebuild better-sqlite3`
+# (measured twice on 2026-11-03). With them the fallback compiles and the build
+# stops depending on that download succeeding.
+RUN apk add --no-cache python3 make g++
 # Root workspace install FIRST: it creates the
 # node_modules/@cubecloud/platform-core workspace symlink that
 # src/main/* imports. electron-vite build compiles main+preload too, so
@@ -73,6 +80,24 @@ RUN cd agent-desktop && npm exec electron-vite build \
 # ── runtime ─────────────────────────────────────────────────────────
 FROM node:24-alpine AS runtime
 WORKDIR /app
+
+# openssh-client: the kernel drives SSH through the `ssh` binary (`ssh-remote.ts`
+# spawns it; there is no ssh2 npm dependency), so without this the entire
+# remote-mode branch of Settings has nothing to call. The handlers that
+# delegate straight to a local function then read and write the LOCAL profile
+# while the operator's connection mode says ssh — which reads as "Settings is
+# broken". Measured 2026-11-03: the image had no `ssh`, so `conn.mode === "ssh"`
+# was honoured only by the Electron shell.
+RUN apk add --no-cache openssh-client
+
+# The profile directory must exist in the image and be owned by the runtime uid.
+# Docker initialises a NAMED VOLUME from the image path, ownership included, so
+# this single line is what makes `console-data` writable. Without it Docker
+# creates the volume empty and root-owned (0755); the container runs as
+# 1000:1000 and every write fails with EACCES — which surfaces as Settings
+# silently refusing to save and `setLocale` returning 500 at boot. Measured
+# 2026-11-03 on a fresh stack.
+RUN mkdir -p /data/hermes && chown -R 1000:1000 /data/hermes
 
 # Sources the kernel imports (Electron-free families + shared contracts),
 # the kernel itself, and the built browser shell.

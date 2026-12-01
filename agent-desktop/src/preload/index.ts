@@ -1685,6 +1685,51 @@ const hermesAPI = {
   // Laya decision-engine probe — DM0.
   layaProbe: (): Promise<LayaProbeResult> =>
     ipcRenderer.invoke("laya-probe"),
+
+  // XERJ probe — managed search/index surface.
+  xerjProbe: (
+    rawUrl?: string | null,
+    options?: { authHeader?: string | null },
+  ): Promise<{
+    reachable: boolean;
+    baseUrl: string;
+    version: string | null;
+    clusterStatus: string | null;
+    indexCount: number | null;
+    authNote: string | null;
+    error: string | null;
+    scannedAt: string;
+  }> => ipcRenderer.invoke("xerj-probe", rawUrl, options),
+
+  // Helix Foundry sidecar. `inspect` answers "is it running"; `inventory`
+  // asks the API for the ontology itself (owner, workspace, ontology count,
+  // connector kinds).
+  helixFoundryInspect: (): Promise<{
+    state: "running" | "stopped" | "no-docker";
+    project: string;
+    containers: Array<{
+      service: string;
+      image: string;
+      state: string;
+      status: string;
+    }>;
+    imagePinned: boolean;
+    detail: string;
+    error: string | null;
+    scannedAt: string;
+  }> => ipcRenderer.invoke("helix-foundry-inspect"),
+  helixFoundryInventory: (): Promise<{
+    ok: boolean;
+    data: {
+      dataAccess: string;
+      owner?: string;
+      workspaceId?: string;
+      ontologyCount?: number | null;
+      connectorKinds?: string[];
+      detail?: string;
+    } | null;
+    error: string | null;
+  }> => ipcRenderer.invoke("helix-foundry-inventory"),
   layaMcpRegistration: (): Promise<{
     name: string;
     command: string;
@@ -2027,6 +2072,67 @@ const hermesAPI = {
     summary: string;
   }> => ipcRenderer.invoke("eval-run", options),
 
+  // Workspace device-authorization sign-in. The access/refresh tokens stay in
+  // the main process; only the short-lived grant handle crosses this surface.
+  workspaceDeviceAuthorize: (
+    rawUrl: string | null,
+  ): Promise<{
+    success: boolean;
+    deviceCode: string | null;
+    userCode: string | null;
+    verificationUri: string | null;
+    verificationUriComplete: string | null;
+    expiresIn: number;
+    interval: number;
+    reason?: string;
+    error?: string;
+  }> => ipcRenderer.invoke("workspace-device-authorize", rawUrl),
+  workspaceDevicePoll: (
+    rawUrl: string | null,
+    options: { deviceCode: string; interval: number; expiresIn: number },
+  ): Promise<{
+    success: boolean;
+    polls: number;
+    reason?: string;
+    expiresAt: number | null;
+  }> => ipcRenderer.invoke("workspace-device-poll", rawUrl, options),
+  workspaceCredentialStatus: (
+    rawUrl: string | null,
+  ): Promise<{
+    signedIn: boolean;
+    origin: string | null;
+    expiresAt: number | null;
+    storePath: string;
+  }> => ipcRenderer.invoke("workspace-credential-status", rawUrl),
+  workspaceCredentialRefresh: (
+    rawUrl: string | null,
+  ): Promise<{ success: boolean; reason?: string; expiresAt: number | null }> =>
+    ipcRenderer.invoke("workspace-credential-refresh", rawUrl),
+  workspaceCredentialSignOut: (
+    rawUrl: string | null,
+  ): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke("workspace-credential-sign-out", rawUrl),
+
+  // Helix Foundry API passthrough (workspace, ontology, connector catalog).
+  foundryWorkspaces: (): Promise<
+    | { ok: true; workspaces: Array<{ workspaceId: string; role: string }>; owner: string }
+    | { ok: false; error: string }
+  > => ipcRenderer.invoke("foundry-workspaces"),
+  foundryOntologies: (
+    workspaceId: string,
+  ): Promise<
+    | { ok: true; ontologies: unknown[]; nextPageToken: string }
+    | { ok: false; error: string }
+  > => ipcRenderer.invoke("foundry-ontologies", workspaceId),
+  foundryConnectorKinds: (
+    workspaceId: string,
+  ): Promise<{ ok: true; kinds: string[] } | { ok: false; error: string }> =>
+    ipcRenderer.invoke("foundry-connector-kinds", workspaceId),
+  foundryGet: (
+    path: string,
+  ): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> =>
+    ipcRenderer.invoke("foundry-get", path),
+
   // Skill sharing via git URL. Clones the repo, scans with
   // SkillSpector, copies to the profile skills directory.
   skillInstallGit: (
@@ -2368,6 +2474,10 @@ const hermesAPI = {
     profile?: string,
   ): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("remove-mcp-server", name, profile),
+  registerXerjMcp: (
+    profile?: string,
+  ): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke("register-xerj-mcp", profile),
 
   probeMcpServer: (entry: { name: string; type: string; detail: string }) =>
     ipcRenderer.invoke("probe-mcp-server", entry),

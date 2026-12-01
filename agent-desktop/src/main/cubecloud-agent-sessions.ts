@@ -66,6 +66,13 @@ export interface WorkspaceSessionListResult {
   data: WorkspaceSessionSummary[];
   hasMore: boolean;
   error?: string;
+  /** HTTP status when the request reached the server, else null. The renderer
+   *  classifies on this: a 401 and a 500 are different operator actions, and
+   *  `success:false` alone cannot tell them apart. */
+  status?: number | null;
+  /** `classifyWorkspaceResponse` vocabulary, computed main-side so the renderer
+   *  cannot re-derive it differently. */
+  reason?: WorkspaceResponseClass;
 }
 
 export interface WorkspaceAgentBundle {
@@ -80,6 +87,10 @@ export interface WorkspaceAgentListResult {
   data: WorkspaceAgentBundle[];
   hasMore: boolean;
   error?: string;
+  /** See `WorkspaceSessionListResult.status`. */
+  status?: number | null;
+  /** See `WorkspaceSessionListResult.reason`. */
+  reason?: WorkspaceResponseClass;
 }
 
 /** R1 — the three-way join result for the operator's registry view. */
@@ -94,12 +105,15 @@ export interface WorkspaceInventoryReconciliation {
   workspaceOnly: string[];
 }
 
+import { classifyWorkspaceResponse, type WorkspaceResponseClass } from "./workspace-client";
+
 function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
 async function fetchJson(
   url: string,
+  authHeaders?: Record<string, string> | null,
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -107,7 +121,7 @@ async function fetchJson(
     const res = await fetch(url, {
       method: "GET",
       signal: controller.signal,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", ...(authHeaders ?? {}) },
     });
     const body: unknown = res.ok
       ? await res.json().catch(() => ({}))
@@ -190,6 +204,7 @@ function normalizeItem(raw: Record<string, unknown>): WorkspaceSessionItem {
 export async function listWorkspaceSessions(
   baseUrl: string,
   options: { limit?: number; searchQuery?: string; kind?: "default" | "sub_agent" | "any" } = {},
+  authHeaders?: Record<string, string> | null,
 ): Promise<WorkspaceSessionListResult> {
   const params = new URLSearchParams();
   params.set("limit", String(options.limit ?? LIST_PAGE_SIZE));
@@ -198,12 +213,18 @@ export async function listWorkspaceSessions(
   try {
     const { ok, status, body } = await fetchJson(
       `${trimTrailingSlash(baseUrl)}/v1/sessions?${params.toString()}`,
+      authHeaders,
     );
     if (!ok || typeof body !== "object" || body === null) {
+      // Carry the status AND its classification so the renderer can branch on
+      // cause. Losing them here is what made an expired credential render as
+      // "No sessions reported."
       return {
         success: false,
         data: [],
         hasMore: false,
+        status,
+        reason: classifyWorkspaceResponse(ok ? 200 : status),
         error: `HTTP ${status} from /v1/sessions`,
       };
     }
@@ -211,6 +232,8 @@ export async function listWorkspaceSessions(
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return {
       success: true,
+      status: 200,
+      reason: "ok" as const,
       data: rows.map(normalizeSession).filter((s) => s.id.length > 0),
       hasMore: (body as Record<string, unknown>).has_more === true,
     };
@@ -219,6 +242,8 @@ export async function listWorkspaceSessions(
       success: false,
       data: [],
       hasMore: false,
+      status: null,
+      reason: "unreachable" as const,
       error: (err as Error).message,
     };
   }
@@ -229,10 +254,12 @@ export async function listWorkspaceSessions(
 export async function getWorkspaceSessionSnapshot(
   baseUrl: string,
   sessionId: string,
+  authHeaders?: Record<string, string> | null,
 ): Promise<WorkspaceSessionSnapshot> {
   try {
     const { ok, status, body } = await fetchJson(
       `${trimTrailingSlash(baseUrl)}/v1/sessions/${encodeURIComponent(sessionId)}?include_items=true`,
+      authHeaders,
     );
     if (!ok || typeof body !== "object" || body === null) {
       return {
@@ -272,16 +299,20 @@ export async function getWorkspaceSessionSnapshot(
 export async function listWorkspaceAgents(
   baseUrl: string,
   limit = 100,
+  authHeaders?: Record<string, string> | null,
 ): Promise<WorkspaceAgentListResult> {
   try {
     const { ok, status, body } = await fetchJson(
       `${trimTrailingSlash(baseUrl)}/v1/agents?limit=${encodeURIComponent(String(limit))}`,
+      authHeaders,
     );
     if (!ok || typeof body !== "object" || body === null) {
       return {
         success: false,
         data: [],
         hasMore: false,
+        status,
+        reason: classifyWorkspaceResponse(ok ? 200 : status),
         error: `HTTP ${status} from /v1/agents`,
       };
     }
@@ -291,6 +322,8 @@ export async function listWorkspaceAgents(
       : [];
     return {
       success: true,
+      status: 200,
+      reason: "ok" as const,
       data: rows
         .map((raw) => ({
           id: asStringOrNull(raw.id) ?? "",
@@ -306,6 +339,8 @@ export async function listWorkspaceAgents(
       success: false,
       data: [],
       hasMore: false,
+      status: null,
+      reason: "unreachable" as const,
       error: (err as Error).message,
     };
   }

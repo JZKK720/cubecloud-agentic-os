@@ -1,5 +1,5 @@
 /**
- * ManagedApp kernel wiring tests — the 16-adapter framework must be
+ * ManagedApp kernel wiring tests — the 15-adapter framework must be
  * REACHABLE from the running console.
  *
  * The gap this pins: `createManagedAppRegistry()` (Phase B of the desktop
@@ -11,7 +11,7 @@
  * does nothing at runtime.
  *
  * Contract asserted here:
- *   1. `seedManagedApps(registry)` registers one capability per adapter.
+ *   1. `await seedManagedApps(registry)` registers one capability per adapter.
  *   2. Names follow the kernel's channelToName camelCase convention.
  *   3. Each capability is traceable to an `ipcChannel`.
  *   4. Registration is additive and duplicate-safe (matches seedGovernance).
@@ -69,6 +69,25 @@ beforeAll(() => {
 const camel = (id: string): string =>
   id.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
+/**
+ * The set of adapter ids that declare the `inventory` capability. Deriving
+ * this from the registry rather than hard-coding it keeps the expected counts
+ * honest when an adapter gains or loses the capability.
+ */
+async function inventoryCapableIds(): Promise<string[]> {
+  const out: string[] = [];
+  for (const app of createManagedAppRegistry()) {
+    const caps = (await app.health()).capabilities;
+    if (caps.includes("inventory")) out.push(app.id);
+  }
+  return out;
+}
+
+/** Count of adapters declaring `inventory`; one extra channel each. */
+async function inventoryCapableAdapterCount(): Promise<number> {
+  return (await inventoryCapableIds()).length;
+}
+
 // This file stubs the global `fetch` (rejecting) so the adapter probes
 // degrade fast. The HTTP tests below therefore cannot use `fetch` —
 // they speak to the kernel over node:http directly.
@@ -96,44 +115,49 @@ function request(
 }
 
 describe("ManagedApp kernel seed", () => {
-  it("registers one health capability per adapter PLUS the roster", () => {
+  it("registers health and inventory per adapter that declares them", async () => {
     const registry = new ConsoleRouteRegistry();
-    const summary = seedManagedApps(registry);
+    const summary = await seedManagedApps(registry);
 
-    // Per-app health, plus one listManagedApps roster read. Health alone gives
-    // the renderer nothing to enumerate: a card needs id/label/mode/discovery,
-    // which is what the roster supplies.
-    expect(summary.registered).toBe(EXPECTED_MANAGED_APP_IDS.length + 1);
-    expect(registry.size).toBe(EXPECTED_MANAGED_APP_IDS.length + 1);
+    // One health channel per adapter, an inventory channel only for adapters
+    // that declare the capability (contract rule 1), plus the listManagedApps
+    // roster read. The roster is what lets a card render id/label/mode at all.
+    const expectedRegistered =
+      1 +
+      EXPECTED_MANAGED_APP_IDS.length +
+      (await inventoryCapableAdapterCount());
+    expect(summary.registered).toBe(expectedRegistered);
+    expect(registry.size).toBe(expectedRegistered);
     expect(registry.get("listManagedApps")).toBeDefined();
   });
 
-  it("names every capability as <adapterId>Health (camelCase)", () => {
+  it("names every capability as <adapterId>Health / <adapterId>Inventory", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
 
     const names = registry.list().map((r) => r.name).sort();
+    const withInventory = new Set(await inventoryCapableIds());
     const expected = [
       "listManagedApps",
       ...EXPECTED_MANAGED_APP_IDS.map((id) => `${camel(id)}Health`),
+      ...[...withInventory].map((id) => `${camel(id)}Inventory`),
     ].sort();
     expect(names).toEqual(expected);
   });
 
-  it("camelCases multi-word adapter ids correctly", () => {
+  it("camelCases multi-word adapter ids correctly", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
 
     // These two ids are the regression sentinels for the transform:
     // naive capitalisation would yield "browser-harnessHealth".
     expect(registry.get("browserHarnessHealth")).toBeDefined();
-    expect(registry.get("mooTasksHealth")).toBeDefined();
     expect(registry.get("agentReachHealth")).toBeDefined();
   });
 
-  it("keeps every capability traceable to an ipcChannel", () => {
+  it("keeps every capability traceable to an ipcChannel", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
 
     for (const route of registry.list()) {
       expect(route.ipcChannel, `${route.name} must carry a channel`).toBeTruthy();
@@ -142,25 +166,26 @@ describe("ManagedApp kernel seed", () => {
     }
   });
 
-  it("is idempotent: a second pass is a no-op, never a duplicate error", () => {
+  it("is idempotent: a second pass is a no-op, never a duplicate error", async () => {
     const registry = new ConsoleRouteRegistry();
-    const first = seedManagedApps(registry);
-    expect(first.registered).toBe(EXPECTED_MANAGED_APP_IDS.length + 1);
+    const expectedRegistered =
+      1 +
+      EXPECTED_MANAGED_APP_IDS.length +
+      (await inventoryCapableAdapterCount());
+    const first = await seedManagedApps(registry);
+    expect(first.registered).toBe(expectedRegistered);
 
     // `registry.register` throws on a duplicate name, so a seed that
     // blindly re-registers would crash the second boot. Idempotency is
     // the contract (mirrors seedGovernance: skip what is already present).
-    let second: { registered: number };
-    expect(() => {
-      second = seedManagedApps(registry);
-    }).not.toThrow();
-    expect(second!.registered).toBe(0);
-    expect(registry.size).toBe(EXPECTED_MANAGED_APP_IDS.length + 1);
+    const second = await seedManagedApps(registry);
+    expect(second.registered).toBe(0);
+    expect(registry.size).toBe(expectedRegistered);
   });
 
   it("drives the real adapter through the registered handler", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
 
     const cap = registry.get("layaHealth");
     expect(cap).toBeDefined();
@@ -181,7 +206,7 @@ describe("ManagedApp kernel seed", () => {
 
   it("never throws from any handler, whatever the transport does", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
 
     for (const route of registry.list()) {
       const cap = registry.get(route.name)!;
@@ -192,9 +217,9 @@ describe("ManagedApp kernel seed", () => {
     }
   });
 
-  it("covers the whole roster (no adapter silently dropped)", () => {
+  it("covers the whole roster (no adapter silently dropped)", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
 
     const registered = new Set(registry.list().map((r) => r.name));
     const advertised = createManagedAppRegistry().map((a) => `${camel(a.id)}Health`);
@@ -214,7 +239,7 @@ describe("ManagedApp capabilities over the kernel HTTP router", () => {
   // adapters (rule 1).
   it("serves POST /api/console/<id>Health for every adapter", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
     const server = createConsoleServer(registry);
 
     await new Promise<void>((resolve, reject) => {
@@ -250,7 +275,7 @@ describe("ManagedApp capabilities over the kernel HTTP router", () => {
 
   it("reports the managed-app capabilities in /health", async () => {
     const registry = new ConsoleRouteRegistry();
-    seedManagedApps(registry);
+    await seedManagedApps(registry);
     const server = createConsoleServer(registry);
 
     await new Promise<void>((resolve, reject) => {
@@ -263,10 +288,15 @@ describe("ManagedApp capabilities over the kernel HTTP router", () => {
             capabilities: number;
             routes: Array<{ name: string }>;
           };
-          expect(body.capabilities).toBe(EXPECTED_MANAGED_APP_IDS.length + 1);
+          const caps =
+            1 +
+            EXPECTED_MANAGED_APP_IDS.length +
+            (await inventoryCapableAdapterCount());
+          expect(body.capabilities).toBe(caps);
           const names = new Set(body.routes.map((r) => r.name));
           expect(names.has("layaHealth")).toBe(true);
           expect(names.has("browserHarnessHealth")).toBe(true);
+          expect(names.has("helixFoundryInventory")).toBe(true);
         } finally {
           server.close(() => resolve());
         }

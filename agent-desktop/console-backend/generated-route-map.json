@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T03:40:08.012Z",
+  "generatedAt": "2026-12-01T05:01:08.079Z",
   "totals": {
-    "methods": 313,
-    "withChannel": 312,
+    "methods": 326,
+    "withChannel": 325,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1038,6 +1038,21 @@
       "kind": "invoke"
     },
     {
+      "name": "xerjProbe",
+      "channel": "xerj-probe",
+      "kind": "invoke"
+    },
+    {
+      "name": "helixFoundryInspect",
+      "channel": "helix-foundry-inspect",
+      "kind": "invoke"
+    },
+    {
+      "name": "helixFoundryInventory",
+      "channel": "helix-foundry-inventory",
+      "kind": "invoke"
+    },
+    {
       "name": "layaMcpRegistration",
       "channel": "laya-mcp-registration",
       "kind": "invoke"
@@ -1203,6 +1218,51 @@
       "kind": "invoke"
     },
     {
+      "name": "workspaceDeviceAuthorize",
+      "channel": "workspace-device-authorize",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceDevicePoll",
+      "channel": "workspace-device-poll",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceCredentialStatus",
+      "channel": "workspace-credential-status",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceCredentialRefresh",
+      "channel": "workspace-credential-refresh",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceCredentialSignOut",
+      "channel": "workspace-credential-sign-out",
+      "kind": "invoke"
+    },
+    {
+      "name": "foundryWorkspaces",
+      "channel": "foundry-workspaces",
+      "kind": "invoke"
+    },
+    {
+      "name": "foundryOntologies",
+      "channel": "foundry-ontologies",
+      "kind": "invoke"
+    },
+    {
+      "name": "foundryConnectorKinds",
+      "channel": "foundry-connector-kinds",
+      "kind": "invoke"
+    },
+    {
+      "name": "foundryGet",
+      "channel": "foundry-get",
+      "kind": "invoke"
+    },
+    {
       "name": "skillInstallGit",
       "channel": "skill-install-git",
       "kind": "invoke"
@@ -1360,6 +1420,11 @@
     {
       "name": "removeMcpServer",
       "channel": "remove-mcp-server",
+      "kind": "invoke"
+    },
+    {
+      "name": "registerXerjMcp",
+      "channel": "register-xerj-mcp",
       "kind": "invoke"
     },
     {

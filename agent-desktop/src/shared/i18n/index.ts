@@ -26,11 +26,13 @@ import memoryEn from "./locales/en/memory";
 import installEn from "./locales/en/install";
 import constantsEn from "./locales/en/constants";
 import everosen from "./locales/en/everos";
+import foundryen from "./locales/en/foundry";
+import codegraphEn from "./locales/en/codegraph";
+import worktreeEn from "./locales/en/worktree";
+import toolSuggestionsEn from "./locales/en/toolSuggestions";
 import workspaceEn from "./locales/en/workspace";
 import firstrunEn from "./locales/en/firstrun";
 import workspaceConsoleEn from "./locales/en/workspaceConsole";
-import codegraphEn from "./locales/en/codegraph";
-import worktreeEn from "./locales/en/worktree";
 import commonEs from "./locales/es/common";
 import navigationEs from "./locales/es/navigation";
 import welcomeEs from "./locales/es/welcome";
@@ -202,6 +204,22 @@ import headroomPtBr from "./locales/pt-BR/headroom";
 import headroomPtPt from "./locales/pt-PT/headroom";
 import headroomZhCn from "./locales/zh-CN/headroom";
 import headroomZhTw from "./locales/zh-TW/headroom";
+import homeEn from "./locales/en/home";
+import homeEs from "./locales/es/home";
+import homeId from "./locales/id/home";
+import homeJa from "./locales/ja/home";
+import homePtBr from "./locales/pt-BR/home";
+import homePtPt from "./locales/pt-PT/home";
+import homeZhCn from "./locales/zh-CN/home";
+import homeZhTw from "./locales/zh-TW/home";
+import runtimeEn from "./locales/en/runtime";
+import runtimeEs from "./locales/es/runtime";
+import runtimeId from "./locales/id/runtime";
+import runtimeJa from "./locales/ja/runtime";
+import runtimePtBr from "./locales/pt-BR/runtime";
+import runtimePtPt from "./locales/pt-PT/runtime";
+import runtimeZhCn from "./locales/zh-CN/runtime";
+import runtimeZhTw from "./locales/zh-TW/runtime";
 import swarmEn from "./locales/en/swarm";
 import swarmEs from "./locales/es/swarm";
 import swarmId from "./locales/id/swarm";
@@ -232,37 +250,38 @@ import workspaceZhCn from "./locales/zh-CN/workspace";
 import workspaceConsoleZhCn from "./locales/zh-CN/workspaceConsole";
 import workspaceZhTw from "./locales/zh-TW/workspace";
 import workspaceConsoleZhTw from "./locales/zh-TW/workspaceConsole";
-import codegraphEs from "./locales/es/codegraph";
-import codegraphId from "./locales/id/codegraph";
-import codegraphJa from "./locales/ja/codegraph";
-import codegraphPtBr from "./locales/pt-BR/codegraph";
-import codegraphPtPt from "./locales/pt-PT/codegraph";
+
+import worktreeZhCn from "./locales/zh-CN/worktree";
+import toolSuggestionsZhCn from "./locales/zh-CN/toolSuggestions";
+import worktreeZhTw from "./locales/zh-TW/worktree";
+import toolSuggestionsZhTw from "./locales/zh-TW/toolSuggestions";
+import worktreeJa from "./locales/ja/worktree";
+import toolSuggestionsJa from "./locales/ja/toolSuggestions";
+import worktreeId from "./locales/id/worktree";
+import toolSuggestionsId from "./locales/id/toolSuggestions";
+import worktreePtBr from "./locales/pt-BR/worktree";
+import toolSuggestionsPtBr from "./locales/pt-BR/toolSuggestions";
+import worktreePtPt from "./locales/pt-PT/worktree";
+import toolSuggestionsPtPt from "./locales/pt-PT/toolSuggestions";
+
+import foundryZhCn from "./locales/zh-CN/foundry";
+import foundryZhTw from "./locales/zh-TW/foundry";
+import foundryJa from "./locales/ja/foundry";
+import foundryId from "./locales/id/foundry";
+import foundryPtBr from "./locales/pt-BR/foundry";
+import foundryPtPt from "./locales/pt-PT/foundry";
+
 import codegraphZhCn from "./locales/zh-CN/codegraph";
 import codegraphZhTw from "./locales/zh-TW/codegraph";
+import codegraphJa from "./locales/ja/codegraph";
+import codegraphId from "./locales/id/codegraph";
+import codegraphPtBr from "./locales/pt-BR/codegraph";
+import codegraphPtPt from "./locales/pt-PT/codegraph";
+import codegraphEs from "./locales/es/codegraph";
 import worktreeEs from "./locales/es/worktree";
-import worktreeId from "./locales/id/worktree";
-import worktreeJa from "./locales/ja/worktree";
-import worktreePtBr from "./locales/pt-BR/worktree";
-import worktreePtPt from "./locales/pt-PT/worktree";
-import worktreeZhCn from "./locales/zh-CN/worktree";
-import worktreeZhTw from "./locales/zh-TW/worktree";
-import homeEn from "./locales/en/home";
-import homeEs from "./locales/es/home";
-import homeId from "./locales/id/home";
-import homeJa from "./locales/ja/home";
-import homePtBr from "./locales/pt-BR/home";
-import homePtPt from "./locales/pt-PT/home";
-import homeZhCn from "./locales/zh-CN/home";
-import homeZhTw from "./locales/zh-TW/home";
-import runtimeEn from "./locales/en/runtime";
-import runtimeEs from "./locales/es/runtime";
-import runtimeId from "./locales/id/runtime";
-import runtimeJa from "./locales/ja/runtime";
-import runtimePtBr from "./locales/pt-BR/runtime";
-import runtimePtPt from "./locales/pt-PT/runtime";
-import runtimeZhCn from "./locales/zh-CN/runtime";
-import runtimeZhTw from "./locales/zh-TW/runtime";
+import toolSuggestionsEs from "./locales/es/toolSuggestions";
 
+import foundryEs from "./locales/es/foundry";
 export const resources = {
   en: {
     translation: {
@@ -291,13 +310,15 @@ export const resources = {
       install: installEn,
       constants: constantsEn,
       everos: everosen,
+      foundry: foundryen,
+      codegraph: codegraphEn,
+      worktree: worktreeEn,
+      toolSuggestions: toolSuggestionsEn,
       workspace: workspaceEn,
       workspaceConsole: workspaceConsoleEn,
       plans: plansEn,
       mcp: mcpEn,
       firstrun: firstrunEn,
-      codegraph: codegraphEn,
-      worktree: worktreeEn,
     },
   },
   es: {
@@ -331,6 +352,8 @@ export const resources = {
       firstrun: firstrunEs,
       codegraph: codegraphEs,
       worktree: worktreeEs,
+      toolSuggestions: toolSuggestionsEs,
+      foundry: foundryEs,
     },
   },
   id: {
@@ -367,6 +390,8 @@ export const resources = {
       firstrun: firstrunId,
       codegraph: codegraphId,
       worktree: worktreeId,
+      foundry: foundryId,
+      toolSuggestions: toolSuggestionsId,
     },
   },
   "zh-CN": {
@@ -403,6 +428,8 @@ export const resources = {
       firstrun: firstrunZhCn,
       codegraph: codegraphZhCn,
       worktree: worktreeZhCn,
+      foundry: foundryZhCn,
+      toolSuggestions: toolSuggestionsZhCn,
     },
   },
   "zh-TW": {
@@ -439,6 +466,8 @@ export const resources = {
       firstrun: firstrunZhTw,
       codegraph: codegraphZhTw,
       worktree: worktreeZhTw,
+      foundry: foundryZhTw,
+      toolSuggestions: toolSuggestionsZhTw,
     },
   },
   "pt-BR": {
@@ -475,6 +504,8 @@ export const resources = {
       firstrun: firstrunPtBr,
       codegraph: codegraphPtBr,
       worktree: worktreePtBr,
+      foundry: foundryPtBr,
+      toolSuggestions: toolSuggestionsPtBr,
     },
   },
   "pt-PT": {
@@ -511,6 +542,8 @@ export const resources = {
       firstrun: firstrunPtPt,
       codegraph: codegraphPtPt,
       worktree: worktreePtPt,
+      foundry: foundryPtPt,
+      toolSuggestions: toolSuggestionsPtPt,
     },
   },
   ja: {
@@ -547,6 +580,8 @@ export const resources = {
       firstrun: firstrunJa,
       codegraph: codegraphJa,
       worktree: worktreeJa,
+      foundry: foundryJa,
+      toolSuggestions: toolSuggestionsJa,
     },
   },
 } satisfies Resource;

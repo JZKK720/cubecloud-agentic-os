@@ -24,8 +24,15 @@
  *      URL with the ElicitationResult body; 202 → queued false.
  *   3. 404/422 map to error results; empty/absent elicitation id rejected
  *      client-side before any network call.
- *   4. listGovernanceSurfaces parses /v1/scheduled_tasks,
+ *   4. listGovernanceSurfaces parses /v1/scheduled-tasks,
  *      /v1/policy-registry, /v1/sharing into a stable view shape.
+ *      NOTE the hyphens: the workspace registers
+ *      `/v1/scheduled-tasks` (measured live, 200) while
+ *      `/v1/scheduled_tasks` is a 404. This module once used the
+ *      underscore form and this test mocked the same wrong string, so
+ *      the Scheduled Tasks surface was silently empty in production
+ *      while the suite stayed green. The path assertions below exist to
+ *      make that specific regression impossible.
  *   5. Never throws on network failure.
  *   6. The module source permits exactly ONE mutation (the resolve
  *      endpoint) — a guard test asserting no other POST/DELETE paths.
@@ -231,10 +238,30 @@ describe("cubecloud-agent governance relay (P6, row G)", () => {
   });
 
   describe("listGovernanceSurfaces", () => {
-    it("joins scheduled tasks, policy registry, and sharing, tolerating 40/older builds", async () => {
+    it("requests the hyphenated /v1/scheduled-tasks path the server actually serves", async () => {
+      const requested: string[] = [];
+      fetchMock.mockImplementation(async (input: unknown) => {
+        requested.push(String(input));
+        return jsonResponse({ data: [] });
+      });
+      const { listGovernanceSurfaces } = await import(
+        "../src/main/cubecloud-agent-governance"
+      );
+      await listGovernanceSurfaces("http://127.0.0.1:6767");
+
+      expect(requested.some((u) => u.includes("/v1/scheduled-tasks"))).toBe(
+        true,
+      );
+      // The underscore form is a live 404 — guard it explicitly.
+      expect(requested.some((u) => u.includes("/v1/scheduled_tasks"))).toBe(
+        false,
+      );
+    });
+
+    it("joins scheduled tasks, policy registry, and sharing, tolerating 404/older builds", async () => {
       fetchMock.mockImplementation(async (input: unknown) => {
         const url = String(input);
-        if (url.includes("/v1/scheduled_tasks")) {
+        if (url.includes("/v1/scheduled-tasks")) {
           return jsonResponse({
             data: [
               { id: "st1", name: "nightly-digest", next_run: 123 },

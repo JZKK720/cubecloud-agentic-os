@@ -12,12 +12,110 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+/** `classifyWorkspaceResponse` vocabulary plus `stubbed`.
+ *
+ *  `stubbed` is the kernel's `notBridged` envelope. It belongs in the same
+ *  enum because, from the operator's seat, "this build cannot do it" and "your
+ *  credential is refused" are both *named failures* — and neither is allowed to
+ *  render as "there is nothing here". */
+export type ReadStatus =
+  | "ok"
+  | "unauthenticated"
+  | "out_of_scope"
+  | "unsupported"
+  | "server_error"
+  | "unreachable"
+  | "stubbed";
+
+/** Every read in this screen resolves to one of these. The point is that a
+ *  failure cannot be expressed as an empty array — it has to carry a status.
+ *  Before this, the hook kept `.data` and threw the rest away, so an expired
+ *  credential rendered identically to an empty server. */
+export interface ReadOutcome<T> {
+  status: ReadStatus;
+  data: T;
+  error: string | null;
+}
+
+function ok<T>(data: T): ReadOutcome<T> {
+  return { status: "ok", data, error: null };
+}
+
+/** The kernel's unmapped-manual envelope is the single stub marker. Kept in one
+ *  place so a future panel cannot forget to check it. */
+export function isNotBridged(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as Record<string, unknown>).notBridged === true
+  );
+}
+
+/** Map a module result onto an outcome. `status`/`reason` come from the main
+ *  process (computed via `classifyWorkspaceResponse`) so the renderer never
+ *  re-derives the HTTP semantics and drifts.
+ *
+ *  On a MISSING `success`: the honest answer is "no evidence of failure", not
+ *  "failed". Every reader in this repo sets `success` explicitly, so an absent
+ *  flag means a legacy/partial shape — and inventing a failure for it would be
+ *  the same lie in the opposite direction as inventing an empty list. The
+ *  per-surface `errors[]` still carries any partial degradation.
+ */
+function fromResult<T>(
+  result:
+    | {
+        success?: boolean;
+        status?: number | null;
+        reason?: string;
+        error?: string | null;
+        notBridged?: boolean;
+      }
+    | null
+    | undefined,
+  data: T,
+  label: string,
+): ReadOutcome<T> {
+  if (isNotBridged(result)) {
+    return {
+      status: "stubbed",
+      data,
+      error: result?.error ?? `${label} is not available in this build`,
+    };
+  }
+  if (result?.success !== false) return ok(data);
+  const reason = result?.reason;
+  const status: ReadStatus =
+    reason === "unauthenticated" ||
+    reason === "out_of_scope" ||
+    reason === "unsupported" ||
+    reason === "server_error" ||
+    reason === "unreachable" ||
+    reason === "stubbed"
+      ? reason
+      : "unreachable";
+  return { status, data, error: result?.error ?? `${label} unavailable` };
+}
+
+/** A thrown IPC call is an unreachable transport, never an auth verdict. */
+function failed<T>(data: T, error: unknown, label: string): ReadOutcome<T> {
+  return {
+    status: "unreachable",
+    data,
+    error: `${label}: ${String(error)}`,
+  };
+}
+
 export interface WorkspaceConsoleProbe {
   reachable: boolean;
   baseUrl: string;
   version: string | null;
   error: string | null;
   scannedAt: string;
+  /** The server is up but refused /v1/info — a signed-out state, not a missing
+   *  route. Surfaced so Overview can say so instead of showing a bare
+   *  "Reachable" with no identity. */
+  infoRefused?: boolean;
+  stackRefused?: boolean;
 }
 
 type Supervisor = Awaited<
@@ -35,16 +133,23 @@ type Surfaces = Awaited<
 type Elicitations = Awaited<
   ReturnType<Window["hermesAPI"]["workspaceGovernanceElicitations"]>
 >["requests"];
+type CredentialStatus = Awaited<
+  ReturnType<Window["hermesAPI"]["workspaceCredentialStatus"]>
+>;
 
 export interface WorkspaceConsoleState {
   loading: boolean;
   probe: WorkspaceConsoleProbe | null;
   supervisor: Supervisor | null;
-  sessions: Sessions;
-  agents: Agents;
-  surfaces: Surfaces | null;
+  sessions: ReadOutcome<Sessions>;
+  agents: ReadOutcome<Agents>;
+  surfaces: ReadOutcome<Surfaces | null>;
   elicitations: Elicitations;
   elicitationError: string | null;
+  /** Whether the desktop holds a per-user delegated token for this origin.
+   *  A multi-user workspace 401s every read without one, so the console needs
+   *  to distinguish "signed out" from "unreachable" to say anything true. */
+  identity: CredentialStatus | null;
   reload: () => Promise<void>;
 }
 
@@ -54,13 +159,16 @@ export function useWorkspaceConsoleData(
   const [loading, setLoading] = useState(true);
   const [probe, setProbe] = useState<WorkspaceConsoleProbe | null>(null);
   const [supervisor, setSupervisor] = useState<Supervisor | null>(null);
-  const [sessions, setSessions] = useState<Sessions>([]);
-  const [agents, setAgents] = useState<Agents>([]);
-  const [surfaces, setSurfaces] = useState<Surfaces | null>(null);
+  const [sessions, setSessions] = useState<ReadOutcome<Sessions>>(() => ok<Sessions>([]));
+  const [agents, setAgents] = useState<ReadOutcome<Agents>>(() => ok<Agents>([]));
+  const [surfaces, setSurfaces] = useState<ReadOutcome<Surfaces | null>>(() =>
+    ok<Surfaces | null>(null),
+  );
   const [elicitations, setElicitations] = useState<Elicitations>([]);
   const [elicitationError, setElicitationError] = useState<string | null>(
     null,
   );
+  const [identity, setIdentity] = useState<CredentialStatus | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -79,6 +187,8 @@ export function useWorkspaceConsoleData(
             : null,
         error: result.error,
         scannedAt: result.scannedAt,
+        infoRefused: result.infoRefused,
+        stackRefused: result.stackRefused,
       });
     } catch {
       setProbe(null);
@@ -97,24 +207,37 @@ export function useWorkspaceConsoleData(
       setSupervisor(null);
     }
     try {
-      setSessions((await window.hermesAPI.listWorkspaceSessions(base)).data);
+      setIdentity(await window.hermesAPI.workspaceCredentialStatus(base));
     } catch {
-      setSessions([]);
+      setIdentity(null);
     }
     try {
-      setAgents((await window.hermesAPI.listWorkspaceAgents(base)).data);
-    } catch {
-      setAgents([]);
+      const result = await window.hermesAPI.listWorkspaceSessions(base, {});
+      setSessions(fromResult(result, result.data ?? [], "/v1/sessions"));
+    } catch (err) {
+      setSessions(failed<Sessions>([], err, "/v1/sessions"));
     }
     try {
-      setSurfaces(await window.hermesAPI.workspaceGovernanceSurfaces(null));
-    } catch {
-      setSurfaces(null);
+      const result = await window.hermesAPI.listWorkspaceAgents(base);
+      setAgents(fromResult(result, result.data ?? [], "/v1/agents"));
+    } catch (err) {
+      setAgents(failed<Agents>([], err, "/v1/agents"));
+    }
+    try {
+      // The SAME resolved origin the two reads above use. Passing `null` here
+      // meant one screen could read sessions from one server and governance
+      // from another.
+      const result = await window.hermesAPI.workspaceGovernanceSurfaces(base);
+      setSurfaces(
+        fromResult(result, result as Surfaces | null, "/v1/policy-registry"),
+      );
+    } catch (err) {
+      setSurfaces(failed<Surfaces | null>(null, err, "governance surfaces"));
     }
     if (sessionId) {
       try {
         const res = await window.hermesAPI.workspaceGovernanceElicitations(
-          null,
+          base,
           sessionId,
         );
         setElicitations(res.requests);
@@ -144,6 +267,7 @@ export function useWorkspaceConsoleData(
     surfaces,
     elicitations,
     elicitationError,
+    identity,
     reload,
   };
 }

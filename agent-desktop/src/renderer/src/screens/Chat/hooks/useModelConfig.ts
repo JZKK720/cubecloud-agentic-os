@@ -39,6 +39,58 @@ function groupModelsByProvider(
   return Array.from(groupMap.values());
 }
 
+type SavedModel = { provider: string; model: string; name: string; baseUrl?: string };
+
+/**
+ * Ask each reachable local runtime what it has pulled. Returns the same shape
+ * as a saved model so it can be merged straight into the picker.
+ *
+ * Everything here is best-effort: any failure yields `[]` rather than throwing,
+ * because the picker must still open with the saved models when no local
+ * runtime is running.
+ */
+async function discoverLocalModels(): Promise<SavedModel[]> {
+  const out: SavedModel[] = [];
+  try {
+    const scan = await window.hermesAPI.scanLocalServers();
+    for (const hit of scan.reachable ?? []) {
+      const result = await window.hermesAPI.discoverProviderModels(
+        hit.provider,
+        hit.baseUrl,
+        "",
+      );
+      for (const model of result.models ?? []) {
+        out.push({
+          provider: hit.provider,
+          model,
+          name: model,
+          baseUrl: hit.baseUrl,
+        });
+      }
+    }
+  } catch {
+    // Local discovery unavailable — saved models are still shown.
+  }
+  return out;
+}
+
+/** Saved entries win: a configured model keeps its label and base URL, and a
+ *  discovered duplicate only fills in a provider the user has not saved yet. */
+function mergeDiscovered(
+  saved: SavedModel[],
+  discovered: SavedModel[],
+): SavedModel[] {
+  const seen = new Set(saved.map((m) => `${m.provider}\u0000${m.model}`));
+  const merged = [...saved];
+  for (const m of discovered) {
+    const key = `${m.provider}\u0000${m.model}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(m);
+  }
+  return merged;
+}
+
 export function useModelConfig(profile?: string): UseModelConfigResult {
   const { t } = useI18n();
   const [currentModel, setCurrentModel] = useState("");
@@ -54,7 +106,14 @@ export function useModelConfig(profile?: string): UseModelConfigResult {
     setCurrentModel(mc.model);
     setCurrentProvider(mc.provider);
     setCurrentBaseUrl(mc.baseUrl);
-    setModelGroups(groupModelsByProvider(savedModels));
+
+    // Saved models are the primary source, but a local runtime that is running
+    // and has models pulled should be selectable before the operator has saved
+    // anything: otherwise "Ollama is up but the picker is empty" is the honest
+    // reading of the UI. Scanning is best-effort — a failure here must not take
+    // the picker down with it.
+    const discovered = await discoverLocalModels();
+    setModelGroups(groupModelsByProvider(mergeDiscovered(savedModels, discovered)));
   }, [profile]);
 
   // Initial load + reload whenever the profile changes (canonical

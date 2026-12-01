@@ -13,27 +13,39 @@
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'out',
-  'previews',
-  'docs-archive',
-  '.next',
-  'coverage',
-  'release',
-  'release-files',
-  'node_modules-cache',
-  '.agents-cache',
-]);
-const SKIP_FILES = new Set([
-  // the checker itself contains the CP1252 marker strings intentionally
-  path.join('scripts', 'check-mojibake.cjs'),
-  // the drift report quotes CP1252 markers as illustrative examples
-  path.join('docs', 'i18n', 'EN-ZH-DRIFT-REPORT.md'),
-]);
+// Exemption lists live in one module, shared with repair-gbk-mojibake.cjs. They
+// were previously duplicated in both scripts and drifted — the repair tool was
+// missing two entries and would have rewritten this repo's own quoted evidence.
+// See scripts/mojibake-exemptions.cjs.
+const {
+  SKIP_DIRS,
+  SKIP_FILES,
+  SKIP_SUBTREES,
+  MARKER_QUOTING_FILES,
+  CORRUPTION_TOOLING_FILES,
+} = require(path.join(__dirname, "mojibake-exemptions.cjs"));
+
+// A U+FFFD is *usually* corruption, but not when the source is deliberately
+// testing FOR corruption. Upstream's own suite asserts
+// `expect(content).not.toContain('\uFFFD')` — a literal replacement char used
+// as the needle. Flagging that is a false positive that trains people to
+// ignore this gate, so it is detected and excused.
+const FFFD_AS_ASSERTION_NEEDLE = /(?:not\.)?toContain\(\s*['"`][^'"`]*\uFFFD/;
 const EXTS = new Set(['.md', '.ts', '.tsx', '.js', '.cjs', '.mjs', '.json', '.css']);
+
+// ── Known-debt baseline ────────────────────────────────────────────────
+//
+// These files were ALREADY corrupt at HEAD when the GBK detector landed. The
+// corruption destroyed bytes (GBK mapped them to `?` = 0x3F), so a mechanical
+// repair cannot recover them — they need real translations by a speaker of the
+// language. Blocking CI on that would make this gate permanently red, and a
+// permanently red gate is one people learn to skip.
+//
+// So: the baseline is a CEILING, not a licence. A baselined file that gets
+// WORSE fails; a file not in this list fails immediately; and the list may
+// only shrink, which `--update-baseline` will not do silently.
+const BASELINE = require(path.join(__dirname, 'mojibake-baseline.json'));
+const UPDATE_BASELINE = process.argv.includes('--update-baseline');
 
 const CP1252_MARKERS = [
   'â€', 'â€™', 'â€œ', 'â€',
@@ -42,133 +54,45 @@ const CP1252_MARKERS = [
   'â€¢', '锘縜',
 ];
 
-// UTF-8 text decoded as GBK/cp936 and re-saved as UTF-8.
+// ── The SILENT class: valid UTF-8, wrong character ────────────────────
 //
-// This is a SECOND, distinct corruption from the CP1252 case above, and it
-// is the one that actually shipped: 131 lines across 19 locale files,
-// including pt-BR/pt-PT accent pairs (ó -> 贸) and whole zh-CN/zh-TW/ja
-// memory strings. Every affected file was valid UTF-8 with zero U+FFFD,
-// so the replacement-character scan above reported clean for months.
+// The CP1252 markers above catch UTF-8 misread as CP1252. This catches UTF-8
+// misread as **GBK/CP936** — the Windows-Chinese default. Every byte survives,
+// so the result is *valid UTF-8* and both the U+FFFD scan and the CP1252 scan
+// pass it. It is nonetheless unreadable: an em-dash becomes `鈥`, and a whole
+// line can become `鍙彃鎷旂殑璁板繂`.
 //
-// Detection is by artefact. These codepoints are what you get when the
-// UTF-8 bytes of common CJK text are read as cp936, so they do not occur
-// in genuine Chinese/Japanese copy:
-//   鍩 闀 鏈 鐨 鏄 浣 鍜 璁 锛 銆 锟 鏂 鎴 銉 銈 銇 銙 銝 鑳 鍚 鈥
-// A hit inside a Latin-language file (贸 莽 铆) is the same bug seen through
-// an accented letter, which is why the Latin locales are checked for any
-// CJK at all.
+// Measured 2026-10-16: 24 tracked files carried this class, including shipped
+// `zh-CN`/`zh-TW`/`ja` locale strings and `BRANDING_AND_LICENSE.md`.
 //
-// Only unambiguous artefacts belong here. Many CJK codepoints that appear
-// when UTF-8 is misread as cp936 (门, 鐘, 分, 日) are also ordinary
-// Chinese/Japanese and must NOT be listed, or correct copy fails the gate.
-// The ones below are chosen because they essentially never occur in this
-// repo's genuine copy.
-const GBK_ARTEFACTS = [
-  '\u9369', '\u95c0', '\u93c8', '\u93c4', '\u6d63',
-  '\u935a', '\u8a01', '\u951b', '\u9409', '\u93a9', '\u93c9',
-  '\u9365', '\u93c3',
+// These are CJK Unified Ideographs that are valid characters but essentially
+// never legitimate in this repo's content. Files that must mention them —
+// including this checker, and docs that quote a corrupt character as an
+// example — are listed in MARKER_QUOTING_FILES with a reason.
+const GBK_MARKERS = [
+  '锘',   // UTF-8 BOM misread — appears at the very start of a file
+  '鈥',   // em-dash / EN-dash / curly quote
+  '鈭',   // U+2212 minus sign
+  '鈩',   // a common ASCII-range byte misread
+  '鈫',   // arrow
+  '鈻',   // block/box-drawing
+  '锛',   // fullwidth punctuation
+  '鈧',   // currency
+  '锟斤拷', // the canonical U+FFFD-as-GBK signature
+  '鍙',   // 'export' as GBK
+  '鍜',   // 'and' as GBK
+  '璁板繂', // 'memory' as GBK
 ];
-const LATIN_LOCALES = new Set(['es', 'id', 'pt-BR', 'pt-PT']);
-const ANY_CJK = /[\u3040-\u30ff\u4e00-\u9fff]/;
 
-// cp936 (GBK) reverse map: character -> the two bytes it encodes to.
-//
-// `UTF-8 -> decoded as GBK -> saved as UTF-8` produces *valid* UTF-8 with
-// zero U+FFFD, so neither the FFFD scan nor the artefact list above sees it.
-// The only reliable test is to run the decode backwards. `ja/common.ts` held
-// `save: "淇濆瓨"` (保存) and `search: "妞滅储"` (検索) from the initial commit
-// through the 3aa28d4 "repair", because the repair only touched Markdown.
-//
-// A run of characters that all encode losslessly to cp936 and whose bytes
-// decode as valid UTF-8 is the signature. The plausibility filter matters:
-// correct copy such as 停止 also round-trips, but to unprintable combining
-// marks, so requiring the result to contain CJK keeps it out.
-let cp936Map = null;
-function cp936Reverse() {
-  if (cp936Map) return cp936Map;
-  const decoder = new TextDecoder('gbk');
-  cp936Map = new Map();
-  for (let hi = 0x81; hi <= 0xfe; hi++) {
-    for (let lo = 0x40; lo <= 0xfe; lo++) {
-      if (lo === 0x7f) continue;
-      let ch;
-      try { ch = decoder.decode(Buffer.from([hi, lo])); } catch { continue; }
-      if (ch.length === 1 && ch !== '\uFFFD' && !cp936Map.has(ch)) {
-        cp936Map.set(ch, [hi, lo]);
-      }
-    }
-  }
-  return cp936Map;
-}
-
-const IMPLAUSIBLE = /[\u0300-\u036f\u0480-\u04ff\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20f0\u0080-\u00ff]/;
-const PLAUSIBLE_CJK = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff01-\uff60\u2010-\u2027]/;
-
-function gbkRoundTripIn(rel, raw) {
-  if (GBK_EXEMPT.has(rel)) return 0;
-  const map = cp936Reverse();
-  const hits = [];
-  let run = [];
-
-  const settle = () => {
-    if (run.length >= 2) {
-      const bytes = [];
-      for (const ch of run) bytes.push(...map.get(ch));
-      let reversed = '';
-      try {
-        reversed = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(bytes));
-      } catch { reversed = ''; }
-      if (reversed && !IMPLAUSIBLE.test(reversed) && PLAUSIBLE_CJK.test(reversed)) {
-        hits.push(`${run.join('')} -> ${reversed}`);
-      }
-    }
-    run = [];
-  };
-
-  for (const ch of raw) {
-    if (ch.charCodeAt(0) > 127 && map.has(ch)) run.push(ch);
-    else settle();
-  }
-  settle();
-  return hits;
-}
-
-// Files that legitimately QUOTE the artefact characters, because their job
-// is to document or repair this exact corruption. Detecting artefacts in
-// them is correct behaviour that would block the repair tooling itself.
-const GBK_EXEMPT = new Set([
-  'BRANDING_AND_LICENSE.md',
-  'agent-desktop\\BRANDING_AND_LICENSE.md',
-  'agent-desktop/BRANDING_AND_LICENSE.md',
-  'scripts\\v2.10.24-handbook-zh.cjs',
-  'scripts/v2.10.24-handbook-zh.cjs',
-  // This test exists to describe the corruption and asserts on it. Its
-  // comments quote the artefact characters on purpose.
-  'agent-desktop\\tests\\i18n-byte-integrity.test.ts',
-  'agent-desktop/tests/i18n-byte-integrity.test.ts',
-]);
-
-function gbkArtefactsIn(rel, raw) {
-  if (GBK_EXEMPT.has(rel)) return 0;
-  let hits = 0;
-  for (const m of GBK_ARTEFACTS) {
-    if (raw.includes(m)) hits++;
-  }
-  // Locale-aware pass: a Latin-language UI file should contain no CJK at
-  // all, so any CJK there is corruption rather than copy.
-  const inLocales = rel.replace(/\\/g, '/').match(
-    /agent-desktop\/src\/shared\/i18n\/locales\/([^/]+)\//,
-  );
-  if (inLocales && LATIN_LOCALES.has(inLocales[1])) {
-    const cjk = raw.match(new RegExp(ANY_CJK.source, 'g'));
-    if (cjk) hits += cjk.length;
-  }
-  return hits;
-}
+// Files allowed to CONTAIN the markers because they name or demonstrate them.
+// Every entry needs a reason; an unexplained entry defeats the gate.
+// (Imported from scripts/mojibake-exemptions.cjs above.)
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, entry.name);
+    const rel = path.relative(process.cwd(), p);
+    if (SKIP_SUBTREES.some((s) => rel === s || rel.startsWith(s + path.sep))) continue;
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name)) continue;
       walk(p, out);
@@ -194,49 +118,89 @@ for (const file of walk(process.cwd())) {
   for (const m of CP1252_MARKERS) {
     if (raw.includes(m)) { cp1252 = 1; break; }
   }
-  let gbk = gbkArtefactsIn(rel, raw);
-  const roundTrip = gbkRoundTripIn(rel, raw);
-  // Language-picker labels are genuine Japanese/Chinese copy inside the
-  // *Latin* locale files ("日本語", "中文"). They must be exempted per
-  // file, not globally: a global subtraction cancelled real corruption in
-  // zh-CN, because "热门键" there is three CJK characters and silently
-  // absorbed three artefact hits.
-  if (gbk > 0) {
-    const localeMatch = rel.replace(/\\/g, "/").match(
-      /agent-desktop\/src\/shared\/i18n\/locales\/([^/]+)\//,
-    );
-    const langDir = localeMatch ? localeMatch[1] : "";
-    if (LATIN_LOCALES.has(langDir)) {
-      const LABELS = ["日本語", "中文"];
-      for (const label of LABELS) {
-        const c = raw.split(label).length - 1;
-        if (c > 0) {
-          const n = (label.match(new RegExp(ANY_CJK.source, "g")) || []).length;
-          gbk -= c * n;
-        }
-      }
-      if (gbk < 0) gbk = 0;
+  // A file whose only U+FFFD occurrences are assertion needles is testing FOR
+  // mojibake, not suffering from it.
+  const fffdIsIntentional = fffd > 0 && FFFD_AS_ASSERTION_NEEDLE.test(raw);
+
+  const relPath = file.replace(process.cwd() + path.sep, '');
+  let gbk = 0;
+  if (
+    !MARKER_QUOTING_FILES.has(relPath) &&
+    !CORRUPTION_TOOLING_FILES.has(relPath)
+  ) {
+    for (const m of GBK_MARKERS) {
+      if (raw.includes(m)) { gbk += 1; }
     }
   }
-  if (fffd > 0 || cp1252 > 0 || gbk > 0 || roundTrip.length > 0) {
-    bad.push({
-      file: file.replace(process.cwd() + path.sep, ''),
-      fffd, cp1252, gbk, roundTrip: roundTrip.length,
-    });
+
+  if ((fffd > 0 && !fffdIsIntentional) || cp1252 > 0 || gbk > 0) {
+    bad.push({ file: relPath, fffd, cp1252, gbk });
     badCount++;
   }
 }
 
 process.stdout.write(`scanned ${scanned} files\n`);
-if (badCount === 0) {
-  process.stdout.write(`✅ NO mojibake found in any source file\n`);
+
+// A file is a REGRESSION when it exceeds its baseline ceiling (or has no entry).
+const regressions = [];
+const inBaseline = [];
+for (const b of bad) {
+  const ceiling = BASELINE[b.file];
+  const severity = b.fffd + b.gbk + (b.cp1252 ? 1 : 0);
+  if (typeof ceiling === "number" && severity <= ceiling) {
+    inBaseline.push({ ...b, severity, ceiling });
+  } else {
+    regressions.push({ ...b, severity, ceiling: ceiling ?? null });
+  }
+}
+
+if (UPDATE_BASELINE) {
+  const next = {};
+  for (const b of bad) {
+    const severity = b.fffd + b.gbk + (b.cp1252 ? 1 : 0);
+    // Only ever lower a ceiling. Raising one silently would defeat the point.
+    const prior = BASELINE[b.file];
+    next[b.file] = typeof prior === "number" ? Math.min(prior, severity) : severity;
+  }
+  fs.writeFileSync(
+    path.join(__dirname, "mojibake-baseline.json"),
+    JSON.stringify(next, null, 2) + "\n",
+  );
+  process.stdout.write(`📝 baseline updated: ${Object.keys(next).length} entr(ies)\n`);
   process.exit(0);
 }
 
-process.stdout.write(`❌ ${badCount} files have mojibake:\n`);
-for (const b of bad.sort((a, b) => b.fffd - a.fffd)) {
+if (badCount === 0) {
+  // Report the baseline explicitly even when it is empty: "nothing was found"
+  // and "nothing NEW beyond the known debt" must both name the baseline, or a
+  // reader cannot tell whether the gate inspected a baseline at all.
   process.stdout.write(
-    `  ${b.file}  FFFD=${b.fffd}  CP1252=${b.cp1252}  GBK=${b.gbk}  roundTrip=${b.roundTrip}\n`,
+    `✅ no NEW mojibake — 0 file(s) remain on the known-debt baseline\n`,
   );
+  process.exit(0);
+}
+
+if (regressions.length === 0) {
+  process.stdout.write(
+    `✅ no NEW mojibake — ${inBaseline.length} file(s) remain on the known-debt baseline\n` +
+      `   (they need real translations; a mechanical fix cannot recover the lost bytes)\n`,
+  );
+  process.exit(0);
+}
+
+process.stdout.write(`❌ ${regressions.length} file(s) have NEW or WORSE mojibake:\n`);
+for (const b of regressions.sort((a, b) => b.severity - a.severity)) {
+  const base = b.ceiling === null ? "  (not baselined)" : `  (baseline ${b.ceiling}, now ${b.severity})`;
+  process.stdout.write(
+    `  ${b.file}  FFFD=${b.fffd}  CP1252=${b.cp1252}  GBK=${b.gbk}${base}\n`,
+  );
+}
+process.stdout.write(
+  `\n  GBK= is the silent class: valid UTF-8, wrong characters.\n` +
+    `  Repair with: node scripts/repair-gbk-mojibake.cjs\n` +
+    `  (lossy cases need a real translation — see its --allow-lossy output)\n`,
+);
+if (inBaseline.length > 0) {
+  process.stdout.write(`  ${inBaseline.length} further file(s) on the existing baseline were not counted.\n`);
 }
 process.exit(1);

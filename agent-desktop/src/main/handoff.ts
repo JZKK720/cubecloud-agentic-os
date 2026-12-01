@@ -21,7 +21,7 @@ import { readLearnings, dedupeLearnings } from "./learnings";
 import { listSessions } from "./sessions";
 import { getWikiStatus, readWikiLog, type WikiLog } from "./wiki";
 import { profileHome } from "./utils";
-import { readFileSync, statSync } from "fs";
+import { readFileSync, statSync, mkdirSync, writeFileSync, readdirSync } from "fs";
 import { join } from "path";
 
 export interface HandoffSection {
@@ -86,9 +86,7 @@ function listDocFiles(root: string, prefix: string, out: Array<{ abs: string; re
     const { dir, relDir } = stack.pop()!;
     let entries: string[];
     try {
-      // Dynamic require so this module stays Node-only.
-      const fs = require("fs") as typeof import("fs");
-      entries = fs.readdirSync(dir);
+      entries = readdirSync(dir);
     } catch {
       continue;
     }
@@ -313,13 +311,13 @@ export function saveHandoff(
   const path = outDir ?? join(profileHome(doc.profile), "handoff");
   // Ensure the directory exists
   try {
-    require("fs").mkdirSync(path, { recursive: true });
+    mkdirSync(path, { recursive: true });
   } catch {
     // ignore
   }
   const filename = `handoff-${doc.generatedAt.replace(/[:.]/g, "-")}.md`;
   const fullPath = join(path, filename);
-  require("fs").writeFileSync(fullPath, doc.markdown, "utf-8");
+  writeFileSync(fullPath, doc.markdown, "utf-8");
   return { path: fullPath, bytes: doc.markdown.length };
 }
 

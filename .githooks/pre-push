@@ -1,0 +1,25 @@
+#!/bin/sh
+# Pre-push hook (V2.10.37): refuse to push if origin/main has commits
+# that we do not have locally. Catches the "force-push into a non-empty
+# remote" failure mode at push time, before any destructive action.
+#
+# This file is tracked so every machine can install the same guard:
+#   git config core.hooksPath .githooks
+#
+# The server-side ruleset "protect-main-history" enforces the same
+# invariant on GitHub, so this hook is a fast local signal, not the
+# only line of defence.
+remote="$1"
+url="$2"
+if [ "$remote" != "origin" ]; then exit 0; fi
+git fetch "$remote" --prune 2>/dev/null
+if git ls-remote --heads "$remote" main 2>/dev/null | grep -q .; then
+  remote_sha=$(git ls-remote --heads "$remote" main | awk '{print $1}')
+  if ! git merge-base --is-ancestor "$remote_sha" HEAD 2>/dev/null; then
+    echo "REFUSING PUSH: origin/main has commit $remote_sha which is not an ancestor of local HEAD."
+    echo "This means the remote has commits that would be lost in a non-fast-forward push."
+    echo "Investigate: git log --oneline origin/main ^main"
+    exit 1
+  fi
+fi
+exit 0

@@ -133,7 +133,7 @@ function CodeBlock({
         fontSize: "13px",
         padding: "12px",
         background: "transparent",
-        color: "#abb2bf",
+        color: "var(--code-fg)",
         overflow: "auto",
       }}
     >

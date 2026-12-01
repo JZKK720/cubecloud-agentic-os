@@ -1,0 +1,465 @@
+// Helix Foundry adapter — Phase 1 (read-only) contract tests.
+//
+// What these tests are for: the adapter's whole job is to be *honest* about
+// a stack it does not own. Every case below is a state the operator will
+// actually hit, and the assertion in each is that we say the true thing
+// rather than throwing, guessing, or reporting a foreign app as ours.
+//
+// The load-bearing case is "does not mistake a foreign app on :3000 for
+// Foundry". Measured 2026-11-02: open-webui held 0.0.0.0:3000 and answered
+// HTTP 200 for both `Host: localhost:3000` and `Host: 127.0.0.1:3000`, so
+// any HTTP/Host probe would have reported a false positive.
+//
+// `child_process` is mocked: this is a unit test of the decision logic, and
+// the real path spawns Docker (slow, and absent in CI).
+//
+// Cubecloud original work (2026). Distributed under the repo's dual
+// license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
+
+import { describe, expect, it } from "vitest";
+import os from "node:os";
+import {
+  inspectFoundry,
+  startFoundry,
+  stopFoundry,
+  readSiteToken,
+  foundryGet,
+  foundryWhoami,
+  foundryListOntologies,
+  foundryConnectorKinds,
+  FOUNDRY_COMPOSE_PROJECT,
+  FOUNDRY_SITE_IMAGE,
+  type DockerRunner,
+} from "../src/main/helix-foundry";
+import { createHelixFoundryApp } from "../src/main/managed-apps/helix-foundry";
+
+/** One `docker ps --format {{json .}}` row. */
+function psRow(service: string, image: string, state = "running") {
+  return JSON.stringify({
+    ID: `id-${service}`,
+    Names: `${FOUNDRY_COMPOSE_PROJECT}-${service}-1`,
+    Image: image,
+    State: state,
+    Status: state === "running" ? "Up 2 minutes (healthy)" : "Exited (0) 5 minutes ago",
+    Labels: `com.docker.compose.project=${FOUNDRY_COMPOSE_PROJECT},com.docker.compose.service=${service}`,
+  });
+}
+
+/** A runner that answers `docker ps` with the given rows, or rejects. */
+function fakeDocker(stdout: string, error?: unknown): DockerRunner {
+  return async () => {
+    if (error) throw error;
+    return stdout;
+  };
+}
+
+const dockerMissing = () =>
+  Object.assign(new Error("spawn docker ENOENT"), { code: "ENOENT" });
+
+describe("inspectFoundry — Docker is the source of truth", () => {
+  it("reports no-docker, and does not throw, when docker is not installed", async () => {
+    const runner = fakeDocker("", Object.assign(new Error("spawn docker ENOENT"), { code: "ENOENT" }));
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("no-docker");
+    expect(found.error).toBe("docker-missing");
+    expect(found.containers).toEqual([]);
+  });
+
+  it("reports no-docker when the daemon is unreachable", async () => {
+    const runner = fakeDocker("", Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("no-docker");
+    expect(found.error).toBe("docker-unreachable");
+  });
+
+  it("reports stopped when the project has no containers", async () => {
+    const runner = fakeDocker("");
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("stopped");
+    expect(found.error).toBeNull();
+  });
+
+  it("ignores containers belonging to other compose projects", async () => {
+    // This is the exact false-positive guard: a foreign stack on the same
+    // port must never be adopted as ours.
+    const runner = fakeDocker(
+      [
+        JSON.stringify({
+          Image: "ghcr.io/open-webui/open-webui:main",
+          State: "running",
+          Labels: "com.docker.compose.project=some-other-project,com.docker.compose.service=web",
+        }),
+      ].join("\n"),
+    );
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("stopped");
+    expect(found.containers).toEqual([]);
+  });
+
+  it("reports running and pinned when the site runs the pinned image", async () => {
+    const runner = fakeDocker(
+      [
+        psRow("site", FOUNDRY_SITE_IMAGE),
+        psRow("foundry", "ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3"),
+        psRow("mysql", "mysql:8.0"),
+        psRow("init-secrets", "ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3", "exited"),
+      ].join("\n"),
+    );
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("running");
+    expect(found.imagePinned).toBe(true);
+    expect(found.error).toBeNull();
+    expect(found.containers.map((c) => c.service)).toEqual([
+      "foundry",
+      "init-secrets",
+      "mysql",
+      "site",
+    ]);
+    expect(found.detail).toContain("site image pinned");
+  });
+
+  it("flags a running site on an unpinned image instead of trusting it", async () => {
+    const runner = fakeDocker([psRow("site", "ghcr.io/helixdb/foundry-site:0.1.2")].join("\n"));
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("running");
+    expect(found.imagePinned).toBe(false);
+    expect(found.error).toBe("image-not-pinned");
+    expect(found.detail).toContain("not the pinned one");
+  });
+
+  it("recognises the full `name:tag@sha256:` form that --no-trunc reports", async () => {
+    // This is the shape `docker ps -a --no-trunc --format {{json .}}` actually
+    // returns, measured 2026-11-02. An earlier version of this adapter compared
+    // the tag-only `docker ps` form against the pinned constant and therefore
+    // reported every real, correctly-pinned stack as unpinned.
+    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE));
+    const found = await inspectFoundry(runner);
+    expect(found.imagePinned).toBe(true);
+    expect(found.error).toBeNull();
+  });
+
+  it("recognises the bare `sha256:` digest form", async () => {
+    const digest = FOUNDRY_SITE_IMAGE.split("@")[1]!;
+    const runner = fakeDocker(psRow("site", digest));
+    const found = await inspectFoundry(runner);
+    expect(found.imagePinned).toBe(true);
+  });
+
+  it("treats a tag-only reference as unpinned, because it is unresolved", async () => {
+    const { extractDigest } = await import("../src/main/helix-foundry");
+    expect(extractDigest("ghcr.io/helixdb/foundry-site:0.1.2")).toBeNull();
+    expect(extractDigest(FOUNDRY_SITE_IMAGE)).toBe(
+      "ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a",
+    );
+  });
+
+  it("survives malformed docker output without inventing containers", async () => {
+    const runner = fakeDocker(
+      [
+        "not json at all",
+        '{"Image":"partial',
+        psRow("site", FOUNDRY_SITE_IMAGE),
+      ].join("\n"),
+    );
+    const found = await inspectFoundry(runner);
+    expect(found.containers).toHaveLength(1);
+    expect(found.containers?.[0]?.service).toBe("site");
+  });
+});
+
+describe("createHelixFoundryApp — contract conformance", () => {
+  it("declares only what it can honour (rule 1: capability-honest)", async () => {
+    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE));
+    const app = createHelixFoundryApp(runner);
+    expect(app.id).toBe("helix-foundry");
+    expect(app.mode).toBe("fabric-attach");
+    const health = await app.health();
+    // Phase 1 shipped inventory only; Phase 2 added lifecycle. Both are real.
+    expect(health.capabilities).toEqual(["inventory"]);
+  });
+
+  it("still refuses config and governance — nothing writes operator settings", () => {
+    const runner = fakeDocker("");
+    const app = createHelixFoundryApp(runner);
+    expect(app.configSchema()).toBeNull();
+    expect(app.governance()).toBeNull();
+  });
+
+  it("maps a pinned running stack to found", async () => {
+    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE));
+    const app = createHelixFoundryApp(runner);
+    const discovery = await app.discover();
+    expect(discovery.state).toBe("found");
+  });
+
+  it("maps a running-but-unpinned stack to auth-required, not found", async () => {
+    const runner = fakeDocker(psRow("site", "ghcr.io/helixdb/foundry-site:0.1.2"));
+    const app = createHelixFoundryApp(runner);
+    const discovery = await app.discover();
+    expect(discovery.state).toBe("auth-required");
+  });
+
+  it("maps an absent stack to not-found", async () => {
+    const runner = fakeDocker("");
+    const app = createHelixFoundryApp(runner);
+    const discovery = await app.discover();
+    expect(discovery.state).toBe("not-found");
+  });
+
+  it("never throws out of a public method, even when docker explodes", async () => {
+    const runner = fakeDocker("", new Error("unexpected catastrophic failure"));
+    const app = createHelixFoundryApp(runner);
+    await expect(app.discover()).resolves.toBeTruthy();
+    await expect(app.health()).resolves.toBeTruthy();
+    await expect(app.inventory()).resolves.toBeTruthy();
+  });
+
+  it("reports inventory.ok false with a reason when the stack is absent", async () => {
+    const runner = fakeDocker("");
+    const app = createHelixFoundryApp(runner);
+    const inventory = await app.inventory();
+    expect(inventory.ok).toBe(false);
+    expect(inventory.error).toBeTruthy();
+  });
+});
+
+describe("pinned identity constants", () => {
+  it("names the compose project the compose file declares", () => {
+    expect(FOUNDRY_COMPOSE_PROJECT).toBe("cubecloud-foundry");
+  });
+
+  it("pins the site image by digest, not by tag alone", () => {
+    expect(FOUNDRY_SITE_IMAGE).toContain("@sha256:");
+  });
+});
+
+describe("compose lifecycle — operator-driven, never destructive", () => {
+  // Rule 4 forbids a `fabric-attach` adapter from exposing a lifecycle, so the
+  // compose verbs are exercised directly. They are what a future local-spawn
+  // variant would call.
+  const COMPOSE = "C:/fake/resources/foundry/compose.yaml";
+
+  it("issues `up -d --wait`, passes the port, and never a destructive verb", async () => {
+    const calls: Array<{ args: string[]; env?: Record<string, string> }> = [];
+    const runner: DockerRunner = async (args, env) => {
+      calls.push({ args, env });
+      return "";
+    };
+    const outcome = await startFoundry({ runner, port: 3001, composeFile: COMPOSE });
+    expect(outcome.ok).toBe(true);
+
+    const flat = calls.map((c) => c.args.join(" ")).join("\n");
+    expect(flat).toContain("compose");
+    expect(flat).toContain(" up ");
+    expect(flat).toContain("--wait");
+    expect(flat).toContain(COMPOSE);
+    // `down` — and especially `down -v` — deletes the secrets volume and with
+    // it every stored connector credential. It must never be issued.
+    expect(flat).not.toMatch(/\bdown\b/);
+    expect(flat).not.toContain(" -v");
+    // Probing a port without telling compose starts the site on the default
+    // while the UI reports the probed one.
+    expect(calls[0]!.env?.FOUNDRY_PORT).toBe("3001");
+  });
+
+  it("stops with `compose stop`, which keeps volumes and credentials", async () => {
+    const calls: string[][] = [];
+    const runner: DockerRunner = async (args) => {
+      calls.push(args);
+      return "";
+    };
+    const outcome = await stopFoundry(runner, COMPOSE);
+    expect(outcome.ok).toBe(true);
+    const flat = calls[0]!.join(" ");
+    expect(flat).toContain(" stop");
+    expect(flat).not.toMatch(/\bdown\b/);
+  });
+
+  it("reports a pull failure as image-pull-failed rather than a generic error", async () => {
+    const runner: DockerRunner = async () => {
+      throw new Error("manifest unknown: failed to resolve reference");
+    };
+    const outcome = await startFoundry({ runner, port: 3001, composeFile: COMPOSE });
+    expect(outcome.ok).toBe(false);
+    expect(outcome.error).toBe("image-pull-failed");
+  });
+
+  it("surfaces an honest error class when compose itself fails", async () => {
+    const runner: DockerRunner = async () => {
+      throw new Error("no such service: site");
+    };
+    const outcome = await startFoundry({ runner, port: 3001, composeFile: COMPOSE });
+    expect(outcome.ok).toBe(false);
+    expect(outcome.error).toBe("compose-up-failed");
+  });
+
+  it("gives compose a budget large enough for a cold pull", async () => {
+    // A warm start measured ~36-46 s and a cold pull takes minutes. The
+    // 8 s fast-query timeout killed `up --wait` and reported a timeout as a
+    // failed start — measured 2026-11-02.
+    const seen: Array<number | undefined> = [];
+    const runner: DockerRunner = async (_args, _env, timeoutMs) => {
+      seen.push(timeoutMs);
+      return "";
+    };
+    await startFoundry({ runner, port: 3001, composeFile: "C:/fake/compose.yaml" });
+    expect(seen[0]).toBeGreaterThanOrEqual(5 * 60_000);
+  });
+
+  it("refuses honestly when no compose file can be found", async () => {
+    const runner: DockerRunner = async () => "";
+    // Discovery (no explicit override) is what has to fail. Point cwd at a
+    // directory with no `resources/foundry/compose.yaml`, and clear the env
+    // override, so this exercises the real "nothing to run" path rather than
+    // an explicitly-supplied path that is honoured as-is.
+    const savedCwd = process.cwd();
+    const savedEnv = process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+    const savedResources = process.resourcesPath;
+    process.chdir(os.tmpdir());
+    delete process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+    // `process.resourcesPath` only exists under Electron.
+    Object.defineProperty(process, "resourcesPath", {
+      value: undefined,
+      configurable: true,
+    });
+    try {
+      const outcome = await startFoundry({ runner, port: 3001 });
+      expect(outcome.ok).toBe(false);
+      expect(outcome.error).toBe("compose-file-missing");
+    } finally {
+      process.chdir(savedCwd);
+      if (savedEnv === undefined) delete process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+      else process.env.CUBECLOUD_FOUNDRY_COMPOSE = savedEnv;
+      Object.defineProperty(process, "resourcesPath", {
+        value: savedResources,
+        configurable: true,
+      });
+    }
+  });
+});
+
+describe("regressions found by running the real stack (2026-11-02)", () => {
+  it("reports a stopped project as stopped even though `ps -a` still lists rows", async () => {
+    // `docker ps -a` includes stopped containers, so row presence must not
+    // imply the stack is up. A stopped stack reported "running" before this.
+    const runner = fakeDocker(
+      psRow("site", FOUNDRY_SITE_IMAGE, "exited") + "\n" + psRow("mysql", "mysql:8.0", "exited"),
+    );
+    const found = await inspectFoundry(runner);
+    expect(found.state).toBe("stopped");
+    expect(found.containers).toHaveLength(2);
+    expect(found.imagePinned).toBe(true);
+  });
+
+  it("maps a stopped project to not-found through the adapter", async () => {
+    const runner = fakeDocker(psRow("site", FOUNDRY_SITE_IMAGE, "exited"));
+    const discovery = await createHelixFoundryApp(runner).discover();
+    expect(discovery.state).toBe("not-found");
+  });
+});
+
+describe("port selection", () => {
+  it("finds a free loopback port within the probed range", async () => {
+    const { findFreePort } = await import("../src/main/helix-foundry");
+    const port = await findFreePort(34500, 5);
+    expect(port).not.toBeNull();
+    expect(port!).toBeGreaterThanOrEqual(34500);
+    expect(port!).toBeLessThan(34505);
+  });
+
+  it("returns null rather than spinning when every port in range is taken", async () => {
+    const { findFreePort } = await import("../src/main/helix-foundry");
+    const { createServer } = await import("net");
+    const held = createServer();
+    await new Promise<void>((r) => held.listen(34600, "127.0.0.1", r));
+    try {
+      expect(await findFreePort(34600, 1)).toBeNull();
+    } finally {
+      await new Promise<void>((r) => held.close(() => r()));
+    }
+  });
+});
+
+describe("data access — the REST read path", () => {
+  const TOKEN = "x".repeat(64);
+
+  const fakeFetch = (status: number, body: unknown) =>
+    (async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+
+  it("refuses a token shorter than the 32-byte minimum", async () => {
+    const runner: DockerRunner = async () => "short\n";
+    expect(await readSiteToken(runner)).toBeNull();
+  });
+
+  it("returns the token when the site container yields one", async () => {
+    const runner: DockerRunner = async (args) => {
+      // It must read the site container's own mount, not a new volume.
+      expect(args).toContain("cubecloud-foundry-site-1");
+      expect(args).toContain("/secrets/site-token");
+      return `${TOKEN}\n`;
+    };
+    expect(await readSiteToken(runner)).toBe(TOKEN);
+  });
+
+  it("never throws when the container cannot be read", async () => {
+    const runner: DockerRunner = async () => {
+      throw new Error("no such container");
+    };
+    expect(await readSiteToken(runner)).toBeNull();
+  });
+
+  it("maps a 401 to `unauthenticated`, not a generic failure", async () => {
+    const res = await foundryGet<unknown>("/v1/whoami", {
+      token: TOKEN,
+      fetchImpl: fakeFetch(401, {}),
+    });
+    expect(res).toEqual({ ok: false, error: "unauthenticated" });
+  });
+
+  it("maps a transport failure to `unreachable`", async () => {
+    const res = await foundryGet<unknown>("/v1/whoami", {
+      token: TOKEN,
+      fetchImpl: (async () => {
+        throw new TypeError("fetch failed");
+      }) as unknown as typeof fetch,
+    });
+    expect(res).toEqual({ ok: false, error: "unreachable" });
+  });
+
+  it("parses whoami into the owner and their workspaces", async () => {
+    const res = await foundryWhoami(TOKEN, {
+      fetchImpl: fakeFetch(200, {
+        user: { email: "owner@localhost" },
+        workspaces: [{ workspaceId: "ws-1", role: "WORKSPACE_ROLE_OWNER" }],
+      }),
+    });
+    expect(res).toEqual({
+      ok: true,
+      owner: "owner@localhost",
+      workspaces: [{ workspaceId: "ws-1", role: "WORKSPACE_ROLE_OWNER" }],
+    });
+  });
+
+  it("treats an empty ontology list as a valid answer, not an error", async () => {
+    const res = await foundryListOntologies(TOKEN, "ws-1", {
+      fetchImpl: fakeFetch(200, { ontologies: [], nextPageToken: "" }),
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.ontologies).toEqual([]);
+  });
+
+  it("encodes the workspace id into the path", async () => {
+    let seen = "";
+    const impl = (async (url: string) => {
+      seen = String(url);
+      return new Response(JSON.stringify({ kinds: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await foundryConnectorKinds(TOKEN, "ws/../evil", { fetchImpl: impl });
+    expect(seen).toContain(encodeURIComponent("ws/../evil"));
+    expect(seen).not.toContain("ws/../evil/");
+  });
+});

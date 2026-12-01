@@ -34,7 +34,7 @@ const lines = src.split("\n").map((l) => l.replace(/\r$/, ""));
 // must not enter the delegate classification, or inline index.ts logic
 // that merely calls readdir/readFile would be misclassified as a
 // delegate to the builtin.
-const importMap = new Map(); // localName -> specifier
+const importMap = new Map(); // localName -> { spec, imported }
 {
   let i = 0;
   while (i < lines.length) {
@@ -46,7 +46,8 @@ const importMap = new Map(); // localName -> specifier
         if (!part || part.startsWith("type ")) continue;
         const asMatch = part.match(/^(\w+)\s+as\s+(\w+)$/);
         const local = asMatch ? asMatch[2] : part;
-        importMap.set(local, single[2]);
+        const imported = asMatch ? asMatch[1] : part;
+        importMap.set(local, { spec: single[2], imported });
       }
       i++;
       continue;
@@ -68,7 +69,8 @@ const importMap = new Map(); // localName -> specifier
           if (!part || part.startsWith("type ")) continue;
           const asMatch = part.match(/^(\w+)\s+as\s+(\w+)$/);
           const local = asMatch ? asMatch[2] : part;
-          if (/^\w+$/.test(local)) importMap.set(local, specMatch[1]);
+          const imported = asMatch ? asMatch[1] : part;
+          if (/^\w+$/.test(local)) importMap.set(local, { spec: specMatch[1], imported });
         }
       }
       i = j + 1;
@@ -170,8 +172,14 @@ while (true) {
   if (kind === "delegate") {
     const real = [...called].filter((n) => n !== "getConnectionConfig");
     const fn = real[0] ?? [...called][0];
-    entry.fn = fn;
-    entry.module = importMap.get(fn);
+    // Record the module's ACTUAL export name, not index.ts's local alias.
+    // `import { getPlan as getStoredPlan } from "./plans"` made the bridge call
+    // `plans.getStoredPlan`, which does not exist, so plans-get answered
+    // "module ./plans has no export getStoredPlan" forever. Same for
+    // kanban-create-task and kanban-dispatch-once. Measured 2026-11-03.
+    const binding = importMap.get(fn);
+    entry.fn = binding ? binding.imported : fn;
+    entry.module = binding ? binding.spec : undefined;
     entry.sshDegrade = isSsh;
   } else if (kind === "desktopOnly") {
     entry.reason = ELECTRON_MARKERS.filter((k) => body.includes(k)).join(", ");

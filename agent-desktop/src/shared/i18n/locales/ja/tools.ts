@@ -103,6 +103,28 @@ export default {
   },
   // V2.10.77 — ツールパネル
   panels: {
+    foundry: {
+      title: "Helix Foundry（データオントロジー）",
+      subtitle: "任意。データベースと文書を単一のオントロジーに統合し、すべての値を元の行や引用まで追跡して、引用付きで質問に答えます。オプトイン方式で、自動では起動せず、チャットのターンからも接続されません。",
+      probing: "確認中…",
+      running: "実行中（イメージ固定）",
+      ontologies: "オントロジー",
+      connectors: "個のコネクタが利用可能",
+      dataBlocked: "読み取り不可",
+      unpinned: "固定版ではないイメージで実行中 — 使用前に確認してください",
+      noDocker: "Docker が利用できません",
+      stopped: "停止中",
+    },
+    wigolo: {
+      title: "Wigolo（ローカル Web インテリジェンス）",
+      subtitle: "ローカル優先の Web インテリジェンス。検索・取得・クロール・抽出・調査に対応。MCP ツール 10 種、主要ツールは API キー不要。Firecrawl（有料）の無料ローカル代替。MCP サーバーとして利用可能です。",
+      hint: "MCP 画面で「wigolo」を検索して追加してください。インストール不要 — 初回実行時に npx が取得します。",
+    },
+    watchSkill: {
+      title: "Watch-Skill（動画インテリジェンス）",
+      subtitle: "エージェント向けの動画インテリジェンス。視聴・記憶・検証を担います。動画解析・文字起こし・OCR・THE LOOP（ブラウザ/UI 検証）向けの MCP ツール 23 種。MCP サーバーとして利用可能です。",
+      hint: "MCP 画面で「watch-skill」を検索して追加してください。導入は <code>uv tool install watch-skill</code>（Python 3.13 以降）。",
+    },
     laya: {
       subtitle:
         "ローカルの System-1 意思決定エンジン — 確信度と棄権を伴う型付きの choice/score/noul 判定を MCP 経由でコンソールに提供します。",
@@ -136,18 +158,6 @@ export default {
       unhealthy: "異常",
       notInstalled:
         'GBrainがインストールされていません。<code>bun install -g github:garrytan/gbrain</code>でインストールし、<code>gbrain init --pglite --no-embedding</code>で初期化してください。',
-    },
-    wigolo: {
-      title: "Wigolo（ローカルWebインテリジェンス）",
-      subtitle:
-        'ローカルファーストのWebインテリジェンス — 検索、取得、クロール、抽出、調査。10個のMCPツール、コアツールにAPIキー不要。Firecrawl（有料）の無料ローカル代替。MCP画面でMCPサーバーとして利用可能。',
-      hint: 'MCP画面から追加: 「wigolo」を検索。インストール不要 — npxが初回実行時に取得します。',
-    },
-    watchSkill: {
-      title: "Watch-Skill（動画インテリジェンス）",
-      subtitle:
-        "エージェント向け動画インテリジェンス — 見る、記憶する、検証する。動画分析、文字起こし、OCR、THE LOOP（ブラウザ/UI検証）用の23個のMCPツール。MCP画面でMCPサーバーとして利用可能。",
-      hint: 'MCP画面から追加: 「watch-skill」を検索。<code>uv tool install watch-skill</code>（Python 3.13+）でインストール。',
     },
     browserHarness: {
       title: "Browser Harness + Browser Use",

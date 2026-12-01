@@ -48,6 +48,28 @@ export default {
   disabled: "已停用",
   // V2.10.77 — 工具面板
   panels: {
+    foundry: {
+      title: "Helix Foundry（資料本體）",
+      subtitle: "選用。將你的資料庫與文件匯入同一套本體，把每個值追溯至來源列或原文引用，並以引用回答問題。需主動啟用：不會自動啟動，也不會從對話回合中存取。",
+      probing: "正在探測…",
+      running: "執行中，映像已固定",
+      ontologies: "本體",
+      connectors: "個連接器可用",
+      dataBlocked: "無法讀取",
+      unpinned: "正以非固定映像執行 —— 使用前請先確認",
+      noDocker: "Docker 無法使用",
+      stopped: "未執行",
+    },
+    wigolo: {
+      title: "Wigolo（本機網頁情報）",
+      subtitle: "本機優先的網頁情報工具：搜尋、擷取、爬取、抽取與研究。提供 10 項 MCP 工具，核心工具無需 API 金鑰。可作為 Firecrawl（付費）的免費本機替代方案，並以 MCP 伺服器形式提供。",
+      hint: "請在 MCP 畫面搜尋「wigolo」加入。無需安裝 — 首次執行時由 npx 下載。",
+    },
+    watchSkill: {
+      title: "Watch-Skill（影片情報）",
+      subtitle: "為代理提供影片情報：觀看、記憶、驗證。提供 23 項 MCP 工具，涵蓋影片分析、轉錄、OCR 與 THE LOOP（瀏覽器／介面驗證），並以 MCP 伺服器形式提供。",
+      hint: "請在 MCP 畫面搜尋「watch-skill」加入。安裝方式：<code>uv tool install watch-skill</code>（需 Python 3.13 以上）。",
+    },
     laya: {
       subtitle:
         "本機 System-1 決策引擎 — 具型別的 choice/score/noul 決策，附信心值與棄權，透過 MCP 公開給主控台。",
@@ -81,18 +103,6 @@ export default {
       unhealthy: "不健康",
       notInstalled:
         'GBrain 未安裝。使用 <code>bun install -g github:garrytan/gbrain</code> 安裝，然後用 <code>gbrain init --pglite --no-embedding</code> 初始化。',
-    },
-    wigolo: {
-      title: "Wigolo（本地網路智慧）",
-      subtitle:
-        '本地優先的網路智慧 — 搜尋、擷取、爬取、提取和研究。10 個 MCP 工具，核心工具無需 API 金鑰。Firecrawl（付費）的免費本地替代方案。在 MCP 畫面中可作為 MCP 伺服器使用。',
-      hint: '透過 MCP 畫面新增：搜尋「wigolo」。無需安裝 — npx 在首次執行時自動下載。',
-    },
-    watchSkill: {
-      title: "Watch-Skill（影片智慧）",
-      subtitle:
-        "代理專用的影片智慧 — 觀看、記憶、驗證。23 個 MCP 工具，用於影片分析、轉錄、OCR 和 THE LOOP（瀏覽器/UI 驗證）。在 MCP 畫面中可作為 MCP 伺服器使用。",
-      hint: '透過 MCP 畫面新增：搜尋「watch-skill」。使用 <code>uv tool install watch-skill</code> 安裝（Python 3.13+）。',
     },
     browserHarness: {
       title: "Browser Harness + Browser Use",

@@ -88,6 +88,28 @@ export default {
   disabled: "desativado",
   // V2.10.77 — Painéis de ferramentas
   panels: {
+    foundry: {
+      title: "Helix Foundry (ontologia de dados)",
+      subtitle: "Opcional. Conecta seus bancos de dados e documentos em uma única ontologia, rastreia cada valor até sua linha ou citação de origem e responde perguntas com citações. Opcional: nunca é iniciado por você nem acessado a partir de um turno de chat.",
+      probing: "verificando…",
+      running: "Em execução, imagem fixada",
+      ontologies: "Ontologias",
+      connectors: "conectores disponíveis",
+      dataBlocked: "Não legível",
+      unpinned: "Em execução com uma imagem diferente da fixada — verifique antes de usar",
+      noDocker: "O Docker não está disponível",
+      stopped: "Não está em execução",
+    },
+    wigolo: {
+      title: "Wigolo (inteligência web local)",
+      subtitle: "Inteligência web local-first — busca, coleta, rastreamento, extração e pesquisa. 10 ferramentas MCP, sem chaves de API nas ferramentas principais. Complemento local gratuito do Firecrawl (pago). Disponível como servidor MCP.",
+      hint: "Adicione pela tela MCP: procure por \"wigolo\". Não precisa instalar — o npx baixa na primeira execução.",
+    },
+    watchSkill: {
+      title: "Watch-Skill (inteligência de vídeo)",
+      subtitle: "Inteligência de vídeo para agentes — assistir, lembrar, verificar. 23 ferramentas MCP para análise de vídeo, transcrição, OCR e THE LOOP (verificação de navegador/UI). Disponível como servidor MCP.",
+      hint: "Adicione pela tela MCP: procure por \"watch-skill\". Instale com: <code>uv tool install watch-skill</code> (Python 3.13+).",
+    },
     laya: {
       subtitle:
         "Motor de decisão local System-1 — decisões tipadas de escolha/pontuação/nula com confiança e abstenção, exposto ao console via MCP.",
@@ -121,18 +143,6 @@ export default {
       unhealthy: "Não saudável",
       notInstalled:
         'GBrain não está instalado. Instale com: <code>bun install -g github:garrytan/gbrain</code> depois inicialize com <code>gbrain init --pglite --no-embedding</code>.',
-    },
-    wigolo: {
-      title: "Wigolo (Inteligência Web Local)",
-      subtitle:
-        'Inteligência web local-first — buscar, obter, rastrear, extrair e pesquisar. 10 ferramentas MCP, sem chaves de API para ferramentas principais. Uma alternativa local gratuita ao Firecrawl (pago). Disponível como servidor MCP na tela MCP.',
-      hint: 'Adicione via tela MCP: procure por "wigolo". Não precisa instalação — npx busca na primeira execução.',
-    },
-    watchSkill: {
-      title: "Watch-Skill (Inteligência de Vídeo)",
-      subtitle:
-        "Inteligência de vídeo para agentes — assistir, lembrar, verificar. 23 ferramentas MCP para análise de vídeo, transcrição, OCR e THE LOOP (verificação de navegador/UI). Disponível como servidor MCP na tela MCP.",
-      hint: 'Adicione via tela MCP: procure por "watch-skill". Instale com: <code>uv tool install watch-skill</code> (Python 3.13+).',
     },
     browserHarness: {
       title: "Browser Harness + Browser Use",

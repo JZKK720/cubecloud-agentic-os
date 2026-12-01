@@ -80,9 +80,21 @@ export interface RunStore {
   claimable(): Run[];
   /** Clear all runs. */
   clear(): void;
+  /**
+   * Hydrate the store from persisted runs, preserving their ids.
+   *
+   * Required for durable resume: without it a restarted app could only
+   * re-enqueue runs under NEW ids, orphaning every caller that held the old
+   * one. Runs that were `running` when the process died are returned to
+   * `pending` (with the lease cleared) so a crashed worker cannot strand them.
+   */
+  restore(runs: Run[]): void;
 }
 
 // ── createRunStore ────────────────────────────────────────
+
+/** Upper bound on restored runs — a runaway snapshot must not exhaust memory. */
+const MAX_RESTORED_RUNS = 500;
 
 /** Create an in-memory run store. */
 export function createRunStore(): RunStore {
@@ -215,6 +227,30 @@ export function createRunStore(): RunStore {
 
     clear(): void {
       _runs.clear();
+    },
+
+    restore(runs: Run[]) {
+      const incoming = Array.isArray(runs) ? runs : [];
+      _runs.clear();
+      for (const run of incoming.slice(-MAX_RESTORED_RUNS)) {
+        if (!run || typeof run.id !== "string") continue;
+        // A run that was mid-flight when the process died can never be
+        // completed by its dead worker: clear the lease and make it claimable
+        // again, keeping the attempt count so retry limits still apply.
+        const recovered: Run =
+          run.status === "running"
+            ? {
+                ...run,
+                status: "pending",
+                workerId: undefined,
+                leaseToken: undefined,
+                leaseExpiresAt: undefined,
+                lastError: run.lastError ?? "interrupted by restart",
+                updatedAt: Date.now(),
+              }
+            : run;
+        _runs.set(recovered.id, recovered);
+      }
     },
   };
 }

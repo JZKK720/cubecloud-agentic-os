@@ -44,6 +44,28 @@
 # authenticate. Copy `.env.console.example` to `.env` for the full set.
 # Being "up and healthy" does not imply a turn can run — see the
 # `Assert the kernel targets the configured runtime` step in ci.yml.
+# HERMES_HOME — where the console's persona/memory/skills/MCP come from
+# ─────────────────────────────────────────────────────────────────────
+# The kernel is profile-backed, not self-contained: SOUL.md, memories/,
+# skills/, config.yaml (toolsets, mcp_servers), and .env are all resolved
+# under HERMES_HOME. By default that is the NAMED VOLUME `console-data`,
+# which starts EMPTY. A console in that state is working correctly and
+# showing you nothing: an empty SOUL, an empty memory surface, zero
+# skills, zero MCP servers.
+#
+# To control the profile the gateway actually serves, point the console at
+# the same directory the gateway mounts (its container sees it as
+# /opt/data). Set CONSOLE_HERMES_HOME in .env:
+#
+#   CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data   # Windows
+#   CONSOLE_HERMES_HOME=/opt/hermes/data                              # Linux
+#
+# Both containers then share one profile:
+#
+#   hermes-gateway   <CONSOLE_HERMES_HOME>  ->  /opt/data
+#   console-backend  <CONSOLE_HERMES_HOME>  ->  /data/hermes
+#
+# Leave it unset for an isolated/throwaway console profile.
 
 services:
   console-backend:
@@ -94,6 +116,15 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - console-data:/data/hermes
+      # OPTIONAL shared profile (see the HERMES_HOME notes at the top of
+      # this file). Set CONSOLE_HERMES_HOME in .env to the host directory
+      # the hermes gateway container already mounts at /opt/data, e.g.
+      #   CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data
+      # The console then reads and writes the SAME persona (SOUL.md),
+      # memories, skills, and MCP registry the gateway serves — which is
+      # what makes the console a second-brain control plane instead of a
+      # blank shell in front of an empty volume.
+      - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
     ports:
       - "${CONSOLE_PORT:-6770}:6770"
     healthcheck:

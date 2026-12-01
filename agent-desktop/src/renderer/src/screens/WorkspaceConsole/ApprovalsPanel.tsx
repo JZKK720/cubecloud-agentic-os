@@ -15,9 +15,12 @@ import type { WorkspaceConsoleState } from "./useWorkspaceConsoleData";
 export default function ApprovalsPanel({
   data,
   sessionId,
+  onGoToIdentity,
 }: {
   data: WorkspaceConsoleState;
   sessionId: string | null;
+  /** Offered when the inbox read failed, because the fix is usually a sign-in. */
+  onGoToIdentity?: () => void;
 }): React.JSX.Element {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -51,6 +54,30 @@ export default function ApprovalsPanel({
             defaultValue: "Approvals need a governance session id (Settings).",
           })}
         </p>
+      </div>
+    );
+  }
+
+  // The elicitation read already carries its own failure (`elicitationError`);
+  // rendering it is the difference between "nobody is waiting on you" and
+  // "the inbox could not be read". Branching on length alone showed the same
+  // reassuring sentence for both.
+  if (data.elicitationError) {
+    return (
+      <div className="workspace-console-panel">
+        <div className="workspace-console-card">
+          <p className="workspace-console-error">
+            {t("workspaceConsole.approvalsUnreadable", {
+              defaultValue: "The approval inbox could not be read.",
+            })}
+          </p>
+          <p className="workspace-console-muted">{data.elicitationError}</p>
+          {onGoToIdentity && (
+            <button className="btn btn-secondary" onClick={onGoToIdentity}>
+              {t("workspaceConsole.readSignIn", { defaultValue: "Go to Identity" })}
+            </button>
+          )}
+        </div>
       </div>
     );
   }

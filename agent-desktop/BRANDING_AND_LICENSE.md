@@ -1475,7 +1475,7 @@ A pre-retirement audit (Python word-boundary scan over 804 source / doc / config
 
 ---
 
-## V2.10.43 鈥?v0.6.1 asar-bundling fix release
+## V2.10.43 — v0.6.1 asar-bundling fix release
 
 **Scope:** `agent-desktop/package.json`, `agent-desktop/dev-app-update.yml`, the inner `release.yml` workflow, the V2.10.36-HANDOFF closeout, the V2.10.43a regression test, and the first ever ship of the v0.6.1 binary to the GitHub release.
 
@@ -1581,7 +1581,7 @@ executed later in commit 3d2d511.
 
 ---
 
-## V2.10.44 鈥?localize 30+ hardcoded English strings across 8 screens
+## V2.10.44 — localize 30+ hardcoded English strings across 8 screens
 
 **Scope:** `Welcome.tsx`, `Workspace.tsx`, `Schedules.tsx`, `Settings.tsx`, `Setup.tsx`, `Headroom.tsx`, `Memory/Learnings.tsx`, `Memory/Wiki.tsx`, `Chat/WorktreePanel.tsx`, plus the corresponding `en/*.ts` and `zh-CN/*.ts` locale trees.
 
@@ -1650,7 +1650,7 @@ text but the new `t("...")` calls would return raw keys.
 
 ---
 
-## V2.10.45 鈥?version-sync + v0.6.1 changelog + BRANDING 43x entries
+## V2.10.45 — version-sync + v0.6.1 changelog + BRANDING 43x entries
 
 **Scope:** `agent-desktop/changelogs/0.6.1.md` (new), `BRANDING_AND_LICENSE.md` (V2.10.43 + V2.10.44 entries appended), `V2.10.36-HANDOFF.md` already has the V2.10.43c addendum.
 

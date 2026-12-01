@@ -1,0 +1,275 @@
+# Opt-in Helix Foundry sidecar for Cubecloud Agent Desktop (plan §5.2): the
+# upstream local/compose.yaml (github.com/HelixDB/helix-foundry), trimmed to
+# the six containers the desktop needs. Nothing here runs until the operator
+# starts it, and nothing here is reachable from off this machine: the site
+# publishes 127.0.0.1:${FOUNDRY_PORT} (default 3000) and refuses any other Host,
+# the S3 store publishes 127.0.0.1:8333, Foundry's REST API publishes
+# 127.0.0.1:${FOUNDRY_API_PORT} (default 18081) so the desktop can read the
+# ontology, and the ontology agent and HelixDB listen only inside the `pod`
+# network namespace.
+#
+# FOUNDRY_PORT exists because 3000 is heavily contended on a developer
+# machine: a foreign app holding it makes the site unbindable, and the
+# desktop probes for a free port before starting. Three places must move
+# together — the published port, FOUNDRY_ORIGIN, and the S3
+# allowedOrigins — because the site rejects any Host that is not its own
+# origin. The hostname stays `localhost` on purpose: that is the origin
+# the site is built against in local mode.
+#
+# The four HelixDB images are pinned by multi-arch (OCI index) digest,
+# resolved 2026-11-02. mysql, chrislusf/seaweedfs and registry.k8s.io/pause
+# are NOT digest-pinned yet — a follow-up replaces their tags with digests.
+#
+# The first start writes this install's secrets into the `secrets` volume and
+# every start reads them from there: its connector key seals every database
+# password and API key given to Foundry. `docker compose down -v` deletes that
+# volume, and with it every stored connector credential.
+name: cubecloud-foundry
+
+# Upstream lets FOUNDRY_*_IMAGE override each of these; here the pins are
+# literal, so no environment on the operator's machine can swap an image.
+x-images:
+  site: &site-image ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a
+  foundry: &foundry-image ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3
+  agent: &agent-image ghcr.io/helixdb/ontology-agent:0.1.0@sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a
+  helix: &helix-image ghcr.io/helixdb/helixdb:v0.0.12@sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d
+
+x-secrets-first: &secrets-first
+  init-secrets: { condition: service_completed_successfully }
+
+services:
+  # Writes the secrets the volume lacks, once, and never again. Each file is
+  # foundry's (65532) but for the site's token (group node, 1000) and MySQL's
+  # password (group mysql, 999). No network: it makes them from the kernel's
+  # randomness and never prints one.
+  init-secrets:
+    image: *foundry-image
+    user: "0:0"
+    command:
+      [
+        "init-secrets",
+        "--dir",
+        "/secrets",
+        "--owner",
+        "65532:65532",
+        "--reader",
+        "site-token=1000",
+        "--reader",
+        "mysql-password=999",
+      ]
+    environment:
+      FOUNDRY_LOCAL_TOKEN: ${FOUNDRY_LOCAL_TOKEN:-}
+      FOUNDRY_S3_SECRET: ${FOUNDRY_S3_SECRET:-}
+      FOUNDRY_MYSQL_PASSWORD: ${FOUNDRY_MYSQL_PASSWORD:-}
+      FOUNDRY_CONNECTOR_KEY: ${FOUNDRY_CONNECTOR_KEY:-}
+    volumes: ["secrets:/secrets"]
+    network_mode: none
+    healthcheck: { disable: true }
+    restart: "no"
+
+  site:
+    image: *site-image
+    environment:
+      HELIX_WFE_ORIGIN: http://pod:8081
+      FOUNDRY_ORIGIN: http://localhost:${FOUNDRY_PORT:-3000}
+      FOUNDRY_LOCAL_TOKEN_FILE: /secrets/site-token
+    volumes: ["secrets:/secrets:ro"]
+    ports: ["127.0.0.1:${FOUNDRY_PORT:-3000}:3000"]
+    depends_on:
+      <<: *secrets-first
+      foundry: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Owns the shared network namespace; restarting the others leaves it be.
+  pod:
+    image: registry.k8s.io/pause:3.10 # unpinned pending follow-up
+    ports:
+      - "127.0.0.1:8333:8333"
+      # Foundry's REST listener, published so the desktop can actually read
+      # the ontology. It lives in this namespace because `foundry` uses
+      # `network_mode: service:pod` and cannot publish ports of its own.
+      #
+      # 18081 rather than 8081 on purpose: the host side of a published port
+      # is a contended resource (measured 2026-11-02: `ironclawai-survey` holds
+      # 0.0.0.0:8081 on this machine and the bind fails outright). The default
+      # is fixed, not probed, so a restart reattaches to the same URL; set
+      # FOUNDRY_API_PORT to move it.
+      #
+      # Loopback-only, and the API requires the site token as a bearer for
+      # every call (`backend/local/auth.go`), so opening the port does not open
+      # the data: a local process without the token gets Unauthenticated.
+      - "127.0.0.1:${FOUNDRY_API_PORT:-18081}:8081"
+    # Connectors reach a database on this machine as host.docker.internal,
+    # on Linux as on Docker Desktop.
+    #
+    # Every other service here uses `network_mode: service:pod`, so they all
+    # share this namespace and are one address: 127.0.0.1. Docker does NOT
+    # register their names in the embedded DNS resolver, because a container
+    # that merely borrows another's netns has no network endpoint of its own
+    # (`docker inspect mysql` reports `Networks: {}`). Measured 2026-11-02:
+    # `nslookup mysql` inside this namespace answers "No answer", and foundry
+    # dies with `fatal: ping mysql: dial tcp: lookup mysql ... no such host`.
+    # The name->loopback aliases below are therefore required, not cosmetic.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "mysql:127.0.0.1"
+      - "foundry:127.0.0.1"
+      - "storage:127.0.0.1"
+      - "helix:127.0.0.1"
+      - "ontology-agent:127.0.0.1"
+    depends_on: *secrets-first
+    restart: unless-stopped
+  foundry:
+    image: *foundry-image
+    network_mode: service:pod
+    environment:
+      HELIX_DB_DSN: helix@tcp(mysql:3306)/helix?parseTime=true&multiStatements=true
+      HELIX_LOCAL__SECRETS_DIR: /secrets
+      # The operator's AI provider, written once by the desktop from its
+      # Models/Providers selection. An empty provider passes none of the
+      # other HELIX_FOUNDRY__AI__* (foundry refuses settings without one).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      HELIX_FOUNDRY__AI__DEFAULT__PROVIDER: ${FOUNDRY_AI_PROVIDER:-}
+      HELIX_FOUNDRY__AI__DEFAULT__API_KEY: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_API_KEY:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__BASE_URL: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_BASE_URL:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__REGION: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_REGION:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__ENDPOINT: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_ENDPOINT:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__API: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_API:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__CONTEXT_TOKENS: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_CONTEXT_TOKENS:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__DRAFT: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_DRAFT_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__ASK: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_ASK_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__EXTRACT: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_EXTRACT_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__VERIFY: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_VERIFY_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+    volumes: ["work:/work", "secrets:/secrets:ro"]
+    # Time for a load or question in flight to finish or be handed back
+    # uncounted: the graph worker waits up to about 115 s.
+    stop_grace_period: 2m
+    depends_on:
+      <<: *secrets-first
+      mysql: { condition: service_healthy }
+      storage: { condition: service_healthy }
+      helix: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/readyz"]
+      interval: 5s
+      retries: 60
+    restart: unless-stopped
+
+  ontology-agent:
+    image: *agent-image
+    network_mode: service:pod
+    # foundry's user: it reads the owner-only files foundry writes to /work.
+    user: "65532:65532"
+    command:
+      - serve
+      - --files-root
+      - /work
+      - --max-concurrent-turns
+      - "2"
+      - --max-concurrent-reads
+      - "8"
+      - --max-concurrent-asks
+      - "4"
+      - --drain-secs
+      - "100"
+      # A model server on this machine or its network may be http on a
+      # private address.
+      - --allow-private-model-hosts
+      - --max-concurrent-titles
+      - "4"
+      - --max-concurrent-probes
+      - "1"
+    # No keys: foundry sends each call's key with it, over loopback.
+    volumes: ["work:/work:ro"]
+    stop_grace_period: 2m
+    depends_on: *secrets-first
+    restart: unless-stopped
+
+  storage:
+    image: chrislusf/seaweedfs:4.47 # unpinned pending follow-up
+    network_mode: service:pod
+    entrypoint: ["/bin/sh", "-c"]
+    # One identity, for foundry, written at start from the secret in the
+    # volume. Only the S3 API listens beyond loopback (for uploads); the
+    # master, volume and filer servers check no credentials and stay on
+    # 127.0.0.1. 1 GB volumes, as many as the disk holds: the default 30 GB
+    # lets one collection take every slot and leave the bucket none.
+    #
+    # -volume.port=8087 is load-bearing, not tuning. Every service here
+    # shares the `pod` network namespace, and SeaweedFS's volume server
+    # defaults to 127.0.0.1:8080 — which HelixDB also binds. Whichever
+    # starts second dies with `bind: address already in use`; because that
+    # is fatal in the volume server, the container restart-loops and the S3
+    # API on 8333 never opens. Measured 2026-11-02: without this flag the
+    # stack does not come up.
+    command:
+      - >-
+        secret=$$(cat /secrets/s3-secret) && [ -n "$$secret" ]
+        && printf '{"identities":[{"name":"foundry","credentials":[{"accessKey":"foundry","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$secret" > /tmp/s3.json
+        && exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1
+        -s3 -s3.ip.bind=0.0.0.0 -s3.port=8333 -s3.config=/tmp/s3.json
+        -s3.allowedOrigins=http://localhost:${FOUNDRY_PORT:-3000}
+        -master.volumeSizeLimitMB=1024 -volume.max=0
+        -volume.port=8087
+    volumes: ["storage:/data", "secrets:/secrets:ro"]
+    depends_on: *secrets-first
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
+      interval: 5s
+      retries: 60
+    restart: unless-stopped
+
+  # Its password from the volume: the image reads MYSQL_PASSWORD_FILE as root
+  # and again as mysql, whose group the file is.
+  mysql:
+    image: mysql:8.0 # unpinned pending follow-up
+    network_mode: service:pod
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: helix
+      MYSQL_USER: helix
+      MYSQL_PASSWORD_FILE: /secrets/mysql-password
+    command:
+      [
+        "--character-set-server=utf8mb4",
+        "--collation-server=utf8mb4_unicode_ci",
+      ]
+    volumes: ["mysql:/var/lib/mysql", "secrets:/secrets:ro"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'mysqladmin ping -h 127.0.0.1 -uhelix -p"$$(cat /secrets/mysql-password)" --silent',
+        ]
+      interval: 5s
+      retries: 60
+    depends_on: *secrets-first
+    restart: unless-stopped
+
+  # One database on a local volume: it keeps no tenants apart, so every
+  # ontology's loads share it, and the engine scopes each read and write to
+  # its load. It checks no key, and has no shell for a health check.
+  helix:
+    image: *helix-image
+    network_mode: service:pod
+    environment:
+      HELIX_DATA_DIR: /var/lib/helix
+      HELIX_TELEMETRY_LEVEL: "off"
+      # The image defaults to HELIX_GRPC_ADDR=127.0.0.1:8081, which is exactly
+      # where foundry's REST listener wants to bind. In a shared netns that is
+      # a fatal collision: foundry restart-loops with
+      # `http listen :8081: bind: address already in use`. Measured 2026-11-02.
+      # gRPC is only used by the cloud directory, so moving it is free.
+      HELIX_GRPC_ADDR: "127.0.0.1:8089"
+    volumes: ["helix:/var/lib/helix"]
+    depends_on: *secrets-first
+    restart: unless-stopped
+
+volumes:
+  # This install's secrets (init-secrets): keep it with the data.
+  secrets:
+  work:
+  storage:
+  mysql:
+  helix:

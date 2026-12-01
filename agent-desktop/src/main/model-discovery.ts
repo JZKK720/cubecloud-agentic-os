@@ -343,6 +343,55 @@ function buildUrl(base: string): string {
   return `${trimmed}/models`;
 }
 
+/**
+ * Inside the browser shell the backend runs in a container with its own
+ * loopback, so a model saved against `http://127.0.0.1:11434` points at the
+ * container, not at the operator's Ollama. Docker Desktop publishes the host
+ * as `host.docker.internal`, so a loopback base URL is retried there before we
+ * report "no models".
+ *
+ * Callers must gate this on `isContainerized()`. On a bare desktop run the
+ * loopback address is already correct, so the retry would only add latency —
+ * and on Windows an unresolved name hangs until the socket timeout.
+ */
+export function loopbackFallbackUrl(rawUrl: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(u.hostname)) {
+    return null;
+  }
+  const port = u.port ? `:${u.port}` : "";
+  return `${u.protocol}//host.docker.internal${port}${u.pathname}${u.search}`;
+}
+
+let _containerized: boolean | null = null;
+
+/**
+ * True when this process is running inside a container, where loopback is the
+ * container's own network namespace rather than the operator's machine.
+ * Resolution is cached; the answer cannot change during a process lifetime.
+ */
+export function isContainerized(): boolean {
+  if (_containerized !== null) return _containerized;
+  try {
+    // Docker writes this marker; Podman and most runtimes mimic it.
+    if (existsSync("/.dockerenv")) {
+      _containerized = true;
+      return true;
+    }
+    const cgroup = readFileSync("/proc/1/cgroup", "utf-8");
+    _containerized = /docker|kubepods|containerd|podman/i.test(cgroup);
+  } catch {
+    // No /proc (Windows, macOS) or unreadable: treat as a bare desktop run.
+    _containerized = false;
+  }
+  return _containerized;
+}
+
 function authHeaders(provider: string, apiKey: string): Record<string, string> {
   const lower = provider.toLowerCase();
   if (lower === "anthropic") {
@@ -558,6 +607,23 @@ export async function discoverProviderModels(
   if (models.length === 0 && lowerProvider === "ollama") {
     const native = await fetchOllamaTagsHttp(baseUrl, 10_000);
     if (native.length > 0) models = native;
+  }
+  // Container loopback escape hatch. A model saved before this ran in Docker
+  // carries `127.0.0.1`, which inside the container is the container itself;
+  // retry the same request against the Docker host before giving up. Gated on
+  // `isContainerized()` so a bare desktop run does not pay for a retry that
+  // cannot help.
+  if (models.length === 0 && isLocalLlm && isContainerized()) {
+    const fallback = loopbackFallbackUrl(baseUrl);
+    if (fallback) {
+      const retried = await fetchModelsHttp(fallback, headers, 10_000);
+      if (retried.length > 0) {
+        models = retried;
+      } else if (lowerProvider === "ollama") {
+        const native = await fetchOllamaTagsHttp(fallback, 10_000);
+        if (native.length > 0) models = native;
+      }
+    }
   }
   setCache(lowerProvider, baseUrl, models);
   return { models, status: "ok", cached: false };

@@ -8,7 +8,12 @@
 // infrastructure, adapted to the Cubecloud Agent Desktop.
 
 import type { HarnessRouter } from "./harness";
-import { READ_ONLY_TOOLS, runSubagent, type SubagentConfig } from "./subagent";
+import {
+  READ_ONLY_TOOLS,
+  createSubagentConfig,
+  runSubagent,
+  type SubagentConfig,
+} from "./subagent";
 
 // ── Constants ─────────────────────────────────────────────
 
@@ -96,13 +101,16 @@ export function createSwarmManager(router: HarnessRouter): SwarmManager {
       // Fire and forget — the actual subagent run is async
       // and updates the agent status when it completes.
       void (async () => {
-        const config: SubagentConfig = {
-          message,
-          tools: agent.tools,
+        // Build via createSubagentConfig so validation actually runs. The
+        // previous hand-built object set `readOnly: true` while the tool list
+        // came from the caller — `validateSubagentConfig` was never invoked,
+        // so a write tool could ride along on a "read-only" subagent.
+        const config: SubagentConfig = createSubagentConfig(message, {
+          tools: tools ?? [...READ_ONLY_TOOLS],
           readOnly: true,
           freshContext: true,
           sessionId: agent.id,
-        };
+        });
 
         _agents.set(agent.id, { ...agent, status: "running" });
 

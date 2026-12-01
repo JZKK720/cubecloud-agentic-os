@@ -31,6 +31,10 @@ export default {
   provisionWrite: "Provision",
   provisionWritten: "Provisioned",
   provisionBlocked: "Provisioning is gated in this mode.",
+  xerjMcpHint:
+    "Installs an MCP entry for XERJ (`xerj mcp`) using your saved XERJ config.",
+  xerjMcpInstall: "Install XERJ MCP",
+  xerjMcpInstalled: "XERJ MCP installed",
   sessionsTitle: "Workspace sessions",
   sessionsEmpty: "No sessions reported.",
   agentsTitle: "Workspace agents",
@@ -54,4 +58,44 @@ export default {
   approvalPolicy: "Policy",
   approvalUnavailable: "Approvals need a governance session id (Settings).",
   error: "Something went wrong",
+
+  // Identity panel. The signed-in session state, its expiry and the re-auth
+  // flow had no keys, so the whole panel printed `workspaceConsole.identity*`.
+  identityTitle: "Identity",
+  identityHint:
+    "The workspace talks to this console through a signed session. Re-authenticate here when the session expires.",
+  identityState: "State",
+  identityActive: "Active",
+  identityExpired: "Expired",
+  identityNone: "Not signed in",
+  identityUnknown: "Unknown",
+  identityPending: "Waiting for approval…",
+  identitySignIn: "Sign in",
+  identitySignOut: "Sign out",
+  identityReauth: "Re-authenticate",
+  identityRefresh: "Refresh",
+  identityRefreshed: "Identity refreshed.",
+  identityRefreshFailed: "Could not refresh the identity.",
+  identityEnterCode: "Enter the code shown in your browser.",
+  identityOpenBrowser: "Open browser",
+  identityCopy: "Copy code",
+  identityCopied: "Copied",
+  identityExpires: "Expires",
+  identityOrigin: "Issued by",
+  identitySignedIn: "Signed in",
+  identityDenied: "Authorization was denied.",
+  identityUnreachable: "Identity service is unreachable.",
+  identityBadSecret: "The stored credential is not valid.",
+  approvalsUnreadable: "The approval inbox could not be read.",
+
+  // Read-path failures. The read panels distinguish these five cases, and
+  // collapsing them into "Something went wrong" hid the actionable ones.
+  readOutOfScope: "That path is outside the workspace scope.",
+  readUnauthenticated: "Sign in to read this resource.",
+  readUnsupported: "This build does not expose that resource.",
+  readUnreachable: "The workspace did not respond.",
+  readServerError: "The workspace returned an error.",
+  readStubbed: "Not connected in this build.",
+  readSignIn: "Sign in",
+  probeDetailRefused: "The workspace refused to share details.",
 } as const;

@@ -51,6 +51,13 @@ export interface CubecloudAgentProbeResult {
     auth?: unknown;
     [key: string]: unknown;
   } | null;
+  /** True when `/v1/info` was REFUSED (401/403) rather than absent. A server
+   *  that is up but will not identify itself is a different operator problem
+   *  from a server that does not implement the route — and both leave `info`
+   *  null, so the distinction has to be carried explicitly. */
+  infoRefused?: boolean;
+  /** True when `/v1/stack/status` was refused (401/403) rather than missing. */
+  stackRefused?: boolean;
   /** Parsed `/v1/stack/status` when available; null on 404/parse failure. */
   stack: unknown;
   /** Human-readable error (network failure, bad JSON) or null. */
@@ -90,6 +97,7 @@ async function fetchJson(
   baseUrl: string,
   path: string,
   timeoutMs: number,
+  authHeaders?: Record<string, string> | null,
 ): Promise<{ ok: boolean; status: number | null; body: unknown; error: string | null }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -97,7 +105,7 @@ async function fetchJson(
     const response = await fetch(`${baseUrl}${path}`, {
       method: "GET",
       signal: controller.signal,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", ...(authHeaders ?? {}) },
     });
     const isJson = (response.headers.get("content-type") ?? "").includes(
       "application/json",
@@ -151,6 +159,7 @@ function withTimeoutRace<T>(promise: Promise<T>, timeoutMs: number): Promise<T> 
  *  normalized (see `normalizeWorkspaceOrigin`) or defaults to loopback. */
 export async function probeCubecloudAgent(
   baseUrlInput?: string | null,
+  authHeaders?: Record<string, string> | null,
 ): Promise<CubecloudAgentProbeResult> {
   const baseUrl =
     normalizeWorkspaceOrigin(baseUrlInput ?? undefined) ??
@@ -163,6 +172,7 @@ export async function probeCubecloudAgent(
       baseUrl,
       "/health",
       CUBECLOUD_AGENT_PROBE_TIMEOUT_MS,
+      authHeaders,
     );
 
     const healthStatus =
@@ -183,10 +193,12 @@ export async function probeCubecloudAgent(
     }
 
     // /v1/info and /v1/stack/status are opportunistic — a lot of workspace
-    // builds answer only /health, which still counts as attached.
+    // builds answer only /health, which still counts as attached. On an
+    // auth-enabled multi-user server both sit behind the delegated-scope
+    // boundary (§10.2), so they are requested with the same credential.
     const [info, stack] = await Promise.all([
-      fetchJson(baseUrl, "/v1/info", CUBECLOUD_AGENT_PROBE_TIMEOUT_MS),
-      fetchJson(baseUrl, "/v1/stack/status", CUBECLOUD_AGENT_PROBE_TIMEOUT_MS),
+      fetchJson(baseUrl, "/v1/info", CUBECLOUD_AGENT_PROBE_TIMEOUT_MS, authHeaders),
+      fetchJson(baseUrl, "/v1/stack/status", CUBECLOUD_AGENT_PROBE_TIMEOUT_MS, authHeaders),
     ]);
 
     const infoParsed =
@@ -195,12 +207,20 @@ export async function probeCubecloudAgent(
         : null;
     const stackParsed = stack.ok ? stack.body : null;
 
+    // 401/403 means "refused", which is not the same as a 404 "not implemented".
+    // Both leave info/stack null, so the distinction is carried explicitly —
+    // otherwise a signed-out console on an auth-enabled server reports a bare
+    // "Reachable" with no identity and no stack, and looks healthy.
+    const refused = (status: number | null): boolean => status === 401 || status === 403;
+
     return {
       reachable: true,
       baseUrl,
       health: { status: healthStatus, body: health.body },
       info: infoParsed,
       stack: stackParsed,
+      infoRefused: refused(info.status),
+      stackRefused: refused(stack.status),
       error: null,
       scannedAt,
     };

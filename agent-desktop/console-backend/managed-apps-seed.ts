@@ -1,6 +1,6 @@
 // console-backend — ManagedApp kernel seed.
 //
-// Phase B built the 16-adapter ManagedApp framework
+// Phase B built the 15-adapter ManagedApp framework
 // (`src/main/managed-apps/`), but nothing at runtime consumed it: the only
 // importers were its own test and an unrelated renderer `./registry` (the
 // MCP screen's server list). None of its capabilities reached
@@ -13,7 +13,7 @@
 //
 // Scope: HEALTH only. `health()` is the uniform, never-throw, capability-
 // honest read of the contract (doctrine rules 1 and 2), so it needs no
-// argument disambiguation across 16 heterogeneous adapters. The lifecycle
+// argument disambiguation across 15 heterogeneous adapters. The lifecycle
 // verbs (start/stop/restart) are deliberately NOT seeded here — each needs
 // a per-adapter argument contract and its own operator-gating review, and
 // several adapters legitimately report `lifecycle() === null` (rule 4).
@@ -42,7 +42,9 @@ function camel(name: string): string {
  *  Idempotent: an adapter whose capability is already registered is
  *  skipped, so a repeated boot (or a test that seeds twice) does not hit
  *  the registry's duplicate-name error. */
-export function seedManagedApps(registry: ConsoleRouteRegistry): ManagedAppSeedSummary {
+export async function seedManagedApps(
+  registry: ConsoleRouteRegistry,
+): Promise<ManagedAppSeedSummary> {
   let registered = 0;
   let skipped = 0;
 
@@ -60,6 +62,29 @@ export function seedManagedApps(registry: ConsoleRouteRegistry): ManagedAppSeedS
       handler: async () => app.health(),
     });
     registered += 1;
+
+    // Health says *whether*; inventory says *what*. An adapter that declares
+    // the `inventory` capability gets a second channel, lazily probed, so a
+    // screen can show real content (ontologies, counts, catalogs) without the
+    // health call paying for it on every render.
+    //
+    // Only adapters that declare the capability are wired (contract rule 1);
+    // calling `inventory()` on one that does not is a contract violation, not
+    // a missing feature.
+    const declaresInventory = (
+      await app.health()
+    ).capabilities.includes("inventory");
+    if (declaresInventory) {
+      const inventoryName = `${camel(app.id)}Inventory`;
+      if (!registry.get(inventoryName)) {
+        registry.register({
+          name: inventoryName,
+          ipcChannel: `managed-app-${app.id}-inventory`,
+          handler: async () => app.inventory(),
+        });
+        registered += 1;
+      }
+    }
   }
 
   // The roster. Health alone is not enough to RENDER a managed-app card: the

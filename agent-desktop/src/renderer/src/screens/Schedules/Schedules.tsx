@@ -512,7 +512,7 @@ function Schedules({ profile }: SchedulesProps): React.JSX.Element {
 
       <div className="schedules-header">
         <div>
-          <h2 className="schedules-title">{t("schedules.title")}</h2>
+          <h1 className="schedules-title">{t("schedules.title")}</h1>
           <p className="schedules-subtitle">{t("schedules.subtitle")}</p>
         </div>
         <div className="schedules-header-actions">

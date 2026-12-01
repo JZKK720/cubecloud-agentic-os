@@ -507,15 +507,45 @@ export function setConfigValue(
     return;
   }
 
-  // Key missing. For multi-segment paths we don't know how deep the
-  // user's existing parent block goes (or which segments exist), so
-  // avoid guessing — drop the write rather than corrupting the file.
-  // Top-level single keys are safe to append.
-  if (segments.length === 1) {
+  // Key missing. Create the parent blocks we can prove are missing rather
+  // than dropping the write.
+  //
+  // Dropping was deliberate — "don't guess how deep the user's block goes" —
+  // but for a dotted key whose *top* segment is absent the answer is not a
+  // guess: no such block exists, so appending it is correct. The old code
+  // returned silently, which is why Settings' network toggles reported success
+  // and changed nothing (measured 2026-11-03: `config.yaml` had no `network:`
+  // block at all, and `setConfig("network.force_ipv4", …)` wrote nothing).
+  //
+  // Only the leading segment is created. If the top block exists but a deeper
+  // segment does not, the shape of the rest is genuinely unknown and the write
+  // is still dropped — loudly now, so the caller can tell.
+  const topLevelPresent = findTopLevelKey(content, segments[0]) !== null;
+  if (segments.length === 1 || !topLevelPresent) {
     const sep = content.endsWith("\n") || content === "" ? "" : "\n";
-    content = `${content}${sep}${key}: "${value}"\n`;
+    if (segments.length === 1) {
+      content = `${content}${sep}${key}: "${value}"\n`;
+    } else {
+      const indent = "  ".repeat(segments.length - 1);
+      const parents = segments
+        .slice(0, -1)
+        .map((name, depth) => `${"  ".repeat(depth)}${name}:`)
+        .join("\n");
+      const leaf = `${indent}${segments[segments.length - 1]}: "${value}"`;
+      content = `${content}${sep}${parents}\n${leaf}\n`;
+    }
     safeWriteFile(configFile, content);
+    return;
   }
+
+  // The parent block exists but the leaf does not: the surrounding shape is
+  // unknown, so refuse rather than corrupt the file — and say so, instead of
+  // the old silent `return` that looked identical to success.
+  throw new Error(
+    `setConfigValue: cannot add "${key}" — its parent block exists but the ` +
+      `key does not. Add it to config.yaml by hand, or use a key the file ` +
+      `already defines.`,
+  );
 }
 
 /**
@@ -760,6 +790,30 @@ export function setModelConfig(
 ): void {
   invalidateCache(`mc:${profile || "default"}`);
   const { configFile } = profilePaths(profile);
+
+  // Refuse to blank a configured model.
+  //
+  // `upsertBlockChild` writes whatever it is given, so `setModelConfig("", "",
+  // "", …)` overwrote a live `model.default: "hermes-agent"` with an empty
+  // string. That is not hypothetical: a capability probe invoking
+  // set-model-config with no args wiped this machine's model selection on
+  // 2026-11-03, and because the write "succeeded" every later read reported
+  // the empty value as if the user had chosen it. Clearing a model is a real
+  // operation, but it must be explicit, not the default result of an
+  // argument-less call. An empty value is only written when there was nothing
+  // there to destroy.
+  if (!model.trim() && !provider.trim() && !baseUrl.trim()) {
+    // Gate on `model` only: getModelConfig defaults `provider` to "auto", so
+    // provider is never empty and cannot signal "nothing configured".
+    const current = getModelConfig(profile);
+    if (current.model) {
+      throw new Error(
+        "setModelConfig was called with no provider, model or base URL while " +
+          `a model is already configured ("${current.provider}/${current.model}"). ` +
+          "Refusing to erase it. Pass the values you want to write.",
+      );
+    }
+  }
 
   // Bootstrap an empty config.yaml when it's missing — previously this
   // function early-returned, so users on a custom HERMES_HOME where the
@@ -1070,6 +1124,18 @@ export function getPlatformEnabled(profile?: string): Record<string, boolean> {
     result[platform] = envEnabled && override !== false;
   }
   return result;
+}
+
+/**
+ * True when `platform` is one the desktop can actually toggle.
+ *
+ * `setPlatformEnabled` below returns early for anything absent from
+ * PLATFORM_RULES. Callers that report success (the `set-platform-enabled`
+ * IPC handler) MUST consult this first, or they return `true` for a write
+ * that never happened.
+ */
+export function isSupportedPlatform(platform: string): boolean {
+  return Object.prototype.hasOwnProperty.call(PLATFORM_RULES, platform);
 }
 
 /**

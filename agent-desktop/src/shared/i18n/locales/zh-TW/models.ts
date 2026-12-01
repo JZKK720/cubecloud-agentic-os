@@ -41,7 +41,7 @@ export default {
   healthDown: "無法到達",
   healthUnknown: "尚未檢查",
   healthChecking: "檢查中…",
-  healthLatencyMs: "{ms} 毫秒",
+  healthLatencyMs: "{{ms}} 毫秒",
   healthProbeFailed: "檢查失敗",
   runAgain: "重新檢查",
 } as const;

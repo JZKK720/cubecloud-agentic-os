@@ -1,11 +1,11 @@
 // tool-surface adapters — wraps the probe/sidecar modules for the
 // remaining managed apps: openviking, weknora, gbrain, headroom,
-// codegraph, moo-tasks, agent-reach, graphify, browser-harness, laya.
+// codegraph, agent-reach, graphify, browser-harness, laya.
 //
-// Writes: sidecar lifecycle in local mode only (headroom, moo-tasks);
+// Writes: sidecar lifecycle in local mode only (headroom);
 // everything else read-only (rule 3). Config blocks: "openviking",
-// "weknora", "headroom" (the three blocks in MANAGED_APP_CONFIG_BLOCKS
-// this file touches).
+// "weknora", "xerj", "headroom" (the blocks in
+// MANAGED_APP_CONFIG_BLOCKS this file touches).
 //
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
@@ -34,12 +34,6 @@ import {
   stopHeadroomSidecar,
   restartHeadroomSidecar,
 } from "../headroom-sidecar";
-import {
-  getMooTasksSidecarStatus,
-  startMooTasksSidecar,
-  stopMooTasksSidecar,
-  restartMooTasksSidecar,
-} from "../moo-tasks-sidecar";
 import { probeAgentReach } from "../agent-reach";
 import {
   discoverGraphify,
@@ -50,6 +44,11 @@ import {
   runBrowserHarnessDoctor,
 } from "../browser-harness";
 import { probeLaya } from "../laya-probe";
+import {
+  probeXerj,
+  XERJ_DEFAULT_URL,
+  type XerjProbeResult,
+} from "../xerj-probe";
 import {
   getCodeGraphCliStatus,
   type CodeGraphCliStatus,
@@ -76,6 +75,11 @@ export interface WeknoraAppConfig extends Record<string, unknown> {
   baseUrl: string;
   apiKey: string | null;
   tenantId: string | null;
+}
+
+export interface XerjAppConfig extends Record<string, unknown> {
+  baseUrl: string;
+  authHeader: string | null;
 }
 
 export function loadOpenVikingAppConfig(): OpenVikingAppConfig {
@@ -105,6 +109,20 @@ export function saveWeknoraAppConfig(
   patch: Partial<WeknoraAppConfig>,
 ): WeknoraAppConfig | null {
   return writeAppBlock<WeknoraAppConfig>("weknora", patch);
+}
+
+export function loadXerjAppConfig(): XerjAppConfig {
+  const block = readAppBlock<Partial<XerjAppConfig>>("xerj");
+  return {
+    baseUrl: block?.baseUrl ?? XERJ_DEFAULT_URL,
+    authHeader: block?.authHeader ?? null,
+  };
+}
+
+export function saveXerjAppConfig(
+  patch: Partial<XerjAppConfig>,
+): XerjAppConfig | null {
+  return writeAppBlock<XerjAppConfig>("xerj", patch);
 }
 
 // ── HTTP-probe adapters (openviking, weknora) ─────────────────────
@@ -251,6 +269,80 @@ export function createWeknoraApp(): ManagedApp {
     loadWeknoraAppConfig,
     "weknora",
   );
+}
+
+export function createXerjApp(): ManagedApp {
+  return {
+    id: "xerj",
+    label: "XERJ",
+    mode: "fabric-attach",
+
+    async discover(): Promise<ManagedAppDiscovery> {
+      const cfg = loadXerjAppConfig();
+      const result = await probeXerj(cfg.baseUrl, {
+        authHeader: cfg.authHeader,
+      });
+      return {
+        state: result.reachable ? "found" : "not-found",
+        detail: result.reachable
+          ? `XERJ reachable at ${result.baseUrl}`
+          : (result.error ?? "XERJ not reachable"),
+        scannedAt: result.scannedAt,
+      };
+    },
+
+    async health(): Promise<ManagedAppHealth> {
+      const cfg = loadXerjAppConfig();
+      const result: XerjProbeResult = await probeXerj(cfg.baseUrl, {
+        authHeader: cfg.authHeader,
+      });
+      return {
+        ok: result.reachable,
+        capabilities: ["inventory", "config"],
+        detail: result.reachable
+          ? `cluster ${result.clusterStatus ?? "unknown"}, indices ${result.indexCount ?? "?"}`
+          : (result.error ?? "unreachable"),
+        raw: result,
+        scannedAt: result.scannedAt,
+      };
+    },
+
+    async inventory(): Promise<ManagedAppInventory> {
+      const cfg = loadXerjAppConfig();
+      const result = await probeXerj(cfg.baseUrl, {
+        authHeader: cfg.authHeader,
+      });
+      return {
+        ok: result.reachable,
+        data: result,
+        error: result.reachable ? null : (result.error ?? "inventory unavailable"),
+      };
+    },
+
+    lifecycle() {
+      return null;
+    },
+
+    configSchema(): ManagedAppConfigSchema {
+      const cfg = loadXerjAppConfig();
+      return {
+        block: "xerj",
+        fields: [
+          { key: "baseUrl", label: "XERJ URL", type: "string", current: cfg.baseUrl },
+          {
+            key: "authHeader",
+            label: "Authorization header",
+            type: "secret",
+            current: cfg.authHeader ? "(set)" : null,
+          },
+        ],
+      };
+    },
+
+    governance() {
+      return null;
+    },
+  };
 }
 
 // ── CLI-probe adapters (gbrain, agent-reach, graphify,
@@ -502,7 +594,7 @@ export function createCodeGraphApp(): ManagedApp {
   };
 }
 
-// ── sidecar adapters (headroom, moo-tasks) — local-spawn lifecycle ──
+// ── sidecar adapters (headroom) — local-spawn lifecycle ──
 
 export function createHeadroomApp(): ManagedApp {
   return {
@@ -582,69 +674,8 @@ export async function saveHeadroomAppConfig(
   return saveHeadroomConfig(HERMES_HOME, patch);
 }
 
-export function createMooTasksApp(): ManagedApp {
-  return {
-    id: "moo-tasks",
-    label: "Moo Tasks",
-    mode: "local-spawn",
-
-    async discover(): Promise<ManagedAppDiscovery> {
-      const status = getMooTasksSidecarStatus();
-      return {
-        state: status.running ? "found" : "not-found",
-        detail: status.running
-          ? `Moo Tasks at ${status.baseUrl}`
-          : (status.reason ?? "Moo Tasks sidecar not running"),
-        scannedAt: new Date().toISOString(),
-      };
-    },
-
-    async health(): Promise<ManagedAppHealth> {
-      const status = getMooTasksSidecarStatus();
-      return {
-        ok: status.running,
-        capabilities: ["inventory", "lifecycle"],
-        detail: status.running
-          ? `sidecar running (pid ${status.pid ?? "?"})`
-          : (status.reason ?? "not running"),
-        raw: status,
-        scannedAt: new Date().toISOString(),
-      };
-    },
-
-    async inventory(): Promise<ManagedAppInventory> {
-      const status = getMooTasksSidecarStatus();
-      return {
-        ok: status.running,
-        data: status,
-        error: status.running ? null : "not running",
-      };
-    },
-
-    lifecycle() {
-      return syncLifecycleFacade(
-        () => getMooTasksSidecarStatus(),
-        () => startMooTasksSidecar(),
-        () => stopMooTasksSidecar(),
-      );
-    },
-
-    configSchema(): ManagedAppConfigSchema | null {
-      return null;
-    },
-
-    governance() {
-      return null;
-    },
-  };
-}
-
 /** Restart passthroughs for the sidecar panels (bypass the crash cap
  *  — operator-correct behavior). */
 export function restartHeadroomSidecarApp(): void {
   restartHeadroomSidecar();
-}
-
-export function restartMooTasksSidecarApp(): void {
-  restartMooTasksSidecar();
 }

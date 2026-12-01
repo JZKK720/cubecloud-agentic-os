@@ -39,8 +39,10 @@ import {
   setMcpServerEnabled,
   addMcpServer,
   removeMcpServer,
+  registerXerjMcpServer,
   ensureDefaultMcpServers,
   type McpServerType,
+  normalizeMcpCommands,
   discoverMemoryProviders,
   discoverCodebaseMemory,
   listCodebaseMemoryProjects,
@@ -102,6 +104,7 @@ import {
 import { probeMcpServer } from "./mcp-probe";
 import { probeLocalLlm } from "./local-llm-probe";
 import { probeLaya, LAYA_MCP_REGISTRATION, type LayaProbeResult } from "./laya-probe";
+import { probeXerj, type XerjProbeOptions, type XerjProbeResult } from "./xerj-probe";
 import {
   normalizeWeknoraBaseUrl,
   probeWeknora,
@@ -129,6 +132,16 @@ import {
   resolveElicitation,
   type GovernanceVerdictBody,
 } from "./cubecloud-agent-governance";
+import {
+  authorizationHeader,
+  clearWorkspaceCredential,
+  pollForDeviceToken,
+  readWorkspaceCredential,
+  refreshWorkspaceCredential,
+  requestDeviceAuthorization,
+  workspaceCredentialPath,
+} from "./workspace-client";
+import { resolveWorkspaceTarget } from "./workspace-target";
 import {
   preScreenApproval,
   triageStagedSkill,
@@ -215,6 +228,17 @@ import {
   type GraphifyVersionResult,
 } from "./graphify-probe";
 import {
+  inspectFoundry,
+  readSiteToken,
+  foundryWhoami,
+  foundryListOntologies,
+  foundryConnectorKinds,
+  foundryGet,
+  FOUNDRY_API_PORT,
+  type FoundryDiscovery,
+} from "./helix-foundry";
+import { createHelixFoundryApp } from "./managed-apps/helix-foundry";
+import {
   runEvalSuite,
   DEFAULT_EVAL_CASES,
   type EvalReport,
@@ -293,6 +317,7 @@ import {
   setConnectionConfig,
   getPlatformEnabled,
   setPlatformEnabled,
+  isSupportedPlatform,
   getApiServerKey,
 } from "./config";
 import { profileHome } from "./utils";
@@ -402,11 +427,11 @@ import {
 } from "./schemas";
 import { synthesize, type Synthesis } from "./synthesis";
 import {
+  KNOWLEDGE_TOOLS,
   knowledgeGet,
   knowledgeList,
   knowledgeRawSources,
   knowledgeSearch,
-  KNOWLEDGE_TOOLS,
   type KnowledgeSearchResult,
   type McpTool,
 } from "./knowledge";
@@ -777,24 +802,24 @@ function setupIPC(): void {
   // Hermes engine info
   ipcMain.handle("get-hermes-version", async () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshGetHermesVersion(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshGetHermesVersion(conn.ssh);
     return getHermesVersion();
   });
   ipcMain.handle("refresh-hermes-version", async () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshGetHermesVersion(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshGetHermesVersion(conn.ssh);
     clearVersionCache();
     return getHermesVersion();
   });
   ipcMain.handle("run-hermes-doctor", () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshRunDoctor(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshRunDoctor(conn.ssh);
     return runHermesDoctor();
   });
   ipcMain.handle("run-hermes-update", async (event) => {
     try {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         event.sender.send("install-progress", {
           step: 1,
           totalSteps: 1,
@@ -872,7 +897,7 @@ function setupIPC(): void {
 
   ipcMain.handle("get-env", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshReadEnv(conn.ssh, profile);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshReadEnv(conn.ssh, profile);
     return readEnv(profile);
   });
 
@@ -880,7 +905,7 @@ function setupIPC(): void {
     "set-env",
     async (_event, key: string, value: string, profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         await sshSetEnvValue(conn.ssh, key, value, profile);
         return true;
       }
@@ -906,7 +931,7 @@ function setupIPC(): void {
 
   ipcMain.handle("get-config", (_event, key: string, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshGetConfigValue(conn.ssh, key, profile);
     return getConfigValue(key, profile);
   });
@@ -915,7 +940,7 @@ function setupIPC(): void {
     "set-config",
     async (_event, key: string, value: string, profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         await sshSetConfigValue(conn.ssh, key, value, profile);
         return true;
       }
@@ -926,14 +951,14 @@ function setupIPC(): void {
 
   ipcMain.handle("get-hermes-home", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshGetHermesHome(conn.ssh, profile);
     return getHermesHome(profile);
   });
 
   ipcMain.handle("get-model-config", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshGetModelConfig(conn.ssh, profile);
     return getModelConfig(profile);
   });
@@ -948,7 +973,7 @@ function setupIPC(): void {
       profile?: string,
     ) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         const prev = await sshGetModelConfig(conn.ssh, profile);
         await sshSetModelConfig(conn.ssh, provider, model, baseUrl, profile);
         if (
@@ -1039,6 +1064,15 @@ function setupIPC(): void {
           { mode, remoteUrl, gatewayRuntimePreset },
         ),
       });
+      // Leaving an SSH session must close its tunnel. The tunnel is an
+      // `ssh -L <localPort>:127.0.0.1:<remotePort>` child process; without
+      // this, switching to local (or to a plain remote URL) left a live
+      // forwarded port and an SSH connection running for a session the user
+      // had already disconnected from, until app quit. Nothing else stops it
+      // on a mode change — `stop-ssh-tunnel` is only the manual button.
+      if (existing.mode === "ssh" && mode !== "ssh") {
+        stopSshTunnel();
+      }
       return true;
     },
   );
@@ -1348,7 +1382,7 @@ function setupIPC(): void {
 
       await ensureSshTunnelIfNeeded();
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         const tunnelHealthy = await isSshTunnelHealthy();
         if (!tunnelHealthy) {
           await startSshTunnel(conn.ssh);
@@ -1628,7 +1662,7 @@ function setupIPC(): void {
   // Gateway
   ipcMain.handle("start-gateway", async () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) {
+    if (conn.mode === "ssh" && conn.ssh?.host) {
       await sshStartGateway(conn.ssh);
       return true;
     }
@@ -1642,7 +1676,7 @@ function setupIPC(): void {
   });
   ipcMain.handle("stop-gateway", async () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) {
+    if (conn.mode === "ssh" && conn.ssh?.host) {
       await sshStopGateway(conn.ssh);
       return true;
     }
@@ -1655,22 +1689,28 @@ function setupIPC(): void {
   });
   ipcMain.handle("gateway-status", () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshGatewayStatus(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshGatewayStatus(conn.ssh);
     return isGatewayRunning();
   });
 
   // Platform toggles (config.yaml platforms section)
   ipcMain.handle("get-platform-enabled", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshGetPlatformEnabled(conn.ssh, profile);
     return getPlatformEnabled(profile);
   });
   ipcMain.handle(
     "set-platform-enabled",
     async (_event, platform: string, enabled: boolean, profile?: string) => {
+      // Refuse platforms the desktop cannot actually toggle. `setPlatformEnabled`
+      // returns early (silently) for anything not in PLATFORM_RULES, but this
+      // handler used to return `true` anyway — so the Gateway UI's IM cards
+      // (Feishu / DingTalk / WeCom, which are NOT in PLATFORM_RULES) showed an
+      // optimistic "on" state that was never persisted, with no error.
+      if (!isSupportedPlatform(platform)) return false;
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         await sshSetPlatformEnabled(conn.ssh, platform, enabled, profile);
         return true;
       }
@@ -1686,14 +1726,14 @@ function setupIPC(): void {
   // Sessions
   ipcMain.handle("list-sessions", (_event, limit?: number, offset?: number) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshListSessions(conn.ssh, limit, offset);
     return listSessions(limit, offset);
   });
 
   ipcMain.handle("get-session-messages", (_event, sessionId: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshGetSessionMessages(conn.ssh, sessionId);
     return getSessionMessages(sessionId);
   });
@@ -1705,18 +1745,18 @@ function setupIPC(): void {
   // Profiles
   ipcMain.handle("list-profiles", async () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshListProfiles(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshListProfiles(conn.ssh);
     return listProfiles();
   });
   ipcMain.handle("create-profile", (_event, name: string, clone: boolean) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshCreateProfile(conn.ssh, name, clone);
     return createProfile(name, clone);
   });
   ipcMain.handle("delete-profile", (_event, name: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshDeleteProfile(conn.ssh, name);
     return deleteProfile(name);
   });
@@ -1728,7 +1768,7 @@ function setupIPC(): void {
   // Memory
   ipcMain.handle("read-memory", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshReadMemory(conn.ssh, profile);
     return readMemory(profile);
   });
@@ -1736,7 +1776,7 @@ function setupIPC(): void {
     "add-memory-entry",
     (_event, content: string, profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshAddMemoryEntry(conn.ssh, content, profile);
       return addMemoryEntry(content, profile);
     },
@@ -1745,7 +1785,7 @@ function setupIPC(): void {
     "update-memory-entry",
     (_event, index: number, content: string, profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshUpdateMemoryEntry(conn.ssh, index, content, profile);
       return updateMemoryEntry(index, content, profile);
     },
@@ -1754,7 +1794,7 @@ function setupIPC(): void {
     "remove-memory-entry",
     (_event, index: number, profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshRemoveMemoryEntry(conn.ssh, index, profile);
       return removeMemoryEntry(index, profile);
     },
@@ -1763,7 +1803,7 @@ function setupIPC(): void {
     "write-user-profile",
     (_event, content: string, profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshWriteUserProfile(conn.ssh, content, profile);
       return writeUserProfile(content, profile);
     },
@@ -1875,25 +1915,25 @@ function setupIPC(): void {
   // Soul
   ipcMain.handle("read-soul", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshReadSoul(conn.ssh, profile);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshReadSoul(conn.ssh, profile);
     return readSoul(profile);
   });
   ipcMain.handle("write-soul", (_event, content: string, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshWriteSoul(conn.ssh, content, profile);
     return writeSoul(content, profile);
   });
   ipcMain.handle("reset-soul", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshResetSoul(conn.ssh, profile);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshResetSoul(conn.ssh, profile);
     return resetSoul(profile);
   });
 
   // Tools
   ipcMain.handle("get-toolsets", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshGetToolsets(conn.ssh, profile);
     return getToolsets(profile);
   });
@@ -1901,7 +1941,7 @@ function setupIPC(): void {
     "set-toolset-enabled",
     (_event, key: string, enabled: boolean, profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshSetToolsetEnabled(conn.ssh, key, enabled, profile);
       return setToolsetEnabled(key, enabled, profile);
     },
@@ -2154,18 +2194,18 @@ function setupIPC(): void {
   // Skills
   ipcMain.handle("list-installed-skills", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshListInstalledSkills(conn.ssh, profile);
     return listInstalledSkills(profile);
   });
   ipcMain.handle("list-bundled-skills", () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshListBundledSkills(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshListBundledSkills(conn.ssh);
     return listBundledSkills();
   });
   ipcMain.handle("get-skill-content", (_event, skillPath: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshGetSkillContent(conn.ssh, skillPath);
     return getSkillContent(skillPath);
   });
@@ -2179,7 +2219,7 @@ function setupIPC(): void {
     "install-skill",
     (_event, identifier: string, _profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshInstallSkill(conn.ssh, identifier);
       return installSkill(identifier, _profile);
     },
@@ -2188,7 +2228,7 @@ function setupIPC(): void {
     "uninstall-skill",
     (_event, name: string, _profile?: string) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshUninstallSkill(conn.ssh, name);
       return uninstallSkill(name, _profile);
     },
@@ -2199,14 +2239,14 @@ function setupIPC(): void {
     "list-cached-sessions",
     (_event, limit?: number, offset?: number) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshListCachedSessions(conn.ssh, limit, offset);
       return listCachedSessions(limit, offset);
     },
   );
   ipcMain.handle("sync-session-cache", () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshListCachedSessions(conn.ssh, 50);
     try {
       return syncSessionCache();
@@ -2224,7 +2264,7 @@ function setupIPC(): void {
   // Session search
   ipcMain.handle("search-sessions", (_event, query: string, limit?: number) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshSearchSessions(conn.ssh, query, limit);
     return searchSessions(query, limit);
   });
@@ -2269,7 +2309,7 @@ function setupIPC(): void {
   // Models
   ipcMain.handle("list-models", () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshListModels(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshListModels(conn.ssh);
     return listModels();
   });
   ipcMain.handle(
@@ -2282,7 +2322,7 @@ function setupIPC(): void {
       baseUrl: string,
     ) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         return sshAddModel(conn.ssh, name, provider, model, baseUrl);
       }
       return addModel(name, provider, model, baseUrl);
@@ -2290,14 +2330,14 @@ function setupIPC(): void {
   );
   ipcMain.handle("remove-model", (_event, id: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshRemoveModel(conn.ssh, id);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshRemoveModel(conn.ssh, id);
     return removeModel(id);
   });
   ipcMain.handle(
     "update-model",
     (_event, id: string, fields: Record<string, string>) => {
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh)
+      if (conn.mode === "ssh" && conn.ssh?.host)
         return sshUpdateModel(conn.ssh, id, fields);
       return updateModel(id, fields);
     },
@@ -2617,7 +2657,7 @@ function setupIPC(): void {
   // that as a toast so the user knows the folder failed to open.
   ipcMain.handle("open-data-folder", async (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) {
+    if (conn.mode === "ssh" && conn.ssh?.host) {
       // Remote data lives on the SSH host — there's no local path
       // to open. The Settings card hides the button in that mode
       // so the user shouldn't reach this branch, but guard anyway.
@@ -2900,16 +2940,18 @@ function setupIPC(): void {
   ipcMain.handle(
     "workspace-probe",
     async (_event, rawUrl?: string | null): Promise<CubecloudAgentProbeResult> => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined);
-      return probeCubecloudAgent(normalized ?? CUBECLOUD_AGENT_DEFAULT_URL);
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      // With auth enabled, /v1/info and /v1/stack/status need the per-user
+      // credential; /health stays open so an unauthenticated probe still
+      // reports the server as reachable rather than missing.
+      return probeCubecloudAgent(normalized, await authorizationHeader(normalized));
     },
   );
   // The origin the renderer feeds the hardened webview embed
-  // (contract row C). P0 pins it to the loopback default; P5
-  // (config center) persists an operator-override.
+  // (contract row C). Resolution order lives in `workspace-target.ts`:
+  // SSH tunnel → persisted setting → operator env → loopback default.
   ipcMain.handle("workspace-probe-url", (): string => {
-    const normalized = normalizeWorkspaceOrigin(null);
-    return normalized ?? CUBECLOUD_AGENT_DEFAULT_URL;
+    return resolveWorkspaceTarget().baseUrl;
   });
 
   // AI Workspace lifecycle supervisor — contract row B. Best-effort:
@@ -2939,16 +2981,21 @@ function setupIPC(): void {
   ipcMain.handle(
     "workspace-sessions-list",
     async (_event, baseUrl: string, options?: { limit?: number; searchQuery?: string }) => {
-      const normalized = normalizeWorkspaceOrigin(baseUrl ?? undefined);
+      const normalized = normalizeWorkspaceOrigin(baseUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
       return listWorkspaceSessions(
-        normalized ?? CUBECLOUD_AGENT_DEFAULT_URL,
+        normalized,
         options ?? {},
+        await authorizationHeader(normalized),
       );
     },
   );
   ipcMain.handle("workspace-agents-list", async (_event, baseUrl: string) => {
-    const normalized = normalizeWorkspaceOrigin(baseUrl ?? undefined);
-    return listWorkspaceAgents(normalized ?? CUBECLOUD_AGENT_DEFAULT_URL);
+    const normalized = normalizeWorkspaceOrigin(baseUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+    return listWorkspaceAgents(
+      normalized,
+      100,
+      await authorizationHeader(normalized),
+    );
   });
 
   // Workspace console embed — contract row C (P2). The renderer's
@@ -2961,10 +3008,21 @@ function setupIPC(): void {
   });
 
   // Laya decision-engine probe — DM0 (decision-core replan §D3.3).
+  // Presence/version via CLI.
   // Presence/version via CLI; the MCP descriptor is rendered by the
   // MCP screen when the operator toggles the `laya` server on.
   ipcMain.handle("laya-probe", (): LayaProbeResult => probeLaya());
   ipcMain.handle("laya-mcp-registration", () => LAYA_MCP_REGISTRATION);
+
+  // XERJ probe — managed search/index surface.
+  ipcMain.handle(
+    "xerj-probe",
+    async (
+      _event,
+      rawUrl?: string | null,
+      options?: XerjProbeOptions,
+    ): Promise<XerjProbeResult> => probeXerj(rawUrl ?? null, options ?? {}),
+  );
 
   // WeKnora RAG platform probe — row R6 (decision-core replan §D3.4).
   // Optional tool surface: operator-configured base URL + optional
@@ -3033,8 +3091,20 @@ function setupIPC(): void {
       if (!options?.write) {
         return { ...result, written: false, fingerprintedKeys: [] };
       }
+      // An empty path would write to the process cwd — outside the workspace's
+      // provision location, which the gate spec forbids. The kernel bridge
+      // closes this; mirroring the same guard here keeps the two front ends
+      // from disagreeing about what "write" means.
+      if (!options.writePath) {
+        return {
+          ...result,
+          written: false,
+          fingerprintedKeys: [],
+          error: "writePath is required when write is set",
+        };
+      }
       const writeResult = await writeProvisionEnv(
-        options.writePath ?? "",
+        options.writePath,
         result,
       );
       return { ...result, ...writeResult };
@@ -3056,8 +3126,11 @@ function setupIPC(): void {
       rawUrl: string | null,
       sessionId: string,
     ) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined);
-      return listPendingElicitations(normalized ?? CUBECLOUD_AGENT_DEFAULT_URL, sessionId);
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      // A multi-user workspace requires a per-user credential. `null` when
+      // none is held; a loopback server with auth disabled ignores the header.
+      const auth = await authorizationHeader(normalized);
+      return listPendingElicitations(normalized, sessionId, auth);
     },
   );
   ipcMain.handle(
@@ -3069,23 +3142,92 @@ function setupIPC(): void {
       elicitationId: string,
       verdict: GovernanceVerdictBody & { targetSessionId?: string },
     ) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined);
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
       // Mirrored-child routing: deliver to the session the workspace
       // names (defaults to the parent session id).
       const deliverSession = verdict.targetSessionId || sessionId;
+      const auth = await authorizationHeader(normalized);
       return resolveElicitation(
-        normalized ?? CUBECLOUD_AGENT_DEFAULT_URL,
+        normalized,
         deliverSession,
         elicitationId,
         { action: verdict.action, content: verdict.content },
+        auth,
       );
     },
   );
   ipcMain.handle(
     "workspace-governance-surfaces",
     async (_event, rawUrl: string | null) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined);
-      return listGovernanceSurfaces(normalized ?? CUBECLOUD_AGENT_DEFAULT_URL);
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      const auth = await authorizationHeader(normalized);
+      return listGovernanceSurfaces(normalized, auth);
+    },
+  );
+
+  // ── Device grant (RFC 8628) — the multi-user credential path ──────
+  // The remote workspace is multi-user, so the console needs a per-user
+  // credential it can hold. These three handlers are the entire client side
+  // of the flow: start → (user approves in a browser) → poll lands the token
+  // in the credential store. The credential NEVER crosses to the renderer:
+  // only `user`/`origin`/`expiresAt` are returned, never `accessToken`.
+  ipcMain.handle(
+    "workspace-device-authorize",
+    async (_event, rawUrl: string | null) => {
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      return requestDeviceAuthorization(normalized);
+    },
+  );
+  ipcMain.handle(
+    "workspace-device-poll",
+    async (
+      _event,
+      rawUrl: string | null,
+      options: { deviceCode: string; interval: number; expiresIn: number },
+    ) => {
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      const result = await pollForDeviceToken(normalized, options);
+      return {
+        success: result.success,
+        polls: result.polls,
+        reason: result.reason,
+        expiresAt: result.credential?.expiresAt ?? null,
+      };
+    },
+  );
+  ipcMain.handle(
+    "workspace-credential-status",
+    async (_event, rawUrl: string | null) => {
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      const credential = readWorkspaceCredential(normalized);
+      // Deliberately does NOT return the tokens — the renderer only needs to
+      // know whether a session exists and when it lapses.
+      return {
+        signedIn: credential !== null,
+        origin: credential?.origin ?? null,
+        expiresAt: credential?.expiresAt ?? null,
+        storePath: workspaceCredentialPath(),
+      };
+    },
+  );
+  ipcMain.handle(
+    "workspace-credential-refresh",
+    async (_event, rawUrl: string | null) => {
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      const result = await refreshWorkspaceCredential(normalized);
+      return {
+        success: result.success,
+        reason: result.reason,
+        expiresAt: result.credential?.expiresAt ?? null,
+      };
+    },
+  );
+  ipcMain.handle(
+    "workspace-credential-sign-out",
+    async (_event, rawUrl: string | null) => {
+      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      clearWorkspaceCredential(normalized);
+      return { success: true };
     },
   );
 
@@ -3229,6 +3371,56 @@ function setupIPC(): void {
     "graphify-version",
     (): GraphifyVersionResult => runGraphifyVersion(),
   );
+
+  // Helix Foundry — optional, opt-in data-ontology sidecar
+  // (docs/plans/2026-11-02-helix-foundry-adoption-and-surface-consolidation-plan.md).
+  // `inspect` asks Docker whether the compose project is up; `inventory` asks
+  // the API what is in it. They are separate calls because inventory costs a
+  // token read plus three HTTP round-trips.
+  //
+  // There is deliberately no start/stop channel: ManagedApp rule 4 forbids a
+  // fabric-attach surface from driving another app's lifecycle, and the compose
+  // verbs stay in `helix-foundry.ts` for a future local-spawn variant.
+  ipcMain.handle(
+    "helix-foundry-inspect",
+    (): Promise<FoundryDiscovery> => inspectFoundry(),
+  );
+  ipcMain.handle("helix-foundry-inventory", () =>
+    createHelixFoundryApp().inventory(),
+  );
+
+  // Foundry read surface. The desktop build reaches the same API the kernel
+  // does, so these exist in BOTH shells: the preload method is identical and
+  // the ipc-consistency gate (tests/ipc-handlers.test.ts) requires a main
+  // handler for every invoke. Read-only; the site token stays here.
+  ipcMain.handle("foundry-workspaces", async () => {
+    const token = await readSiteToken();
+    if (!token) return { ok: false as const, error: "no Foundry token available" };
+    return foundryWhoami(token, { port: FOUNDRY_API_PORT });
+  });
+  ipcMain.handle("foundry-ontologies", async (_event, workspaceId: string) => {
+    const token = await readSiteToken();
+    if (!token) return { ok: false as const, error: "no Foundry token available" };
+    if (!workspaceId) return { ok: false as const, error: "workspaceId is required" };
+    return foundryListOntologies(token, workspaceId, { port: FOUNDRY_API_PORT });
+  });
+  ipcMain.handle(
+    "foundry-connector-kinds",
+    async (_event, workspaceId: string) => {
+      const token = await readSiteToken();
+      if (!token) return { ok: false as const, error: "no Foundry token available" };
+      if (!workspaceId) return { ok: false as const, error: "workspaceId is required" };
+      return foundryConnectorKinds(token, workspaceId, { port: FOUNDRY_API_PORT });
+    },
+  );
+  ipcMain.handle("foundry-get", async (_event, path: string) => {
+    if (!path || !path.startsWith("/v1/")) {
+      return { ok: false as const, error: "path must start with /v1/" };
+    }
+    const token = await readSiteToken();
+    if (!token) return { ok: false as const, error: "no Foundry token available" };
+    return foundryGet(path, { token, port: FOUNDRY_API_PORT });
+  });
 
   // Agent eval framework. Runs a set of task fixtures against the
   // gateway and scores the responses. Returns a structured report.
@@ -3392,7 +3584,7 @@ function setupIPC(): void {
   // Debug dump
   ipcMain.handle("run-hermes-dump", () => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh) return sshRunDump(conn.ssh);
+    if (conn.mode === "ssh" && conn.ssh?.host) return sshRunDump(conn.ssh);
     return runHermesDump();
   });
 
@@ -3447,11 +3639,16 @@ function setupIPC(): void {
       entry: { name: string; type: string; detail: string },
     ) => probeMcpServer(entry),
   );
+  ipcMain.handle(
+    "register-xerj-mcp",
+    (_event, profile?: string): { ok: boolean; error?: string } =>
+      registerXerjMcpServer(profile),
+  );
 
   // Memory providers
   ipcMain.handle("discover-memory-providers", (_event, profile?: string) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshDiscoverMemoryProviders(conn.ssh, profile);
     return discoverMemoryProviders(profile);
   });
@@ -3491,7 +3688,7 @@ function setupIPC(): void {
   // Log viewer
   ipcMain.handle("read-logs", (_event, logFile?: string, lines?: number) => {
     const conn = getConnectionConfig();
-    if (conn.mode === "ssh" && conn.ssh)
+    if (conn.mode === "ssh" && conn.ssh?.host)
       return sshReadLogs(conn.ssh, logFile, lines);
     return readLogs(logFile, lines);
   });
@@ -3725,6 +3922,21 @@ app.whenReady().then(() => {
   // shows pre-installed servers instead of an empty list.
   try {
     ensureDefaultMcpServers();
+  } catch {
+    // best effort — don't crash startup
+  }
+
+  // Repair stdio entries written by older builds, which packed the
+  // executable and its args into one `command:` string. Hermes exec's that
+  // value as a single filename, so those servers failed to start with
+  // WinError 2 and stayed broken for good.
+  try {
+    const repaired = normalizeMcpCommands();
+    if (repaired.length > 0) {
+      console.log(
+        `[MCP] Normalized stdio command form for: ${repaired.join(", ")}`,
+      );
+    }
   } catch {
     // best effort — don't crash startup
   }

@@ -182,7 +182,17 @@ export async function scanLocalServers(
 ): Promise<LocalServerScanResult> {
   // Resolve the host list: 127.0.0.1 + ::1 by default, plus any
   // user-opted-in LAN hosts (renderer passes via opts.extraHosts).
-  const hosts = new Set<string>(["127.0.0.1", "::1"]);
+  //
+  // The Docker gateway is probed too. This process ships in a container with
+  // its own loopback, so an Ollama started on the operator's machine is NOT at
+  // 127.0.0.1 here — it is at the Docker host, which Docker Desktop publishes
+  // as host.docker.internal. Measured 2026-11-03: from inside
+  // cubecloud-stack-console-backend-1, 127.0.0.1:11434 refused while
+  // host.docker.internal:11434 returned 13 models. Without this entry the
+  // "Detect running servers" button could never find local Ollama in the
+  // browser shell, and the model picker stayed empty. On a bare desktop run
+  // the name does not resolve and the probe fails harmlessly.
+  const hosts = new Set<string>(["127.0.0.1", "::1", "host.docker.internal"]);
   if (opts.extraHosts) {
     for (const h of opts.extraHosts) {
       if (typeof h === "string" && h.trim()) hosts.add(h.trim());

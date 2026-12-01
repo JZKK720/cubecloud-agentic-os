@@ -210,7 +210,7 @@ export default function Mcp({ profile }: McpProps): React.JSX.Element {
     <div className="mcp-container">
       <div className="mcp-header">
         <div className="mcp-header-text">
-          <h2 className="mcp-title">{t("mcp.title")}</h2>
+          <h1 className="mcp-title">{t("mcp.title")}</h1>
           <p className="mcp-subtitle">{t("mcp.subtitle")}</p>
         </div>
         <div className="mcp-header-actions">
@@ -556,15 +556,18 @@ function McpSearchPanel({
     async (entry: BundledMcpServer): Promise<void> => {
       setInstalling(entry.name);
       try {
-        const res = await window.hermesAPI.addMcpServer(
-          {
-            name: entry.name,
-            type: entry.transport,
-            enabled: true,
-            detail: entry.detail,
-          },
-          profile,
-        );
+        const res =
+          entry.name === "xerj"
+            ? await window.hermesAPI.registerXerjMcp(profile)
+            : await window.hermesAPI.addMcpServer(
+                {
+                  name: entry.name,
+                  type: entry.transport,
+                  enabled: true,
+                  detail: entry.detail,
+                },
+                profile,
+              );
         if (res.ok) {
           onOneClickInstalled?.(entry.name);
         }
@@ -691,7 +694,13 @@ function McpSearchPanel({
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
-                        disabled={installing === entry.name}
+                        // The prerequisite guard must apply to the one-click
+                        // branch too: `codebase-memory` IS a one-click candidate
+                        // (npx, no env keys), so gating only the other branch
+                        // left it installing a server whose binary the registry
+                        // itself says must already be on PATH.
+                        disabled={installing === entry.name || cbmDisabled}
+                        title={cbmDisabled ? entry.hint : undefined}
                         onClick={() => void handleOneClickInstall(entry)}
                       >
                         {installing === entry.name
@@ -703,6 +712,7 @@ function McpSearchPanel({
                         type="button"
                         className="btn btn-primary btn-sm"
                         disabled={cbmDisabled}
+                        title={cbmDisabled ? entry.hint : undefined}
                         onClick={() => onAddFromRegistry(entry)}
                       >
                         {t("mcp.add")}

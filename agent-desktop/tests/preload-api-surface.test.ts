@@ -88,6 +88,16 @@ describe("New APIs from v0.8/v0.9 features", () => {
     expect(typeMethods).toContain("listMcpServers");
   });
 
+  it("has XERJ MCP registration API", () => {
+    expect(preloadMethods).toContain("registerXerjMcp");
+    expect(typeMethods).toContain("registerXerjMcp");
+  });
+
+  it("has XERJ probe API", () => {
+    expect(preloadMethods).toContain("xerjProbe");
+    expect(typeMethods).toContain("xerjProbe");
+  });
+
   it("has memory provider discovery API", () => {
     expect(preloadMethods).toContain("discoverMemoryProviders");
     expect(typeMethods).toContain("discoverMemoryProviders");
@@ -137,12 +147,10 @@ describe("New APIs from v0.8/v0.9 features", () => {
   });
 
   it("has knowledge MCP APIs (V2 Step 14)", () => {
-    expect(preloadMethods).toContain("knowledgeToolManifest");
     expect(preloadMethods).toContain("knowledgeSearch");
     expect(preloadMethods).toContain("knowledgeGet");
     expect(preloadMethods).toContain("knowledgeList");
     expect(preloadMethods).toContain("knowledgeSources");
-    expect(typeMethods).toContain("knowledgeToolManifest");
     expect(typeMethods).toContain("knowledgeSearch");
     expect(typeMethods).toContain("knowledgeGet");
     expect(typeMethods).toContain("knowledgeList");

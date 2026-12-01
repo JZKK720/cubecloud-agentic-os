@@ -70,7 +70,7 @@ function App(): React.JSX.Element {
       setGatewayRuntimePreset(conn.gatewayRuntimePreset);
       setCachedGatewayRuntimePreset(conn.gatewayRuntimePreset);
 
-      if (conn.mode === "ssh" && conn.ssh) {
+      if (conn.mode === "ssh" && conn.ssh?.host) {
         // Start (or ensure) the SSH tunnel, then go straight to main
         try {
           await window.hermesAPI.startSshTunnel();

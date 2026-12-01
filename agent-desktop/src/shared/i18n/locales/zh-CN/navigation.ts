@@ -11,6 +11,7 @@ export default {
   tools: "工具",
   workspace: "代码工作区",
   workspaceConsole: "AI 工作区",
+  foundry: "Helix Foundry",
   schedules: "计划任务",
   codegraph: "CodeGraph",
   everos: "EverOS",

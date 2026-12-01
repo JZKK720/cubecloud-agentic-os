@@ -10,7 +10,8 @@
 //      on garbage bodies.
 
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "fs";
+import { readFileSync, statSync } from "fs";
+import { renderShimJs } from "../console-backend/shell.ts";
 import { join } from "path";
 import { ConsoleRouteRegistry, createConsoleServer } from "../console-backend/registry";
 
@@ -226,5 +227,233 @@ describe("console-backend kernel (C0)", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ success: true });
     });
+  });
+});
+describe("browser-shell shim — subscription contract", () => {
+  // Regression for "Settings panel is destroyed: destroy is not a function".
+  // The shim generated a `<name>: (...args) => kernelInvoke(...)` stub for
+  // EVERY method, so `onInstallProgress` returned a Promise instead of the
+  // unsubscribe function Electron returns. The first `off()` then threw, and
+  // React reports that as "destroy is not a function" for a useEffect
+  // cleanup. Measured 2026-11-03.
+  const fakeRegistry = {
+    list: () => [
+      { name: "getConfig", ipcChannel: "get-config" },
+      { name: "onInstallProgress", ipcChannel: "install-progress" },
+      { name: "onChatChunk", ipcChannel: "chat-chunk" },
+    ],
+  };
+
+  it("generates on* methods as subscriptions, not invoke stubs", () => {
+    const js = renderShimJs(fakeRegistry);
+    expect(js).toMatch(/onInstallProgress: \(listener\) => kernelSubscribe\(/);
+    expect(js).toMatch(/onChatChunk: \(listener\) => kernelSubscribe\(/);
+    // They must NOT also be invoke stubs.
+    expect(js).not.toMatch(/onInstallProgress: \(\.\.\.args\) => kernelInvoke/);
+  });
+
+  it("keeps request/response methods as invoke stubs", () => {
+    const js = renderShimJs(fakeRegistry);
+    expect(js).toMatch(/getConfig: \(\.\.\.args\) => kernelInvoke\("getConfig"/);
+  });
+
+  it("returns a callable unsubscribe function from every subscription path", () => {
+    const js = renderShimJs(fakeRegistry);
+    // kernelSubscribe must return a function, and so must window.electron.on.
+    expect(js).toMatch(/function kernelSubscribe[\s\S]*?return \(\) => source\.close\(\)/);
+    expect(js).toMatch(/on: \(channel, listener\)[\s\S]*?return \(\) => source\.close\(\)/);
+    // The object form is exactly what broke: `{ close: ... }` is not callable.
+    expect(js).not.toMatch(/return \{ close:/);
+  });
+});
+
+// ── Regression: the four defects measured 2026-11-03 by driving a real
+// browser against the joined stack. Each one either crashed a view or killed
+// the kernel, and each was invisible to `curl /health`.
+describe("kernel contract regressions (measured live, not read)", () => {
+  it("does not turn a null result into an object", () => {
+    // getHermesVersion returns string | null. `result ?? {success:true}`
+    // handed the renderer an object where its type said string-or-null, and
+    // Settings did `v.match(...)` on it -> "v.match is not a function".
+    const src = readFileSync(
+      join(__dirname, "..", "console-backend", "registry.ts"),
+      "utf8",
+    );
+    expect(src).not.toMatch(/result \?\? \{ success: true \}/);
+    expect(src).toMatch(/result === undefined \? \{ success: true \} : result/);
+  });
+
+  it("bridges sync-session-cache and refresh-hermes-version", () => {
+    // Both are kind:"manual". Without a case they fell to the notBridged
+    // stub, so Sessions did `synced.slice(...)` on an object and Settings did
+    // `v.match(...)` on one. Two hard crashes, same root cause.
+    const src = readFileSync(
+      join(__dirname, "..", "console-backend", "generic-bridge.ts"),
+      "utf8",
+    );
+    expect(src).toMatch(/case "refresh-hermes-version":/);
+    expect(src).toMatch(/case "sync-session-cache":/);
+  });
+
+  it("never throws out of the API health probe", () => {
+    // getApiUrl() throws when the config says ssh but no tunnel is live. The
+    // poller awaited it inside setInterval(async), which is an unhandled
+    // rejection -> process exit -> crash loop behind a green healthcheck.
+    const src = readFileSync(join(__dirname, "..", "src", "main", "hermes.ts"), "utf8");
+    const ready = src.slice(src.indexOf("function isApiServerReady"));
+    const body = ready.slice(0, ready.indexOf("const mod = url.startsWith"));
+    expect(body).toMatch(/resolve\(false\)/);
+    expect(body).toMatch(/try\s*\{/);
+  });
+
+  it("wraps every async timer body so a rejection cannot exit the process", () => {
+    const src = readFileSync(join(__dirname, "..", "src", "main", "hermes.ts"), "utf8");
+    const asyncTimers = src.match(/set(?:Interval|Timeout)\(async \(\) => \{[\s\S]{0,600}/g) || [];
+    expect(asyncTimers.length).toBeGreaterThan(0);
+    for (const t of asyncTimers) {
+      expect(t).toMatch(/try\s*\{/);
+    }
+  });
+
+  it("guards the process against stray rejections and throws", () => {
+    const src = readFileSync(
+      join(__dirname, "..", "console-backend", "server.ts"),
+      "utf8",
+    );
+    expect(src).toMatch(/process\.on\("unhandledRejection"/);
+    expect(src).toMatch(/process\.on\("uncaughtException"/);
+  });
+
+  it("requires a real SSH host before treating a connection as SSH", () => {
+    // `conn.mode === "ssh" && conn.ssh` is truthy with host:"", so a
+    // half-written config sent every code path to a nonexistent remote.
+    const app = readFileSync(join(__dirname, "..", "src", "renderer", "src", "App.tsx"), "utf8");
+    expect(app).not.toMatch(/conn\.mode === "ssh" && conn\.ssh\)/);
+    expect(app).toMatch(/conn\.mode === "ssh" && conn\.ssh\?\.host/);
+  });
+});
+
+// Every `delegate` entry names a function the bridge will call by string. The
+// dispatch table is GENERATED from src/main/index.ts, and the generator used to
+// record index.ts's local import alias (`getPlan as getStoredPlan` -> it stored
+// "getStoredPlan"). The bridge then called `plans.getStoredPlan`, which does not
+// exist, so three capabilities answered "module ./plans has no export
+// getStoredPlan" forever while still advertising as available. This test walks
+// the generated table the same way the bridge does.
+describe("dispatch table delegate targets", () => {
+  const tablePath = join(__dirname, "..", "console-backend", "dispatch-table.json");
+  const srcMain = join(__dirname, "..", "src", "main");
+  const table = JSON.parse(readFileSync(tablePath, "utf8")) as {
+    entries: Array<{ channel: string; kind: string; fn?: string; module?: string }>;
+  };
+
+  const exportedNames = (file: string): Set<string> => {
+    const src = readFileSync(file, "utf8");
+    const names = new Set<string>();
+    for (const re of [
+      /\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g,
+      /\bexport\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g,
+      /\bexport\s+(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/g,
+    ]) {
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(src))) names.add(m[1]);
+    }
+    for (const re of [
+      /\bexport\s*\{([^}]*)\}/g,
+      /\bexport\s+const\s*\{([^}]*)\}/g,
+    ]) {
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(src))) {
+        for (const part of m[1].split(",")) {
+          const seg = part.trim();
+          if (!seg) continue;
+          const as = /\bas\s+([A-Za-z_$][\w$]*)$/.exec(seg);
+          names.add(as ? as[1] : seg.split(/\s+/)[0]);
+        }
+      }
+    }
+    return names;
+  };
+
+  const resolveModule = (spec: string): string | null => {
+    const base = join(srcMain, spec);
+    for (const c of [`${base}.ts`, join(base, "index.ts"), `${base}.tsx`]) {
+      try {
+        statSync(c);
+        return c;
+      } catch {
+        /* try next */
+      }
+    }
+    return null;
+  };
+
+  it("resolves every delegate to a real module export", () => {
+    const delegates = table.entries.filter((e) => e.kind === "delegate" && e.fn && e.module);
+    expect(delegates.length).toBeGreaterThan(100);
+
+    const cache = new Map<string, Set<string>>();
+    const missing: string[] = [];
+    for (const e of delegates) {
+      const file = resolveModule(e.module!);
+      if (!file) {
+        missing.push(`${e.channel}: module ${e.module} not found`);
+        continue;
+      }
+      if (!cache.has(file)) cache.set(file, exportedNames(file));
+      if (!cache.get(file)!.has(e.fn!)) {
+        missing.push(`${e.channel}: ${e.module} has no export ${e.fn}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("records the export name, not the importer's local alias", () => {
+    // Regression guard for the generator bug itself.
+    const byChannel = new Map(table.entries.map((e) => [e.channel, e]));
+    expect(byChannel.get("plans-get")?.fn).toBe("getPlan");
+    expect(byChannel.get("kanban-create-task")?.fn).toBe("createTask");
+    expect(byChannel.get("kanban-dispatch-once")?.fn).toBe("dispatchOnce");
+  });
+});
+
+// `open-external` was the most-called unbridged capability in the app (11
+// renderer call sites) and every one returned notBridged, so every "open in
+// browser" / docs / issue link was dead in the container shell. The bridge now
+// honours it with window.open, gated by the SAME Electron-free allowlist the
+// desktop path uses - an unvalidated window.open is a script-injection
+// primitive, so this pins the block list as hard as the allow list.
+describe("open-external bridging", () => {
+  const src = readFileSync(
+    join(__dirname, "..", "console-backend", "generic-bridge.ts"),
+    "utf8",
+  );
+
+  it("has a manual handler", () => {
+    expect(src).toMatch(/case "open-external":/);
+  });
+
+  it("validates through the shared allowlist before opening", () => {
+    expect(src).toMatch(/case "open-external":[\s\S]{0,900}isAllowedExternalUrl/);
+    expect(src).toMatch(/case "open-external":[\s\S]{0,900}unsafe URL blocked/);
+  });
+
+  it("opens with noopener so the target cannot reach window.opener", () => {
+    expect(src).toMatch(/noopener,noreferrer/);
+    expect(src).toMatch(/win\.opener = null/);
+  });
+
+  it("keeps shell-metacharacter protocols out of the allowlist", async () => {
+    // The policy itself lives in security.ts; assert it directly so a loosened
+    // allowlist fails here rather than in production.
+    const { isAllowedExternalUrl } = await import("../src/main/security");
+    expect(isAllowedExternalUrl("https://example.com")).toBe(true);
+    expect(isAllowedExternalUrl("http://example.com")).toBe(true);
+    expect(isAllowedExternalUrl("mailto:a@b.com")).toBe(true);
+    expect(isAllowedExternalUrl("javascript:alert(1)")).toBe(false);
+    expect(isAllowedExternalUrl("file:///C:/Windows/System32/calc.exe")).toBe(false);
+    expect(isAllowedExternalUrl("vbscript:msgbox")).toBe(false);
+    expect(isAllowedExternalUrl("")).toBe(false);
+    expect(isAllowedExternalUrl(null)).toBe(false);
   });
 });

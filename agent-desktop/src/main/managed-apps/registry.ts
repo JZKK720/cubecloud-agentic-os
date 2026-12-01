@@ -10,6 +10,7 @@ import { createEverOsApp } from "./everos";
 import { createGatewayApps } from "./gateways";
 import { createDataFlowApp } from "./dataflow";
 import { createKitesurfApp } from "./kitesurf";
+import { createHelixFoundryApp } from "./helix-foundry";
 import {
   createOpenVikingApp,
   createWeknoraApp,
@@ -20,7 +21,7 @@ import {
   createLayaApp,
   createCodeGraphApp,
   createHeadroomApp,
-  createMooTasksApp,
+  createXerjApp,
 } from "./tools";
 import type { ManagedApp } from "./contract";
 
@@ -35,13 +36,14 @@ export function createManagedAppRegistry(): ManagedApp[] {
     createGbrainApp(),
     createHeadroomApp(),
     createCodeGraphApp(),
-    createMooTasksApp(),
+    createXerjApp(),
     createAgentReachApp(),
     createGraphifyApp(),
     createBrowserHarnessApp(),
     createLayaApp(),
     createDataFlowApp(),
     createKitesurfApp(),
+    createHelixFoundryApp(),
   ];
 }
 
@@ -57,13 +59,14 @@ export const EXPECTED_MANAGED_APP_IDS = [
   "gbrain",
   "headroom",
   "codegraph",
-  "moo-tasks",
+  "xerj",
   "agent-reach",
   "graphify",
   "browser-harness",
   "laya",
   "dataflow",
   "kitesurf",
+  "helix-foundry",
 ] as const;
 
 export type ManagedAppId = (typeof EXPECTED_MANAGED_APP_IDS)[number];

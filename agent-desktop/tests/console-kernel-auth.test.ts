@@ -295,7 +295,7 @@ describe("console kernel browser-shell bootstrap", () => {
 describe("console kernel operator-gating for lifecycle effects", () => {
   // The generic bridge already exposes the process-affecting verbs
   // (start-gateway / stop-gateway, codegraph-runtime-open/close,
-  // everos|headroom|moo-tasks sidecar start/stop/restart). Before the
+  // everos|headroom sidecar start/stop/restart). Before the
   // transport gate, ANY site the operator merely visited could POST
   // start-gateway to 127.0.0.1 and spawn processes on their machine.
   // These tests pin that every effectful verb is now non-forgeable.
@@ -306,7 +306,6 @@ describe("console kernel operator-gating for lifecycle effects", () => {
     "everosSidecarStop",
     "everosSidecarRestart",
     "headroomSidecarStart",
-    "mooTasksSidecarStart",
     "codegraphRuntimeOpen",
     "codegraphRuntimeClose",
   ];

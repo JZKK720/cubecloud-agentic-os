@@ -104,7 +104,18 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     const newValue = !platformEnabled[platform];
     setPlatformEnabled((prev) => ({ ...prev, [platform]: newValue }));
     try {
-      await window.hermesAPI.setPlatformEnabled(platform, newValue, profile);
+      const ok = await window.hermesAPI.setPlatformEnabled(
+        platform,
+        newValue,
+        profile,
+      );
+      // The handler returns false for platforms it cannot toggle (they are
+      // not in PLATFORM_RULES — e.g. the Feishu/DingTalk/WeCom cards). Roll
+      // the optimistic state back instead of showing a switch that lies.
+      if (ok === false) {
+        setPlatformEnabled((prev) => ({ ...prev, [platform]: !newValue }));
+        return;
+      }
       platformStatusTimeoutRef.current = setTimeout(async () => {
         try {
           const status = await window.hermesAPI.gatewayStatus();

@@ -169,19 +169,29 @@ From the repo root:
 |---|---|
 | Install | `npm install` (or `npm ci` in CI) |
 | Typecheck the whole monorepo | `npm run typecheck` |
-| Typecheck one workspace | `npm run typecheck --workspace cubecloud-agent-desktop` (or `--workspace @cubecloud/platform-core`) |
-| Run all `agent-desktop` tests | `npm run test --workspace cubecloud-agent-desktop` |
+| Typecheck `agent-desktop` | `npm run typecheck` (cwd `agent-desktop`) |
+| Run all `agent-desktop` tests | `npm run test` (cwd `agent-desktop`) |
 | Run a single test | `npm.cmd exec vitest run tests/<slice>.test.ts` (cwd `agent-desktop`) |
-| Build a Windows package | `npm run build:win --workspace cubecloud-agent-desktop` |
-| Verify the packaged asar | `npm run verify:bundle --workspace cubecloud-agent-desktop` |
+| Build a Windows package | `npm run build:win` (cwd `agent-desktop`) |
+| Verify the packaged asar | `npm run verify:bundle` (cwd `agent-desktop`) |
 | Build the agent-desktop + platform-core | `npm run build` (root) |
 
 **`agent-desktop/` is the only workspace with a working `npm run build:win`.**
 The root-level `npm run build` builds source only and produces no
 installer. The electron-builder pipeline (with
 `postinstall: electron-builder install-app-deps`) lives entirely inside
-`agent-desktop/`. Use `--workspace cubecloud-agent-desktop` (npm
-workspaces syntax), not `--project` (pnpm syntax).
+`agent-desktop/`.
+
+> **`agent-desktop` is NOT an npm workspace.** The root `package.json` declares
+> `workspaces: ["packages/*"]` only. `npm run <script> --workspace
+> cubecloud-agent-desktop` therefore fails with "No workspaces found" — this table
+> previously documented that form and it never worked. `cd agent-desktop` first.
+> Bare `npm` is also blocked by PowerShell's execution policy on Windows; use
+> `npm.cmd`.
+>
+> The root `npm run typecheck` runs `@cubecloud/platform-core` first, which **fails
+> on a dev machine** because its declared `@types/node` is only installed on CI.
+> To typecheck the desktop, run it from `agent-desktop/`.
 
 Test files live in `agent-desktop/tests/` (89 files) plus 16
 co-located in `src/`. The CI gate (`.github/workflows/ci.yml`

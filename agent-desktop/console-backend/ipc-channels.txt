@@ -61,6 +61,7 @@ download-update
 ensure-thread-output-dir
 eval-run
 everos-add-memory
+everos-flush
 everos-get-config
 everos-list-recent
 everos-ping
@@ -72,6 +73,10 @@ everos-sidecar-restart
 everos-sidecar-start
 everos-sidecar-status
 everos-sidecar-stop
+foundry-connector-kinds
+foundry-get
+foundry-ontologies
+foundry-workspaces
 gateway-status
 gbrain-probe
 generate-api-server-key
@@ -124,6 +129,8 @@ headroom-sidecar-start
 headroom-sidecar-status
 headroom-sidecar-stop
 headroom-stats
+helix-foundry-inspect
+helix-foundry-inventory
 inspect-install-target
 install-skill
 install-update
@@ -154,6 +161,7 @@ list-cached-sessions
 list-codebase-memory-projects
 list-cron-jobs
 list-installed-skills
+list-managed-apps
 list-mcp-servers
 list-models
 list-profiles
@@ -161,7 +169,6 @@ list-runtime-providers
 list-sessions
 list-swarm-agents
 list-task-orchestrators
-list-managed-apps
 list-thread-outputs
 list-vault-files
 media-file-exists
@@ -173,6 +180,9 @@ moo-tasks-sidecar-status
 moo-tasks-sidecar-stop
 oauth-login
 oauth-login-cancel
+officecli-run
+officecli-status
+officecli-view
 open-data-folder
 open-external
 open-file-in-editor
@@ -184,7 +194,9 @@ plans-get
 plans-list
 plans-parse
 plans-save
+probe-local-llm
 probe-local-model-health
+probe-mcp-server
 quit-app
 read-directory
 read-file
@@ -195,6 +207,7 @@ read-memory
 read-soul
 read-vault-file
 refresh-hermes-version
+register-xerj-mcp
 remove-cron-job
 remove-mcp-server
 remove-memory-entry
@@ -274,6 +287,11 @@ wiki-write-index
 wiki-write-page
 workspace-agents-list
 workspace-console-url
+workspace-credential-refresh
+workspace-credential-sign-out
+workspace-credential-status
+workspace-device-authorize
+workspace-device-poll
 workspace-governance-elicitations
 workspace-governance-resolve
 workspace-governance-surfaces
@@ -288,3 +306,4 @@ workspace-supervisor-status
 workspace-supervisor-stop
 write-soul
 write-user-profile
+xerj-probe

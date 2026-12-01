@@ -13,6 +13,7 @@ export default {
   workspaceConsole: "AI ワークスペース",
   schedules: "スケジュール",
   codegraph: "CodeGraph",
+  foundry: "Helix Foundry",
   everos: "EverOS",
   headroom: "Headroom",
   sandboxtasks: "サンドボックスタスク",

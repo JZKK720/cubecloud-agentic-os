@@ -49,7 +49,7 @@ export default {
   healthDown: "Not reachable",
   healthUnknown: "Not yet checked",
   healthChecking: "Checking…",
-  healthLatencyMs: "{ms} ms",
+  healthLatencyMs: "{{ms}} ms",
   healthProbeFailed: "Probe failed",
   runAgain: "Run again",
 } as const;

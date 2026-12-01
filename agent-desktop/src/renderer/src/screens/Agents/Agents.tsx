@@ -131,7 +131,7 @@ function Agents({
     <div className="agents-container">
       <div className="agents-header">
         <div>
-          <h2 className="agents-title">{t("agents.title")}</h2>
+          <h1 className="agents-title">{t("agents.title")}</h1>
           <p className="agents-subtitle">{t("agents.subtitle")}</p>
         </div>
         <button

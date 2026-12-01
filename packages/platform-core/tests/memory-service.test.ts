@@ -193,4 +193,64 @@ describe("MemoryService", () => {
     expect(entries[0].content).toBe("fact B");
     expect(entries[2].content).toBe("fact D");
   });
+
+  // P4 required `restore()` but it was never implemented, so the service
+  // could only ever hold what it captured in this process — it could not
+  // back a store that survives a restart.
+  it("restore() hydrates entries from persisted data", () => {
+    const service = createMemoryService({
+      maxEntries: 10,
+      strategy: "per-turn",
+      policy: { recall: "visible", capture: "writable" },
+    });
+    service.restore([
+      {
+        id: "mem-1",
+        content: "user prefers dark mode",
+        label: "pref",
+        createdAt: 1000,
+        revision: "r1-1000",
+      },
+    ]);
+    expect(service.read()).toHaveLength(1);
+    expect(service.read()[0].content).toBe("user prefers dark mode");
+  });
+
+  it("restore() respects maxEntries", () => {
+    const service = createMemoryService({
+      maxEntries: 2,
+      strategy: "per-turn",
+      policy: { recall: "visible", capture: "writable" },
+    });
+    makeThree();
+    function makeThree(): void {
+      service.restore(
+        [1, 2, 3].map((n) => ({
+          id: `m${n}`,
+          content: `fact ${n}`,
+          label: "",
+          createdAt: n,
+          revision: `r1-${n}`,
+        })),
+      );
+    }
+    // Keeps the newest `maxEntries`, matching capture()'s FIFO eviction.
+    expect(service.read().map((e) => e.content)).toEqual(["fact 2", "fact 3"]);
+  });
+
+  it("restore() replaces prior state and tolerates malformed rows", () => {
+    const service = createMemoryService({
+      maxEntries: 10,
+      strategy: "per-turn",
+      policy: { recall: "visible", capture: "writable" },
+    });
+    service.capture("stale fact");
+    service.restore([
+      // Deliberately under-specified: a hand-edited file must not throw.
+      { id: "", content: "", label: "", createdAt: 0, revision: "" },
+    ]);
+    expect(service.read()).toHaveLength(1);
+    expect(service.read()[0].content).toBe("");
+    expect(service.read()[0].id).toBeTruthy();
+  });
 });

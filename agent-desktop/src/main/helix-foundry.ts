@@ -1,0 +1,691 @@
+/**
+ * Helix Foundry client — read-only discovery and health.
+ *
+ * Phase 1 of the adoption plan
+ * (`docs/plans/2026-11-02-helix-foundry-adoption-and-surface-consolidation-plan.md`
+ * §5.1): prove the sidecar is *there* and readable, and write nothing.
+ * `lifecycle()` and the ontology screens are Phase 2/3.
+ *
+ * Why discovery is a container lookup and not an HTTP probe
+ * ---------------------------------------------------------
+ * The pinned compose file publishes only two host ports: the site on
+ * 3000 and the SeaweedFS S3 API on 8333. Foundry's REST listener (:8081)
+ * and its health listener (:8083) live inside the shared `pod` network
+ * namespace and are deliberately not reachable from the host. That is
+ * the right topology — the desktop should never hold a Foundry bearer
+ * token just to ask whether Foundry is up — but it means the only
+ * trustworthy "is our Foundry running" signal is Docker's own view of
+ * our compose project.
+ *
+ * An HTTP probe is actively wrong here. Measured 2026-11-02: a foreign
+ * container (`open-webui`) held 0.0.0.0:3000 and answered HTTP 200 for
+ * *both* `Host: localhost:3000` and `Host: 127.0.0.1:3000`, so a
+ * Host-header check that Foundry's own site performs would have
+ * cheerfully reported "Foundry is up" for a completely unrelated app.
+ *
+ * A container whose project is ours but whose image is not the digest we
+ * pinned is reported as `auth-required`, not `found`: it is reachable,
+ * and the operator must decide whether to trust what is answering.
+ *
+ * Cubecloud original work (2026). Distributed under the repo's dual
+ * license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
+ */
+
+import { execFile } from "child_process";
+import { existsSync } from "fs";
+import { createServer } from "net";
+import { join } from "path";
+
+const WINDOWS_DOCKER_PATH =
+  "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe";
+/** Fast queries (`docker ps`). */
+const DOCKER_TIMEOUT_MS = 8_000;
+/**
+ * Lifecycle verbs. `compose up --wait` blocks until every healthcheck passes,
+ * and a first start also pulls several GB — 8 s is not enough and a timeout
+ * here looks exactly like a failed start. Measured 2026-11-02: a warm start
+ * takes ~36 s; a cold pull can take minutes.
+ */
+const COMPOSE_TIMEOUT_MS = 15 * 60_000;
+
+/** The compose project name in `resources/foundry/compose.yaml`. */
+export const FOUNDRY_COMPOSE_PROJECT = "cubecloud-foundry";
+
+/** The port the desktop tries first. 3000 is contended; see below. */
+export const FOUNDRY_DEFAULT_PORT = 3000;
+
+/** The services the pinned compose file defines. */
+export const FOUNDRY_SERVICES = [
+  "init-secrets",
+  "site",
+  "pod",
+  "foundry",
+  "ontology-agent",
+  "storage",
+  "mysql",
+  "helix",
+] as const;
+
+/** The image the site must be running, from the pinned compose file. */
+export const FOUNDRY_SITE_IMAGE =
+  "ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a";
+
+export interface FoundryContainer {
+  service: string;
+  image: string;
+  state: string;
+  status: string;
+}
+
+/** The digest pinned in FOUNDRY_SITE_IMAGE, or null if it carries none. */
+export function pinnedSiteDigest(): string | null {
+  return extractDigest(FOUNDRY_SITE_IMAGE);
+}
+
+/**
+ * Pull the sha256 out of any of the three image strings Docker hands back:
+ *   "ghcr.io/x:0.1.2"            -> null (tag only, unresolved)
+ *   "ghcr.io/x:0.1.2@sha256:ab" -> "ab"
+ *   "sha256:ab"                 -> "ab"
+ */
+export function extractDigest(image: string): string | null {
+  const match = image.match(/(?:^|@)sha256:([a-f0-9]{64})$/i);
+  return match ? match[1]!.toLowerCase() : null;
+}
+
+export type FoundryDiscoveryState = "running" | "stopped" | "no-docker";
+
+export interface FoundryDiscovery {
+  state: FoundryDiscoveryState;
+  /** Compose project the containers belong to, as Docker reports it. */
+  project: string;
+  containers: FoundryContainer[];
+  /** True when `site` runs the image the pinned compose file names. */
+  imagePinned: boolean;
+  detail: string;
+  error: string | null;
+  scannedAt: string;
+}
+
+/**
+ * Ask Foundry's own readiness endpoint. Returns `true` when it answers 200,
+ * `false` when it answers anything else, and `null` when there is nothing to
+ * ask — the case that distinguishes "joined stack with no docker CLI" from
+ * "Docker is genuinely missing".
+ */
+async function probeApiReadiness(): Promise<boolean | null> {
+  const host = process.env.FOUNDRY_API_HOST || "127.0.0.1";
+  // Foundry's health listener is separate from its REST listener (:8083 vs
+  // :8081) and is the one that answers /readyz. Both are loopback inside the
+  // joined pod.
+  const healthPort = process.env.FOUNDRY_HEALTH_PORT || "8083";
+  try {
+    const res = await fetch(`http://${host}:${healthPort}/readyz`, {
+      signal: AbortSignal.timeout(3_000),
+    });
+    return res.ok;
+  } catch {
+    return null;
+  }
+}
+
+function isMissingBinaryError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code === "ENOENT" || code === "EACCES";
+}
+
+/**
+ * Run docker and resolve its stdout. An explicit Promise wrapper rather than
+ * `promisify(execFile)`: execFile carries `util.promisify.custom`, and any
+ * substitution of it (a test double, a wrapper) silently changes what the
+ * promise resolves to. Spelling the callback out keeps the contract local.
+ */
+function runDockerCommand(
+  args: string[],
+  binary: string,
+  env?: Record<string, string>,
+  timeoutMs: number = DOCKER_TIMEOUT_MS,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      binary,
+      args,
+      {
+        maxBuffer: 8 * 1024 * 1024,
+        timeout: timeoutMs,
+        windowsHide: true,
+        env: env ? { ...process.env, ...env } : process.env,
+      },
+      (error, stdout, stderr) => {
+        if (!error) return resolve(String(stdout));
+        // `docker compose` writes its progress to stderr and still exits 0 on
+        // success, so a rejection here really is a failure — but the reason is
+        // in stderr, not in error.message. Attach it, or the caller reports
+        // "Command failed: docker compose ..." and hides the cause.
+        const detail = String(stderr || "").trim();
+        if (detail) {
+          (error as Error & { stderr?: string }).stderr = detail;
+        }
+        reject(error);
+      },
+    );
+  });
+}
+
+async function runDocker(
+  args: string[],
+  env?: Record<string, string>,
+  timeoutMs?: number,
+): Promise<string> {
+  const candidates =
+    process.platform === "win32" ? ["docker", WINDOWS_DOCKER_PATH] : ["docker"];
+  let lastError: unknown;
+
+  for (const candidate of candidates) {
+    try {
+      return await runDockerCommand(args, candidate, env, timeoutMs);
+    } catch (error) {
+      lastError = error;
+      if (!isMissingBinaryError(error)) break;
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * One JSON object per line. `docker ps` prints `{{json .}}` rows, and a
+ * daemon that is up but has nothing to show prints nothing at all.
+ */
+function parsePsRows(stdout: string): Array<Record<string, unknown>> {
+  const rows: Array<Record<string, unknown>> = [];
+  for (const line of stdout.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object") {
+        rows.push(parsed as Record<string, unknown>);
+      }
+    } catch {
+      // A truncated row is not a finding; skip it.
+    }
+  }
+  return rows;
+}
+
+function labelOf(row: Record<string, unknown>, key: string): string {
+  const labels = row.Labels;
+  if (typeof labels !== "string") return "";
+  for (const pair of labels.split(",")) {
+    const eq = pair.indexOf("=");
+    if (eq === -1) continue;
+    if (pair.slice(0, eq) === key) return pair.slice(eq + 1);
+  }
+  return "";
+}
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+export type DockerRunner = (
+  args: string[],
+  env?: Record<string, string>,
+  timeoutMs?: number,
+) => Promise<string>;/**
+ * Ask Docker for our compose project's containers.
+ *
+ * `runner` is a parameter rather than a module-level import on purpose: the
+ * decision logic in `inspectFoundry` is what matters, and it should be
+ * testable without spawning Docker. The default is the real command.
+ */
+export async function inspectFoundry(
+  runner: DockerRunner = runDocker,
+): Promise<FoundryDiscovery> {  const scannedAt = new Date().toISOString();
+  const empty = (state: FoundryDiscoveryState, detail: string, error: string | null) => ({
+    state,
+    project: FOUNDRY_COMPOSE_PROJECT,
+    containers: [] as FoundryContainer[],
+    imagePinned: false,
+    detail,
+    error,
+    scannedAt,
+  });
+
+  let stdout: string;
+  try {
+    stdout = await runner([
+      "ps",
+      "-a",
+      "--no-trunc",
+      "--filter",
+      `label=com.docker.compose.project=${FOUNDRY_COMPOSE_PROJECT}`,
+      "--format",
+      "{{json .}}",
+    ]);
+  } catch (error) {
+    const missing = isMissingBinaryError(error);
+    // Joined stack: the console runs inside Foundry's netns and has no docker
+    // CLI at all, so Docker is the wrong source of truth there. The API's own
+    // readiness endpoint is authoritative: `foundry` serves /readyz only once
+    // its store and graph are up.
+    const probe = await probeApiReadiness();
+    if (probe !== null) {
+      return {
+        state: probe ? "running" : "stopped",
+        project: FOUNDRY_COMPOSE_PROJECT,
+        containers: [],
+        // Inside the namespace the console cannot verify the digest; the
+        // compose file pins it, so report pinned only when we could not check
+        // and the API answers — and say so in the detail.
+        imagePinned: probe,
+        detail: probe
+          ? "Running (joined stack; image pinned by compose, not verifiable from inside the pod)"
+          : "Not running",
+        error: null,
+        scannedAt,
+      };
+    }
+    return empty(
+      "no-docker",
+      missing
+        ? "Docker is not installed or not on PATH."
+        : "Could not reach the Docker daemon.",
+      missing ? "docker-missing" : "docker-unreachable",
+    );
+  }
+
+  const containers: FoundryContainer[] = [];
+  for (const row of parsePsRows(stdout)) {
+    if (labelOf(row, "com.docker.compose.project") !== FOUNDRY_COMPOSE_PROJECT) {
+      continue;
+    }
+    containers.push({
+      service: labelOf(row, "com.docker.compose.service"),
+      image: str(row.Image),
+      state: str(row.State),
+      status: str(row.Status),
+    });
+  }
+
+  if (containers.length === 0) {
+    return empty(
+      "stopped",
+      "Helix Foundry is not running. Start it from the Tools screen.",
+      null,
+    );
+  }
+
+  const site = containers.find((c) => c.service === "site");
+  // Docker reports three different image strings for one container:
+  //   `docker ps`          -> "ghcr.io/helixdb/foundry-site:0.1.2"   (tag only)
+  //   `.Config.Image`     -> "...:0.1.2@sha256:ce17..."             (what compose set)
+  //   `.Image` with       -> "...:0.1.2@sha256:ce17..."             (resolved)
+  //     --no-trunc
+  // Comparing the pinned reference against the tag-only form fails by
+  // construction — measured 2026-11-02. Extract the digest from whichever
+  // form arrives.
+  const expected = pinnedSiteDigest();
+  const actual = site ? extractDigest(site.image) : null;
+  const imagePinned = Boolean(expected && actual && actual === expected);
+
+  const running = containers.filter((c) => c.state === "running").length;
+  const siteRunning = site?.state === "running";
+  const healthy = siteRunning && imagePinned;
+
+  // `docker ps -a` lists stopped containers too, so the presence of rows says
+  // nothing about whether the stack is up. Without this check a stopped stack
+  // reported "running" — measured 2026-11-02.
+  if (!siteRunning) {
+    return {
+      state: "stopped",
+      project: FOUNDRY_COMPOSE_PROJECT,
+      containers: containers.sort((a, b) => a.service.localeCompare(b.service)),
+      imagePinned,
+      detail: `The project exists but its site is not running (${running}/${containers.length} up).`,
+      error: null,
+      scannedAt,
+    };
+  }
+
+  return {
+    state: "running",
+    project: FOUNDRY_COMPOSE_PROJECT,
+    containers: containers.sort((a, b) =>
+      a.service.localeCompare(b.service),
+    ),
+    imagePinned,
+    detail: healthy
+      ? `Running — ${running}/${containers.length} services up, site image pinned`
+      : `Site is up on an image that is not the pinned one — verify before use`,
+    error: healthy ? null : "image-not-pinned",
+    scannedAt,
+  };
+}
+
+// ─── Lifecycle (Phase 2) ───────────────────────────────────────────────
+//
+// The desktop may start the stack, but nothing here is reachable from an
+// unattended turn: the caller is an operator pressing a button. Two rules
+// are load-bearing.
+//
+// 1. `down -v` is never issued. It deletes the `secrets` volume, and with it
+//    every connector credential the operator has entered. Upstream says so
+//    in its own compose header; this module simply never has the option.
+//
+// 2. The site port is probed, not assumed. 3000 is heavily contended — on
+//    the machine this was written on, a foreign container held it and a
+//    loopback bind failed EADDRINUSE. The port feeds three coupled places
+//    in the compose file (published port, FOUNDRY_ORIGIN, S3
+//    allowedOrigins), so it is chosen once and passed to all three.
+
+
+/** Whether `port` can be bound on the loopback interface right now. */
+export function isPortFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(false));
+    server.once("listening", () => server.close(() => resolve(true)));
+    server.listen(port, "127.0.0.1");
+  });
+}
+
+/**
+ * The first free port at or after `from`. Bounded so a wedged range cannot
+ * spin: the operator gets an honest failure instead of a hang.
+ */
+export async function findFreePort(
+  from = FOUNDRY_DEFAULT_PORT,
+  attempts = 20,
+): Promise<number | null> {
+  for (let port = from; port < from + attempts; port++) {
+    if (await isPortFree(port)) return port;
+  }
+  return null;
+}
+
+/** Resolve the compose file that ships beside the built app. */
+function resolveComposeFile(explicit?: string): string | null {
+  // An explicit path is an instruction, not a candidate: honour it as-is so a
+  // caller can point at a build-time copy we cannot see from here.
+  if (explicit) return explicit;
+  // No `__dirname` here on purpose: this module is loaded both by the Electron
+  // main bundle (CJS, where __dirname exists) and by the console kernel
+  // (`node --experimental-strip-types`, ESM). A bare `__dirname` in an ESM
+  // graph throws ERR_AMBIGUOUS_MODULE_SYNTAX, so the path is resolved from
+  // values that mean the same thing in both worlds.
+  const candidates = [
+    process.env.CUBECLOUD_FOUNDRY_COMPOSE,
+    process.resourcesPath ? join(process.resourcesPath, "foundry", "compose.yaml") : null,
+    join(process.cwd(), "resources", "foundry", "compose.yaml"),
+    join(process.cwd(), "agent-desktop", "resources", "foundry", "compose.yaml"),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+export type FoundryActionOutcome =
+  | { ok: true; detail: string }
+  | { ok: false; error: string; detail: string };
+
+export interface FoundryStartOptions {
+  runner?: DockerRunner;
+  /** Override the port probe (tests). */
+  port?: number;
+  /** Override compose-file discovery (tests). */
+  composeFile?: string;
+}
+
+/**
+ * `docker compose up -d --wait` on the pinned file. Waits for the health
+ * checks, so a resolved promise means the site's /readyz answered.
+ */
+export async function startFoundry(
+  options: FoundryStartOptions = {},
+): Promise<FoundryActionOutcome> {
+  const composeFile = resolveComposeFile(options.composeFile);
+  if (!composeFile) {
+    return {
+      ok: false,
+      error: "compose-file-missing",
+      detail: "The Foundry compose definition is missing from this build.",
+    };
+  }
+
+  const port = options.port ?? (await findFreePort());
+  if (port === null) {
+    return {
+      ok: false,
+      error: "no-free-port",
+      detail: "No free loopback port in the 3000-3019 range.",
+    };
+  }
+
+  const runner = options.runner ?? runDocker;
+  try {
+    // The port is handed to compose, not merely probed: the compose file reads
+    // FOUNDRY_PORT for three coupled values (published port, FOUNDRY_ORIGIN,
+    // S3 allowedOrigins). Probing without passing it starts the site on its
+    // default and reports the wrong URL — measured 2026-11-02.
+    await runner(
+      [
+        "compose",
+        "-f",
+        composeFile,
+        "-p",
+        FOUNDRY_COMPOSE_PROJECT,
+        "up",
+        "-d",
+        "--wait",
+      ],
+      { FOUNDRY_PORT: String(port) },
+      COMPOSE_TIMEOUT_MS,
+    );
+  } catch (error) {
+    const err = error as Error & { stderr?: string };
+    // stderr carries compose's own reason; error.message only names the command.
+    const message = (err.stderr || err.message || String(error)).trim();
+    // A first start pulls several GB; the most common failure is a pull.
+    return {
+      ok: false,
+      error: /pull|manifest|denied|unauthorized/i.test(message)
+        ? "image-pull-failed"
+        : "compose-up-failed",
+      detail: message.slice(-1200),
+    };
+  }
+
+  return {
+    ok: true,
+    detail: `Started on http://localhost:${port}`,
+  };
+}
+
+/**
+ * `docker compose stop`. Containers and volumes survive, so a restart is
+ * cheap and no credential is lost. Deliberately not `down`.
+ */
+export async function stopFoundry(
+  runner: DockerRunner = runDocker,
+  composeFile: string | null = null,
+): Promise<FoundryActionOutcome> {
+  const file = composeFile ?? resolveComposeFile();
+  if (!file) {
+    return {
+      ok: false,
+      error: "compose-file-missing",
+      detail: "The Foundry compose definition is missing from this build.",
+    };
+  }
+  try {
+    await runner([
+      "compose",
+      "-f",
+      file,
+      "-p",
+      FOUNDRY_COMPOSE_PROJECT,
+      "stop",
+    ]);
+    return { ok: true, detail: "Stopped. Volumes and credentials are intact." };
+  } catch (error) {
+    const err = error as Error & { stderr?: string };
+    const message = (err.stderr || err.message || String(error)).trim();
+    return { ok: false, error: "compose-stop-failed", detail: message.slice(-1200) };
+  }
+}
+
+// ─── Data access (Phase 3 read path) ────────────────────────────────────
+//
+// Publishing the REST port was necessary but not sufficient: every call needs
+// the site token as a bearer, and that token lives in the `secrets` volume,
+// owned by foundry's uid. A host process cannot read it.
+//
+// Rather than mount the secrets volume into a third container, read it through
+// the `site` container, which already mounts it read-only for exactly this
+// purpose (`FOUNDRY_LOCAL_TOKEN_FILE`). One `docker exec cat`, no new container,
+// no new mount.
+//
+// The token never leaves this module: it is not logged, not put in an error
+// message, and not returned in any shape the renderer sees.
+
+/** The REST port the compose file publishes for the desktop. */
+/**
+ * The REST port the desktop reads Foundry on.
+ *
+ * In the joined stack the console runs inside Foundry's `pod` network
+ * namespace, where the API is plain loopback `:8081` — no published port is
+ * needed, because both processes share one netns. Standalone (console on the
+ * host, Foundry in its own compose project) the pod publishes the API on
+ * 18081, so that stays the default and the joined stack overrides it with
+ * FOUNDRY_API_PORT=8081.
+ */
+export const FOUNDRY_API_PORT = Number(process.env.FOUNDRY_API_PORT) || 18_081;
+const FOUNDRY_API_HOST = process.env.FOUNDRY_API_HOST || "127.0.0.1";
+const API_TIMEOUT_MS = 10_000;
+
+export interface FoundryWorkspaceSummary {
+  workspaceId: string;
+  role: string;
+}
+
+/** The owner's token, read out of the site container. Never cached to disk. */
+export async function readSiteToken(
+  runner: DockerRunner = runDocker,
+): Promise<string | null> {
+  // In the joined stack the console runs *inside* Foundry's network namespace
+  // and has no docker CLI, so `docker exec` is not available. There the
+  // secrets volume is mounted read-only and the token is just a file; the
+  // `site` service is the group that may read it (`--reader site-token=1000`).
+  const tokenFile = process.env.FOUNDRY_TOKEN_FILE?.trim();
+  if (tokenFile) {
+    try {
+      const { readFileSync } = await import("fs");
+      const token = readFileSync(tokenFile, "utf-8").trim();
+      return token.length >= 32 ? token : null;
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    const out = await runner([
+      "exec",
+      "cubecloud-foundry-site-1",
+      "cat",
+      "/secrets/site-token",
+    ]);
+    const token = out.trim();
+    return token.length >= 32 ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One authenticated GET against Foundry's REST API. Returns a discriminated
+ * result rather than throwing: "not running", "no token" and "refused" are all
+ * states the UI must be able to name separately.
+ */
+export async function foundryGet<T>(
+  path: string,
+  options: {
+    token: string;
+    port?: number;
+    fetchImpl?: typeof fetch;
+  },
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const port = options.port ?? FOUNDRY_API_PORT;
+  const doFetch = options.fetchImpl ?? fetch;
+  try {
+    const res = await doFetch(`http://${FOUNDRY_API_HOST}:${port}${path}`, {
+      headers: { Authorization: `Bearer ${options.token}` },
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+    if (res.status === 401) return { ok: false, error: "unauthenticated" };
+    if (!res.ok) return { ok: false, error: `http-${res.status}` };
+    return { ok: true, data: (await res.json()) as T };
+  } catch (error) {
+    // AbortSignal.timeout surfaces as a TimeoutError; everything else is a
+    // transport failure (site not published, pod down, daemon gone).
+    const name = (error as { name?: string } | null)?.name ?? "";
+    return {
+      ok: false,
+      error: name === "TimeoutError" ? "timeout" : "unreachable",
+    };
+  }
+}
+
+/** The owner and their workspaces — the first call that proves auth works. */
+export async function foundryWhoami(
+  token: string,
+  options: { port?: number; fetchImpl?: typeof fetch } = {},
+): Promise<{ ok: true; workspaces: FoundryWorkspaceSummary[]; owner: string } | { ok: false; error: string }> {
+  const res = await foundryGet<{
+    user?: { email?: string };
+    workspaces?: Array<{ workspaceId: string; role: string }>;
+  }>("/v1/whoami", { token, ...options });
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    owner: res.data.user?.email ?? "owner",
+    workspaces: (res.data.workspaces ?? []).map((w) => ({
+      workspaceId: w.workspaceId,
+      role: w.role,
+    })),
+  };
+}
+
+/** The workspace's ontologies. Empty is a valid, honest answer. */
+export async function foundryListOntologies(
+  token: string,
+  workspaceId: string,
+  options: { port?: number; fetchImpl?: typeof fetch } = {},
+): Promise<
+  | { ok: true; ontologies: unknown[]; nextPageToken: string }
+  | { ok: false; error: string }
+> {
+  const res = await foundryGet<{ ontologies?: unknown[]; nextPageToken?: string }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/foundry/ontologies`,
+    { token, ...options },
+  );
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    ontologies: res.data.ontologies ?? [],
+    nextPageToken: res.data.nextPageToken ?? "",
+  };
+}
+
+/** What Foundry can connect to. Useful before anything is configured. */
+export async function foundryConnectorKinds(
+  token: string,
+  workspaceId: string,
+  options: { port?: number; fetchImpl?: typeof fetch } = {},
+): Promise<{ ok: true; kinds: string[] } | { ok: false; error: string }> {
+  const res = await foundryGet<{ kinds?: Array<{ kind: string }> }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/foundry/connector-kinds`,
+    { token, ...options },
+  );
+  if (!res.ok) return res;
+  return { ok: true, kinds: (res.data.kinds ?? []).map((k) => k.kind) };
+}

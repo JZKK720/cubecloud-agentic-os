@@ -33,3 +33,6 @@ docs/agent-skills-bundle/** linguist-detectable=false
 # status is therefore a *runtime* artifact, not a *git* artifact, and
 # git tracks them as regular files. This stanza documents that intent.
 # (No special handling required; listed here for human reviewers.)
+
+# Git hooks must be LF so the shebang works on Linux and macOS.
+.githooks/** text eol=lf

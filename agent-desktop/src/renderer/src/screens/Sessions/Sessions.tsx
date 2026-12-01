@@ -343,7 +343,7 @@ function Sessions({
       {/* Header with integrated search */}
       <div className="sessions-header">
         <div className="sessions-header-top">
-          <h2 className="sessions-title">{t("sessions.title")}</h2>
+          <h1 className="sessions-title">{t("sessions.title")}</h1>
           <button className="btn btn-primary " onClick={onNewChat}>
             <Plus size={14} />
             {t("sessions.newChat")}

@@ -40,7 +40,7 @@ const readOnly = [
   "agent-reach-probe", "auto-discovery-scan",
   "kanban-list-boards", "kanban-current-board", "kanban-list-tasks", "kanban-get-task",
   "plans-list", "plans-get", "plans-parse",
-  "knowledge-list", "knowledge-get", "knowledge-search", "knowledge-sources", "knowledge-tool-manifest",
+  "knowledge-list", "knowledge-get", "knowledge-search", "knowledge-sources",
   "schemas-infer-type", "synthesis-build",
   "learnings-search", "learnings-stats", "learnings-file-info", "learnings-find-stale", "learnings-read",
   "retro-build-context", "triage-items", "triage-recent-sessions", "handoff-build",
@@ -64,11 +64,15 @@ const readOnly = [
   "approval-list", "approval-has-pending",
   "decision-audit-path",
   "get-swarm-messages", "list-swarm-agents",
-  "laya-probe", "laya-mcp-registration",
-  "openviking-probe", "weknora-probe",
+  "laya-probe",
+  "openviking-probe", "weknora-probe", "xerj-probe",
   "workspace-agents-list", "workspace-console-url",
   "workspace-governance-elicitations", "workspace-governance-surfaces",
+  // Foundry reads: docker inspect + volume list + four REST GETs.
+  "helix-foundry-inspect", "helix-foundry-inventory",
+  "foundry-workspaces", "foundry-ontologies", "foundry-connector-kinds", "foundry-get",
   "workspace-probe", "workspace-probe-url",
+  "workspace-credential-status",
   "workspace-provision-fingerprint",
   "workspace-sessions-list",
   "workspace-supervisor-log-tail", "workspace-supervisor-status",
@@ -80,6 +84,12 @@ const roundTrip = [
 
 const inStaging = [
   "everos-sidecar-start", "everos-sidecar-stop", "everos-sidecar-restart", "everos-sidecar-clear-logs",
+  "everos-flush",
+  "knowledge-tool-manifest",
+  "laya-mcp-registration",
+  // Moo Tasks sidecar lifecycle — process-spawning, so never read-only.
+  "moo-tasks-sidecar-status", "moo-tasks-sidecar-log-tail", "moo-tasks-sidecar-clear-logs",
+  "moo-tasks-sidecar-start", "moo-tasks-sidecar-stop", "moo-tasks-sidecar-restart",
   "headroom-sidecar-start", "headroom-sidecar-stop", "headroom-sidecar-restart", "headroom-sidecar-clear-logs",
   "headroom-mcp-start", "headroom-mcp-stop", "headroom-mcp-restart", "headroom-mcp-clear-logs",
   "headroom-save-config", "headroom-compress", "headroom-retrieve",
@@ -88,8 +98,6 @@ const inStaging = [
   "handy-toggle", "handy-cancel",
   "voice-transcribe", "voice-synthesize",
   "skill-install-git",
-  "moo-tasks-sidecar-start", "moo-tasks-sidecar-stop", "moo-tasks-sidecar-restart",
-  "moo-tasks-sidecar-clear-logs", "moo-tasks-sidecar-log-tail", "moo-tasks-sidecar-status",
   "discover-codebase-memory", "discover-last30days", "list-codebase-memory-projects",
   // ── V2.10.80 mutating family (never categorized) ──────────────────
   // Side-effect channels: vault writes, the human approval verdict, the
@@ -105,6 +113,12 @@ const inStaging = [
   "decision-prescreen-approval", "decision-triage-skill",
   "workspace-provision-env",
   "workspace-supervisor-start", "workspace-supervisor-stop",
+  // MCP config.yaml writes — side effects on the operator's profile.
+  "register-xerj-mcp",
+  // Device-grant credential lifecycle (RFC 8628). The token never crosses
+  // the IPC boundary, but each verb does mutate the credential store.
+  "workspace-device-authorize", "workspace-device-poll",
+  "workspace-credential-refresh", "workspace-credential-sign-out",
 ];
 
 const seen = new Set(readOnly);
@@ -166,4 +180,16 @@ console.log("Unknown / not categorized:", unknown.length);
 if (unknown.length) {
   console.log("---");
   for (const ch of unknown) console.log(" ??", ch);
+  // Fail the gate. A channel that is neither categorized nor explicitly
+  // excluded means either (a) a new IPC channel shipped without its
+  // preload/main wiring being reviewed, or (b) an existing one drifted.
+  // Silently reporting and exiting 0 is what let 7 channels go
+  // uncategorized without anyone noticing.
+  console.log(
+    "\n❌ IPC audit failed — categorize the channels above in " +
+      "scripts/audit-smoke-safe.cjs (readOnly / inStaging / excluded).",
+  );
+  process.exitCode = 1;
+} else {
+  console.log("✅ every IPC channel is categorized.");
 }

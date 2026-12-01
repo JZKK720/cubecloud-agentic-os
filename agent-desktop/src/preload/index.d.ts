@@ -296,6 +296,10 @@ interface WorkspaceProbeResult {
   health: { status: string | null; body: unknown };
   info: { name?: string; version?: string; [key: string]: unknown } | null;
   stack: unknown;
+  /** The server is up but refused /v1/info (401/403) — signed out, not missing. */
+  infoRefused?: boolean;
+  /** The server is up but refused /v1/stack/status (401/403). */
+  stackRefused?: boolean;
   error: string | null;
   scannedAt: string;
 }
@@ -323,14 +327,6 @@ interface LayaProbeResult {
   version: string | null;
   summary: string;
   error: string | null;
-}
-
-interface LayaMcpRegistration {
-  name: string;
-  command: string;
-  env: Record<string, string>;
-  toolNames: string[];
-  description: string;
 }
 
 // WeKnora RAG platform probe — row R6 (decision-core replan §D3.4).
@@ -408,6 +404,12 @@ interface GovernanceSurfacesResult {
   policies: Array<{ name: string; mode: string | null }>;
   shares: unknown[];
   errors: string[];
+  /** True only when all three surfaces answered. An empty `policies` array
+   *  cannot distinguish "no policies" from "403 refused". */
+  success?: boolean;
+  /** Worst outcome across the three surfaces. */
+  reason?: string;
+  status?: number | null;
 }
 
 interface EverOsRecentItem {
@@ -1792,7 +1794,59 @@ interface HermesAPI {
   workspaceConsoleUrl: () => Promise<string>;
   // Laya decision-engine probe — DM0.
   layaProbe: () => Promise<LayaProbeResult>;
-  layaMcpRegistration: () => Promise<LayaMcpRegistration>;
+  layaMcpRegistration: () => Promise<{
+    name: string;
+    command: string;
+    env: Record<string, string>;
+    toolNames: string[];
+    description: string;
+  }>;
+  // Moo Tasks sidecar (agent-native kanban with an MCP server).
+  mooTasksSidecarStatus: () => Promise<{
+    state: string;
+    running: boolean;
+    pid: number | null;
+    port: number | null;
+    baseUrl: string;
+    mcpUrl: string;
+    lastError: string | null;
+    crashCount: number;
+    startedAt: number | null;
+    uptimeMs: number | null;
+    reason: string | null;
+  }>;
+  mooTasksSidecarStart: (options?: {
+    port?: number;
+    host?: string;
+    projectDir?: string;
+  }) => Promise<unknown>;
+  mooTasksSidecarStop: () => Promise<unknown>;
+  mooTasksSidecarRestart: (options?: {
+    port?: number;
+    host?: string;
+    projectDir?: string;
+  }) => Promise<unknown>;
+  mooTasksSidecarLogTail: () => Promise<{
+    lines: string[];
+    totalBytes: number;
+  }>;
+  mooTasksSidecarClearLogs: () => Promise<unknown>;
+  // Knowledge surface tool manifest.
+  knowledgeToolManifest: () => Promise<unknown>;
+  // XERJ probe — managed search/index surface.
+  xerjProbe: (
+    rawUrl?: string | null,
+    options?: { authHeader?: string | null },
+  ) => Promise<{
+    reachable: boolean;
+    baseUrl: string;
+    version: string | null;
+    clusterStatus: string | null;
+    indexCount: number | null;
+    authNote: string | null;
+    error: string | null;
+    scannedAt: string;
+  }>;
   // WeKnora RAG platform probe — row R6.
   weknoraProbe: (
     rawUrl?: string | null,
@@ -1847,6 +1901,44 @@ interface HermesAPI {
   workspaceGovernanceSurfaces: (
     rawUrl: string | null,
   ) => Promise<GovernanceSurfacesResult>;
+
+  // Device grant (RFC 8628) — the multi-user credential path. The remote
+  // workspace is multi-user, so the console holds a per-user delegated token
+  // approved in a browser. No token ever crosses to the renderer.
+  workspaceDeviceAuthorize: (rawUrl: string | null) => Promise<{
+    success: boolean;
+    /** Grant handle, not a credential: single-use and inert until a browser
+     *  approves it. The tokens themselves never cross this boundary. */
+    deviceCode: string | null;
+    userCode: string | null;
+    verificationUri: string | null;
+    verificationUriComplete: string | null;
+    expiresIn: number;
+    interval: number;
+    reason?: string;
+    error?: string;
+  }>;
+  workspaceDevicePoll: (
+    rawUrl: string | null,
+    options: { deviceCode: string; interval: number; expiresIn: number },
+  ) => Promise<{
+    success: boolean;
+    polls: number;
+    reason?: string;
+    expiresAt: number | null;
+  }>;
+  workspaceCredentialStatus: (rawUrl: string | null) => Promise<{
+    signedIn: boolean;
+    origin: string | null;
+    expiresAt: number | null;
+    storePath: string;
+  }>;
+  workspaceCredentialRefresh: (
+    rawUrl: string | null,
+  ) => Promise<{ success: boolean; reason?: string; expiresAt: number | null }>;
+  workspaceCredentialSignOut: (
+    rawUrl: string | null,
+  ) => Promise<{ success: boolean }>;
   // Decision triage — DM2 (pre-screen + skill triage; audit optional).
   decisionPrescreenApproval: (
     input: {
@@ -1928,6 +2020,56 @@ interface HermesAPI {
   // Graphify discovery + version probe.
   graphifyDiscover: () => Promise<GraphifyDiscovery>;
   graphifyVersion: () => Promise<GraphifyVersionResult>;
+
+  /** Helix Foundry — optional, opt-in data-ontology sidecar. Asks Docker
+   *  whether the compose project is up. Mirrors `FoundryDiscovery`. */
+  helixFoundryInspect: () => Promise<{
+    state: "running" | "stopped" | "no-docker";
+    project: string;
+    containers: Array<{
+      service: string;
+      image: string;
+      state: string;
+      status: string;
+    }>;
+    imagePinned: boolean;
+    detail: string;
+    error: string | null;
+    scannedAt: string;
+  }>;
+
+  /** Asks the Foundry API for the ontology itself. Costs a token read plus
+   *  three HTTP calls, so it is separate from `helixFoundryInspect`. */
+  helixFoundryInventory: () => Promise<{
+    ok: boolean;
+    data: {
+      dataAccess: string;
+      owner?: string;
+      workspaceId?: string;
+      ontologyCount?: number | null;
+      connectorKinds?: string[];
+      detail?: string;
+    } | null;
+    error: string | null;
+  }>;
+
+  /** Foundry read surface, used by screens/Foundry. Read-only. */
+  foundryWorkspaces: () => Promise<
+    | { ok: true; workspaces: Array<{ workspaceId: string; role: string }>; owner: string }
+    | { ok: false; error: string }
+  >;
+  foundryOntologies: (
+    workspaceId: string,
+  ) => Promise<
+    | { ok: true; ontologies: unknown[]; nextPageToken: string }
+    | { ok: false; error: string }
+  >;
+  foundryConnectorKinds: (
+    workspaceId: string,
+  ) => Promise<{ ok: true; kinds: string[] } | { ok: false; error: string }>;
+  foundryGet: (
+    path: string,
+  ) => Promise<{ ok: true; data: unknown } | { ok: false; error: string }>;
 
   // Agent eval framework — run task fixtures against the gateway.
   evalRun: (options: {
@@ -2045,37 +2187,6 @@ interface HermesAPI {
     version: string | null;
   }>;
 
-  // Moo Tasks sidecar (agent-native kanban board)
-  mooTasksSidecarStatus: () => Promise<{
-    state: string;
-    running: boolean;
-    pid: number | null;
-    port: number | null;
-    baseUrl: string;
-    mcpUrl: string;
-    lastError: string | null;
-    crashCount: number;
-    startedAt: number | null;
-    uptimeMs: number | null;
-    reason: string | null;
-  }>;
-  mooTasksSidecarStart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => Promise<unknown>;
-  mooTasksSidecarStop: () => Promise<unknown>;
-  mooTasksSidecarRestart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => Promise<unknown>;
-  mooTasksSidecarLogTail: () => Promise<{
-    lines: string[];
-    totalBytes: number;
-  }>;
-  mooTasksSidecarClearLogs: () => Promise<unknown>;
-
   // MCP servers
   listMcpServers: (
     profile?: string,
@@ -2098,6 +2209,9 @@ interface HermesAPI {
   ) => Promise<{ ok: boolean; error?: string }>;
   removeMcpServer: (
     name: string,
+    profile?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  registerXerjMcp: (
     profile?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
 
@@ -2206,9 +2320,7 @@ interface HermesAPI {
 
   // Knowledge MCP (V2 Step 14, ported from gbrain's MCP
   // surface). The four-verb search / get / list / sources
-  // family, plus a tool manifest the renderer can register
-  // with the agent's tool-use layer.
-  knowledgeToolManifest: () => Promise<McpToolShape[]>;
+  // family.
   knowledgeSearch: (
     query: string,
     profile?: string,
@@ -2447,19 +2559,6 @@ interface SynthesisShape {
   freshness: string;
   builtAt: string;
   packId: string;
-}
-
-interface McpToolShape {
-  name: string;
-  description: string;
-  inputSchema: {
-    type: "object";
-    required: string[];
-    properties: Record<
-      string,
-      { type: "string" | "number" | "boolean"; description: string }
-    >;
-  };
 }
 
 interface KnowledgeSearchResultShape {

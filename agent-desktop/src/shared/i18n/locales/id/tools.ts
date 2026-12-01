@@ -88,6 +88,28 @@ export default {
   disabled: "nonaktif",
   // V2.10.77 — Panel alat
   panels: {
+    foundry: {
+      title: "Helix Foundry (ontologi data)",
+      subtitle: "Opsional. Menghubungkan basis data dan dokumen Anda ke dalam satu ontologi, melacak setiap nilai kembali ke baris atau kutipan sumbernya, dan menjawab pertanyaan dengan sitasi. Opsional — tidak pernah dijalankan untuk Anda dan tidak pernah dipakai dari giliran chat.",
+      probing: "memeriksa…",
+      running: "Berjalan, image terpatok",
+      ontologies: "Ontologi",
+      connectors: "konektor tersedia",
+      dataBlocked: "Tidak dapat dibaca",
+      unpinned: "Berjalan pada image yang bukan versi terpatok — verifikasi sebelum dipakai",
+      noDocker: "Docker tidak tersedia",
+      stopped: "Tidak berjalan",
+    },
+    wigolo: {
+      title: "Wigolo (Intelijen Web Lokal)",
+      subtitle: "Intelijen web local-first — cari, ambil, rayapi, ekstrak, dan riset. 10 alat MCP, tanpa kunci API untuk alat inti. Pelengkap lokal gratis untuk Firecrawl (berbayar). Tersedia sebagai server MCP.",
+      hint: "Tambahkan lewat layar MCP: cari \"wigolo\". Tidak perlu pemasangan — npx mengunduhnya saat pertama dijalankan.",
+    },
+    watchSkill: {
+      title: "Watch-Skill (Intelijen Video)",
+      subtitle: "Intelijen video untuk agen — tonton, ingat, verifikasi. 23 alat MCP untuk analisis video, transkripsi, OCR, dan THE LOOP (verifikasi peramban/UI). Tersedia sebagai server MCP.",
+      hint: "Tambahkan lewat layar MCP: cari \"watch-skill\". Pasang dengan: <code>uv tool install watch-skill</code> (Python 3.13+).",
+    },
     laya: {
       subtitle:
         "Mesin keputusan System-1 lokal — keputusan choice/score dengan confidence dan abstain bertipe, diekspos ke konsol melalui MCP.",
@@ -121,18 +143,6 @@ export default {
       unhealthy: "Tidak sehat",
       notInstalled:
         'GBrain belum terpasang. Pasang dengan: <code>bun install -g github:garrytan/gbrain</code> lalu inisialisasi dengan <code>gbrain init --pglite --no-embedding</code>.',
-    },
-    wigolo: {
-      title: "Wigolo (Intelijensi Web Lokal)",
-      subtitle:
-        'Intelijensi web local-first — cari, ambil, crawl, ekstrak, dan riset. 10 alat MCP, tanpa kunci API untuk alat inti. Pelengkap lokal gratis untuk Firecrawl (berbayar). Tersedia sebagai server MCP di layar MCP.',
-      hint: 'Tambahkan via layar MCP: cari "wigolo". Tidak perlu pemasangan — npx mengunduh saat pertama dijalankan.',
-    },
-    watchSkill: {
-      title: "Watch-Skill (Intelijensi Video)",
-      subtitle:
-        "Intelijensi video untuk agen — tonton, ingat, verifikasi. 23 alat MCP untuk analisis video, transkripsi, OCR, dan THE LOOP (verifikasi browser/UI). Tersedia sebagai server MCP di layar MCP.",
-      hint: 'Tambahkan via layar MCP: cari "watch-skill". Pasang dengan: <code>uv tool install watch-skill</code> (Python 3.13+).',
     },
     browserHarness: {
       title: "Browser Harness + Browser Use",

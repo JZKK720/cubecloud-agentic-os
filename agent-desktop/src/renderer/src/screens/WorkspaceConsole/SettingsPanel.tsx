@@ -25,6 +25,7 @@ export default function SettingsPanel({
   const [hermesKey, setHermesKey] = useState("");
   const [localSingleUser, setLocalSingleUser] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [mcpStatus, setMcpStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const provision = async (): Promise<void> => {
@@ -43,6 +44,19 @@ export default function SettingsPanel({
       setHermesKey(""); // never keep the secret in state after the write
     } catch (err) {
       setStatus(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const registerXerjMcp = async (): Promise<void> => {
+    setBusy(true);
+    setMcpStatus(null);
+    try {
+      const res = await window.hermesAPI.registerXerjMcp();
+      setMcpStatus(res.ok ? "installed" : (res.error ?? "blocked"));
+    } catch (err) {
+      setMcpStatus(String(err));
     } finally {
       setBusy(false);
     }
@@ -106,6 +120,33 @@ export default function SettingsPanel({
                   defaultValue: "Provisioned",
                 })
               : status}
+          </p>
+        )}
+      </div>
+
+      <div className="workspace-console-card">
+        <p className="workspace-console-muted">
+          {t("workspaceConsole.xerjMcpHint", {
+            defaultValue:
+              "Installs an MCP entry for XERJ (`xerj mcp`) using your saved XERJ config.",
+          })}
+        </p>
+        <button
+          className="btn btn-secondary"
+          disabled={busy}
+          onClick={() => void registerXerjMcp()}
+        >
+          {t("workspaceConsole.xerjMcpInstall", {
+            defaultValue: "Install XERJ MCP",
+          })}
+        </button>
+        {mcpStatus && (
+          <p className="workspace-console-muted">
+            {mcpStatus === "installed"
+              ? t("workspaceConsole.xerjMcpInstalled", {
+                  defaultValue: "XERJ MCP installed",
+                })
+              : mcpStatus}
           </p>
         )}
       </div>

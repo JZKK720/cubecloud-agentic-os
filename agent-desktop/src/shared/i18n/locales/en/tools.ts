@@ -84,6 +84,18 @@ export default {
   stdio: "stdio",
   disabled: "disabled",
   panels: {
+    foundry: {
+      title: "Helix Foundry (data ontology)",
+      subtitle: "Optional. Connects your databases and documents into one ontology, traces every value back to its source row or quote, and answers questions with citations. Opt-in — it is never started for you and never reached from a chat turn.",
+      probing: "probing…",
+      running: "Running, image pinned",
+      ontologies: "Ontologies",
+      connectors: "connectors available",
+      dataBlocked: "Not readable",
+      unpinned: "Running on an image that is not the pinned one — verify before use",
+      noDocker: "Docker is not available",
+      stopped: "Not running",
+    },
     laya: {
       subtitle:
         "Local System-1 decision engine — typed choice/score/noul decisions with confidence and abstention, exposed to the console via MCP.",

@@ -175,3 +175,73 @@ describe("runSubagent", () => {
     expect(result.errors).toContain("gateway down");
   });
 });
+
+// ── Enforcement at dispatch (A4) ──────────────────────────
+//
+// `readOnly` used to be a config-string convention: `runSubagent` never
+// transmitted `tools`, so nothing downstream could enforce it, and the swarm
+// built its config by hand, bypassing validateSubagentConfig entirely.
+describe("read-only tool enforcement", () => {
+  it("transmits the allow-list to the harness", async () => {
+    let seen: readonly string[] | undefined;
+    const router: HarnessRouter = {
+      async *runTurn(_s, input) {
+        seen = input.tools;
+        yield { type: "done" as const, sessionId: "s1" };
+      },
+      getActiveProvider: () => "hermes",
+      async close() {},
+    };
+
+    const config = createSubagentConfig("research");
+    await runSubagent(router, config);
+    expect(seen).toEqual(READ_ONLY_TOOLS);
+  });
+
+  it("rejects a write tool the harness emits despite the allow-list", async () => {
+    // Simulates a harness that ignores the allow-list — the case the old
+    // config-only validation could not catch.
+    const router: HarnessRouter = {
+      async *runTurn(_s, _input) {
+        yield { type: "tool_call" as const, callId: "c1", name: "write", args: "{}" };
+        yield { type: "done" as const, sessionId: "s1" };
+      },
+      getActiveProvider: () => "hermes",
+      async close() {},
+    };
+
+    const config = createSubagentConfig("research");
+    const result = await runSubagent(router, config);
+    expect(result.success).toBe(false);
+    expect(result.errors?.join(" ")).toMatch(/not permitted/i);
+  });
+
+  it("allows a read-only tool the harness emits", async () => {
+    const router: HarnessRouter = {
+      async *runTurn(_s, _input) {
+        yield { type: "tool_call" as const, callId: "c1", name: "grep", args: "{}" };
+        yield { type: "text" as const, content: "found it" };
+        yield { type: "done" as const, sessionId: "s1" };
+      },
+      getActiveProvider: () => "hermes",
+      async close() {},
+    };
+
+    const config = createSubagentConfig("research");
+    const result = await runSubagent(router, config);
+    expect(result.success).toBe(true);
+    expect(result.summary).toBe("found it");
+  });
+
+  it("validateSubagentConfig rejects any non-read-only tool when readOnly", () => {
+    // Tightened: previously only a fixed write-tool deny-list was checked,
+    // so an unknown/unlisted tool passed. Now the allow-list is the rule.
+    const config: SubagentConfig = {
+      message: "x",
+      tools: ["read", "someUnlistedTool"],
+      readOnly: true,
+      freshContext: true,
+    };
+    expect(validateSubagentConfig(config).join(" ")).toMatch(/cannot use tool/i);
+  });
+});

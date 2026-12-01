@@ -228,15 +228,39 @@ describe("setConfigValue — dotted paths", () => {
     expect(after).toContain('service_tier: "normal"');
   });
 
-  it("is a no-op for missing nested paths (don't guess where to create the parent)", async () => {
-    const before = ["display:", "  compact: true", ""].join("\n");
-    writeFileSync(join(TEST_DIR, "config.yaml"), before);
+  it("creates the parent block when the top-level key is absent", async () => {
+    // Settings writes `network.force_ipv4`; a fresh config.yaml has no
+    // `network:` block. The old behaviour dropped the write silently, so the
+    // toggle reported success and changed nothing (measured 2026-11-03).
+    writeFileSync(
+      join(TEST_DIR, "config.yaml"),
+      ["display:", "  compact: true", ""].join("\n"),
+    );
 
-    const { setConfigValue } = await importConfigWithHome(TEST_DIR);
-    setConfigValue("agent.service_tier", "fast");
+    const { setConfigValue, getConfigValue } =
+      await importConfigWithHome(TEST_DIR);
+    setConfigValue("network.force_ipv4", "true");
 
     const after = readFileSync(join(TEST_DIR, "config.yaml"), "utf-8");
-    expect(after).toBe(before);
+    expect(after).toContain("network:");
+    expect(after).toContain('force_ipv4: "true"');
+    // The pre-existing block is untouched.
+    expect(after).toContain("compact: true");
+    expect(getConfigValue("network.force_ipv4")).toBe("true");
+  });
+
+  it("still refuses when the parent block exists but the leaf does not", async () => {
+    // Here the surrounding shape IS unknown, so guessing could corrupt the
+    // file. The difference from the case above is that `agent:` exists.
+    writeFileSync(
+      join(TEST_DIR, "config.yaml"),
+      ["agent:", "  max_turns: 60", ""].join("\n"),
+    );
+
+    const { setConfigValue } = await importConfigWithHome(TEST_DIR);
+    expect(() => setConfigValue("agent.service_tier", "fast")).toThrow(
+      /parent block exists but the key does not/,
+    );
   });
 
   it("invalidates the readEnv-cousin cache so the next read sees the change", async () => {

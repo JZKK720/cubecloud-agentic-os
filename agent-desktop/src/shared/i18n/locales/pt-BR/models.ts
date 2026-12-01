@@ -43,7 +43,7 @@ export default {
   healthDown: "Inacessível",
   healthUnknown: "Ainda não verificado",
   healthChecking: "Verificando…",
-  healthLatencyMs: "{ms} ms",
+  healthLatencyMs: "{{ms}} ms",
   healthProbeFailed: "Falha na sondagem",
   runAgain: "Executar novamente",
 } as const;

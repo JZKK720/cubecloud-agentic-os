@@ -96,10 +96,10 @@ function Soul({ profile }: SoulProps): React.JSX.Element {
       {error && <div className="soul-error">{error}</div>}
       <div className="soul-header">
         <div>
-          <h2 className="soul-title">
+          <h1 className="soul-title">
             {t("soul.title")}
             {saved && <span className="soul-saved">{t("common.saved")}</span>}
-          </h2>
+          </h1>
           <p className="soul-subtitle">{t("soul.subtitle")}</p>
         </div>
         <button

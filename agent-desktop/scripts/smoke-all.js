@@ -44,6 +44,14 @@ const SUITE = [
     description: "Broader IPC surface (80 read-only + in-staging channels)",
   },
   {
+    name: "verify-click-paths",
+    script: "scripts/verify-click-paths.js",
+    // Per-screen coverage the channel probes cannot give: does each nav view
+    // actually render, without an error boundary or console error, and does
+    // every enabled button have a handler?
+    description: "All nav views render; no dead enabled buttons",
+  },
+  {
     name: "verify-nous-discovery",
     script: "scripts/verify-nous-discovery.js",
     // Nous provider model discovery (#367).

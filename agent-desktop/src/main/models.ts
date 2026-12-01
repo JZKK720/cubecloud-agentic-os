@@ -17,6 +17,76 @@ export interface SavedModel {
   createdAt: number;
 }
 
+// ── Provider-prefix routing (P2) ────────────────────────────
+//
+// A model id may carry an explicit provider prefix: `anthropic:claude-…`
+// routes to Anthropic even when the profile's configured provider is
+// something else. That is the whole point of P2 — it makes the *model id*
+// authoritative instead of requiring the user to also flip the provider
+// switch.
+//
+// It must NOT misinterpret ids that merely contain a slash or colon:
+//   `anthropic/claude-sonnet-4`  — OpenRouter id, provider stays as configured
+//   `deepseek-reasoner`          — bare id, provider stays as configured
+// So only a prefix from KNOWN_PROVIDER_PREFIXES is honoured.
+
+const KNOWN_PROVIDER_PREFIXES = new Set([
+  "openai",
+  "anthropic",
+  "ollama",
+  "openrouter",
+  "lmstudio",
+  "vllm",
+  "llamacpp",
+  "groq",
+  "deepseek",
+  "together",
+  "fireworks",
+  "cerebras",
+  "mistral",
+  "gemini",
+  "google",
+  "xai",
+]);
+
+export interface ResolvedModelRoute {
+  /** The provider to dispatch to. */
+  provider: string;
+  /** The model id with any recognised prefix removed. */
+  model: string;
+}
+
+/**
+ * Resolve the effective provider for a model id.
+ *
+ * Returns `configuredProvider` (and `model` untouched) when the id carries
+ * no recognised prefix — that is the common case, and it keeps behaviour
+ * identical to before this function existed.
+ */
+export function resolveModelProvider(
+  model: string,
+  configuredProvider: string,
+): ResolvedModelRoute {
+  const raw = (model ?? "").trim();
+  const fallbackProvider = (configuredProvider ?? "").trim() || "openai";
+  if (!raw) return { provider: fallbackProvider, model: raw };
+
+  const colon = raw.indexOf(":");
+  if (colon <= 0) return { provider: fallbackProvider, model: raw };
+
+  const prefix = raw.slice(0, colon).toLowerCase();
+  const rest = raw.slice(colon + 1);
+  // Reject `scheme://host/...` (a URL pasted into the model box) and
+  // anything whose prefix we do not recognise.
+  if (!rest || rest.startsWith("//")) {
+    return { provider: fallbackProvider, model: raw };
+  }
+  if (!KNOWN_PROVIDER_PREFIXES.has(prefix)) {
+    return { provider: fallbackProvider, model: raw };
+  }
+  return { provider: prefix, model: rest };
+}
+
 export function readModels(): SavedModel[] {
   try {
     if (!existsSync(MODELS_FILE)) return [];
@@ -154,17 +224,34 @@ export function addModel(
 ): SavedModel {
   const models = readModels();
 
+  // Refuse to persist an entry that cannot be rendered or selected. A probe
+  // calling this with empty arguments used to write `{id, baseUrl:"",
+  // createdAt}`, and the Models grid then drew a completely blank card (no
+  // name, no provider badge, no model id) that the user could not identify or
+  // remove. Measured 2026-11-04: two such entries were live in models.json.
+  if (!name.trim() || !provider.trim() || !model.trim()) {
+    throw new Error(
+      "addModel requires a name, a provider and a model id; refusing to store an empty entry",
+    );
+  }
+
   // Dedup: if same model ID + provider exists, return existing
   const existing = models.find(
     (m) => m.model === model && m.provider === provider,
   );
   if (existing) return existing;
 
+  // P2: a model id may carry an explicit provider prefix
+  // (`anthropic:claude-…`). Store the pair consistently — provider set from
+  // the prefix, model id without it — so the grid shows one coherent entry
+  // and dispatch does not have to re-parse it later.
+  const resolved = resolveModelProvider(model, provider);
+
   const entry: SavedModel = {
     id: randomUUID(),
     name,
-    provider,
-    model,
+    provider: resolved.provider,
+    model: resolved.model,
     baseUrl: baseUrl || "",
     createdAt: Date.now(),
   };

@@ -44,6 +44,18 @@ export default {
   stdio: "标准IO",
   disabled: "已禁用",
   panels: {
+    foundry: {
+      title: "Helix Foundry（数据本体）",
+      subtitle: "可选。把你的数据库与文档汇入同一套本体，把每个值追溯到来源行或原文引用，并用引用回答问题。需主动启用：不会自动启动，也不会从对话轮次中访问。",
+      probing: "正在探测…",
+      running: "运行中，镜像已固定",
+      ontologies: "本体",
+      connectors: "个连接器可用",
+      dataBlocked: "不可读取",
+      unpinned: "正在以非固定镜像运行 —— 使用前请先核实",
+      noDocker: "Docker 不可用",
+      stopped: "未运行",
+    },
     laya: {
       subtitle:
         "本地 System-1 决策引擎 — 带置信度与弃权的 typed choice/score/noul 决策，通过 MCP 暴露给控制台。",

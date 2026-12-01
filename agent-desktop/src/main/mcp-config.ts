@@ -11,6 +11,70 @@ import { profileHome } from "./utils";
 
 export type McpServerType = "http" | "stdio" | "sse";
 
+/**
+ * Read one scalar value for `key:` out of a server's YAML sub-block.
+ *
+ * The old reader was `["']?([^\s"']+)`, which stopped at the first space and
+ * so reported `npx` for `npx -y @scope/server`. Handles the styles this app
+ * writes and the styles users hand-edit: single-quoted (backslashes literal),
+ * double-quoted (escapable), and bare.
+ */
+export function readYamlScalar(block: string, key: string): string | null {
+  const line = block.match(new RegExp(`^[ \t]+${key}:[ \t]*(.*)$`, "m"))?.[1];
+  if (line === undefined) return null;
+  const raw = line.trim();
+  if (raw === "") return null;
+
+  if (raw.startsWith("'")) {
+    const end = raw.lastIndexOf("'");
+    const body = end > 0 ? raw.slice(1, end) : raw.slice(1);
+    return body.replace(/''/g, "'");
+  }
+
+  if (raw.startsWith('"')) {
+    const end = raw.lastIndexOf('"');
+    const body = end > 0 ? raw.slice(1, end) : raw.slice(1);
+    return body.replace(/\\(["\\nt])/g, (_m, ch: string) =>
+      ch === "n" ? "\n" : ch === "t" ? "\t" : ch,
+    );
+  }
+
+  return raw;
+}
+
+/** Read a YAML block sequence (`args:\n  - 'x'\n  - y`) out of a sub-block. */
+export function readYamlList(block: string, key: string): string[] {
+  const lines = block.split(/\r?\n/);
+  const start = lines.findIndex((l) =>
+    new RegExp(`^[ \\t]+${key}:[ \\t]*$`).test(l),
+  );
+  if (start === -1) return [];
+  const indent = lines[start].match(/^[ \t]+/)![0].length;
+  const out: string[] = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === "") continue;
+    const item = line.match(/^[ \t]*-[ \t]+(.*)$/);
+    if (!item || line.match(/^[ \t]+/)![0].length <= indent) break;
+    const raw = item[1].trim();
+    if (raw.startsWith("'")) {
+      const end = raw.lastIndexOf("'");
+      out.push((end > 0 ? raw.slice(1, end) : raw.slice(1)).replace(/''/g, "'"));
+    } else if (raw.startsWith('"')) {
+      const end = raw.lastIndexOf('"');
+      out.push(
+        (end > 0 ? raw.slice(1, end) : raw.slice(1)).replace(
+          /\\(["\\nt])/g,
+          (_m, ch: string) => (ch === "n" ? "\n" : ch === "t" ? "\t" : ch),
+        ),
+      );
+    } else {
+      out.push(raw);
+    }
+  }
+  return out;
+}
+
 export function listMcpServers(
   profile?: string,
 ): Array<{ name: string; type: string; enabled: boolean; detail: string }> {
@@ -49,11 +113,16 @@ export function listMcpServers(
 
       let detail = "";
       if (hasUrl) {
-        const urlMatch = serverBlock.match(/url:\s*["']?([^\s"']+)/);
-        detail = urlMatch?.[1] || "HTTP";
+        const url = readYamlScalar(serverBlock, "url");
+        detail = url ?? "HTTP";
       } else if (hasCommand) {
-        const cmdMatch = serverBlock.match(/command:\s*["']?([^\s"']+)/);
-        detail = cmdMatch?.[1] || "stdio";
+        const command = readYamlScalar(serverBlock, "command");
+        // `hermes mcp add --command npx --args ...` writes the command and its
+        // arguments as separate keys. Reading only `command:` reports `npx` for
+        // `npx -y firecrawl-mcp`, and the MCP screen then shows a truncated
+        // command. Re-join the block sequence so the detail is launchable.
+        const args = readYamlList(serverBlock, "args");
+        detail = command ? [command, ...args].join(" ") : "stdio";
       }
 
       // Prefer an explicit `type:` when present so `sse` survives a

@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-01T03:40:08.094Z",
+  "generatedAt": "2026-12-01T05:01:08.020Z",
   "totals": {
-    "handlers": 298,
-    "delegate": 213,
+    "handlers": 311,
+    "delegate": 217,
     "desktopOnly": 11,
-    "manual": 74
+    "manual": 83
   },
   "entries": [
     {
@@ -257,7 +257,8 @@
         "getConnectionConfig",
         "setConnectionConfig",
         "resolveConnectionApiKeyUpdate",
-        "resolveConnectionGatewayRuntimePresetUpdate"
+        "resolveConnectionGatewayRuntimePresetUpdate",
+        "stopSshTunnel"
       ]
     },
     {
@@ -614,6 +615,7 @@
       "channel": "set-platform-enabled",
       "kind": "manual",
       "calledFns": [
+        "isSupportedPlatform",
         "getConnectionConfig",
         "setPlatformEnabled",
         "isGatewayRunning",
@@ -1236,7 +1238,7 @@
     {
       "channel": "kanban-create-task",
       "kind": "delegate",
-      "fn": "kanbanCreateTask",
+      "fn": "createTask",
       "module": "./kanban",
       "sshDegrade": false
     },
@@ -1264,7 +1266,7 @@
     {
       "channel": "plans-get",
       "kind": "delegate",
-      "fn": "getStoredPlan",
+      "fn": "getPlan",
       "module": "./plans",
       "sshDegrade": false
     },
@@ -1421,7 +1423,7 @@
     {
       "channel": "kanban-dispatch-once",
       "kind": "delegate",
-      "fn": "kanbanDispatchOnce",
+      "fn": "dispatchOnce",
       "module": "./kanban",
       "sshDegrade": false
     },
@@ -1526,14 +1528,15 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
-        "probeCubecloudAgent"
+        "probeCubecloudAgent",
+        "authorizationHeader"
       ]
     },
     {
       "channel": "workspace-probe-url",
       "kind": "delegate",
-      "fn": "normalizeWorkspaceOrigin",
-      "module": "./cubecloud-agent-probe",
+      "fn": "resolveWorkspaceTarget",
+      "module": "./workspace-target",
       "sshDegrade": false
     },
     {
@@ -1569,7 +1572,8 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
-        "listWorkspaceSessions"
+        "listWorkspaceSessions",
+        "authorizationHeader"
       ]
     },
     {
@@ -1577,7 +1581,8 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
-        "listWorkspaceAgents"
+        "listWorkspaceAgents",
+        "authorizationHeader"
       ]
     },
     {
@@ -1598,6 +1603,13 @@
       "channel": "laya-mcp-registration",
       "kind": "manual",
       "calledFns": []
+    },
+    {
+      "channel": "xerj-probe",
+      "kind": "delegate",
+      "fn": "probeXerj",
+      "module": "./xerj-probe",
+      "sshDegrade": false
     },
     {
       "channel": "weknora-probe",
@@ -1642,6 +1654,7 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
+        "authorizationHeader",
         "listPendingElicitations"
       ]
     },
@@ -1650,6 +1663,7 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
+        "authorizationHeader",
         "resolveElicitation"
       ]
     },
@@ -1658,7 +1672,49 @@
       "kind": "manual",
       "calledFns": [
         "normalizeWorkspaceOrigin",
+        "authorizationHeader",
         "listGovernanceSurfaces"
+      ]
+    },
+    {
+      "channel": "workspace-device-authorize",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "requestDeviceAuthorization"
+      ]
+    },
+    {
+      "channel": "workspace-device-poll",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "pollForDeviceToken"
+      ]
+    },
+    {
+      "channel": "workspace-credential-status",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "readWorkspaceCredential",
+        "workspaceCredentialPath"
+      ]
+    },
+    {
+      "channel": "workspace-credential-refresh",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "refreshWorkspaceCredential"
+      ]
+    },
+    {
+      "channel": "workspace-credential-sign-out",
+      "kind": "manual",
+      "calledFns": [
+        "normalizeWorkspaceOrigin",
+        "clearWorkspaceCredential"
       ]
     },
     {
@@ -1779,6 +1835,52 @@
       "fn": "runGraphifyVersion",
       "module": "./graphify-probe",
       "sshDegrade": false
+    },
+    {
+      "channel": "helix-foundry-inspect",
+      "kind": "delegate",
+      "fn": "inspectFoundry",
+      "module": "./helix-foundry",
+      "sshDegrade": false
+    },
+    {
+      "channel": "helix-foundry-inventory",
+      "kind": "delegate",
+      "fn": "createHelixFoundryApp",
+      "module": "./managed-apps/helix-foundry",
+      "sshDegrade": false
+    },
+    {
+      "channel": "foundry-workspaces",
+      "kind": "manual",
+      "calledFns": [
+        "readSiteToken",
+        "foundryWhoami"
+      ]
+    },
+    {
+      "channel": "foundry-ontologies",
+      "kind": "manual",
+      "calledFns": [
+        "readSiteToken",
+        "foundryListOntologies"
+      ]
+    },
+    {
+      "channel": "foundry-connector-kinds",
+      "kind": "manual",
+      "calledFns": [
+        "readSiteToken",
+        "foundryConnectorKinds"
+      ]
+    },
+    {
+      "channel": "foundry-get",
+      "kind": "manual",
+      "calledFns": [
+        "readSiteToken",
+        "foundryGet"
+      ]
     },
     {
       "channel": "eval-run",
@@ -1996,6 +2098,13 @@
       "kind": "delegate",
       "fn": "probeMcpServer",
       "module": "./mcp-probe",
+      "sshDegrade": false
+    },
+    {
+      "channel": "register-xerj-mcp",
+      "kind": "delegate",
+      "fn": "registerXerjMcpServer",
+      "module": "./installer",
       "sshDegrade": false
     },
     {
