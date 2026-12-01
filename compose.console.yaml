@@ -115,15 +115,15 @@ services:
       # (Ollama :11434, LM Studio :1234) through the host loopback.
       - "host.docker.internal:host-gateway"
     volumes:
-      - console-data:/data/hermes
-      # OPTIONAL shared profile (see the HERMES_HOME notes at the top of
-      # this file). Set CONSOLE_HERMES_HOME in .env to the host directory
-      # the hermes gateway container already mounts at /opt/data, e.g.
-      #   CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data
-      # The console then reads and writes the SAME persona (SOUL.md),
-      # memories, skills, and MCP registry the gateway serves — which is
-      # what makes the console a second-brain control plane instead of a
-      # blank shell in front of an empty volume.
+      # One source of truth for the Hermes profile mount.
+      # Default: the `console-data` named volume (isolated, empty to start).
+      # Set CONSOLE_HERMES_HOME to the directory the hermes gateway mounts at
+      # /opt/data and the console shares that profile instead — same mount
+      # point, either source. (Previously two entries targeted /data/hermes and
+      # the second silently won; same observable behaviour, but with one entry
+      # the resolution is explicit and docker-compose validate is unambiguous.)
+      #   CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data   # Windows
+      #   CONSOLE_HERMES_HOME=/opt/hermes/data                              # Linux
       - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
     ports:
       - "${CONSOLE_PORT:-6770}:6770"
