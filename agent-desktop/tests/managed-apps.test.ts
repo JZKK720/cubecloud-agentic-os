@@ -350,26 +350,165 @@ describe("Xerj public config", () => {
     expect(readAppBlock("xerj")).toEqual(before);
   });
 
-  it("preserves an omitted secret and clears it only when requested", async () => {
+  it.each([
+    ["host", "https://other.example.test:9443"],
+    ["port", "https://xerj.example.test:9555"],
+  ])(
+    "rejects an auth-preserving %s origin change before writing",
+    async (_label, baseUrl) => {
+      const { saveXerjPublicConfig } = await import(
+        "../src/main/managed-apps/tools"
+      );
+      const secret = "ApiKey origin-bound-secret";
+      expect(
+        saveXerjPublicConfig({
+          baseUrl: "https://xerj.example.test:9443",
+          authHeader: secret,
+        }).ok,
+      ).toBe(true);
+      const before = readAppBlock<Record<string, unknown>>("xerj");
+
+      const changed = saveXerjPublicConfig({ baseUrl });
+
+      expect(changed).toEqual({
+        ok: false,
+        error:
+          "XERJ authorization header must be explicitly replaced or cleared when the base origin changes",
+      });
+      expect(readAppBlock("xerj")).toEqual(before);
+    },
+  );
+
+  it("allows an explicit replacement during an origin change", async () => {
+    const { loadXerjAppConfig, saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const previous = "ApiKey previous-origin-secret";
+    const replacement = "ApiKey replacement-origin-secret";
+    expect(
+      saveXerjPublicConfig({
+        baseUrl: "https://xerj.example.test:9443",
+        authHeader: previous,
+      }).ok,
+    ).toBe(true);
+
+    const changed = saveXerjPublicConfig({
+      baseUrl: "https://search.example.test:9555",
+      authHeader: replacement,
+    });
+
+    expect(changed).toEqual({
+      ok: true,
+      config: {
+        baseUrl: "https://search.example.test:9555",
+        authConfigured: true,
+      },
+    });
+    expect(loadXerjAppConfig().authHeader).toBe(replacement);
+  });
+
+  it.each([
+    ["an empty replacement", { authHeader: "" }],
+    ["clearAuth", { clearAuth: true }],
+  ])("allows %s during an origin change", async (_label, clearPatch) => {
+    const { loadXerjAppConfig, saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    expect(
+      saveXerjPublicConfig({
+        baseUrl: "https://xerj.example.test:9443",
+        authHeader: "ApiKey old-origin-secret",
+      }).ok,
+    ).toBe(true);
+
+    const changed = saveXerjPublicConfig({
+      baseUrl: "https://search.example.test:9555",
+      ...clearPatch,
+    });
+
+    expect(changed).toEqual({
+      ok: true,
+      config: {
+        baseUrl: "https://search.example.test:9555",
+        authConfigured: false,
+      },
+    });
+    expect(loadXerjAppConfig().authHeader).toBeNull();
+  });
+
+  it("preserves saved auth for normalized edits to the same origin", async () => {
     const { loadXerjAppConfig, saveXerjPublicConfig } = await import(
       "../src/main/managed-apps/tools"
     );
     const secret = "ApiKey preserved-secret";
-    expect(saveXerjPublicConfig({ authHeader: secret }).ok).toBe(true);
+    expect(
+      saveXerjPublicConfig({
+        baseUrl: "https://xerj.example.test:9443",
+        authHeader: secret,
+      }).ok,
+    ).toBe(true);
 
     const changed = saveXerjPublicConfig({
-      baseUrl: "http://127.0.0.1:9300",
+      baseUrl: "https://XERJ.EXAMPLE.TEST:9443/",
     });
     expect(changed.config).toEqual({
-      baseUrl: "http://127.0.0.1:9300",
+      baseUrl: "https://xerj.example.test:9443",
       authConfigured: true,
     });
     expect(loadXerjAppConfig().authHeader).toBe(secret);
+  });
 
-    const cleared = saveXerjPublicConfig({ clearAuth: true });
-    expect(cleared.config?.authConfigured).toBe(false);
-    expect(loadXerjAppConfig().authHeader).toBeNull();
-    expect(JSON.stringify(cleared)).not.toContain(secret);
+  it("rejects authenticated non-loopback HTTP origins before writing", async () => {
+    const { saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const before = readAppBlock<Record<string, unknown>>("xerj");
+
+    const result = saveXerjPublicConfig({
+      baseUrl: "http://xerj.example.test:9200",
+      authHeader: "ApiKey plaintext-network-secret",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "XERJ authorization headers require HTTPS or a loopback HTTP origin",
+    });
+    expect(readAppBlock("xerj")).toEqual(before);
+  });
+
+  it("rejects an out-of-range loopback IPv4 octet before writing", async () => {
+    const { saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const before = readAppBlock<Record<string, unknown>>("xerj");
+
+    const result = saveXerjPublicConfig({
+      baseUrl: "http://127.999.1.1:9200",
+      authHeader: "ApiKey malformed-loopback-secret",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(readAppBlock("xerj")).toEqual(before);
+  });
+
+  it.each([
+    "http://localhost:9200",
+    "http://127.0.0.1:9200",
+    "http://127.42.1.9:9200",
+    "http://[::1]:9200",
+    "https://xerj.example.test:9200",
+  ])("allows an authorization header at %s", async (baseUrl) => {
+    const { saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+
+    expect(
+      saveXerjPublicConfig({
+        baseUrl,
+        authHeader: "ApiKey permitted-secret",
+      }),
+    ).toMatchObject({ ok: true });
   });
 });
 

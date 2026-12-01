@@ -270,17 +270,16 @@ describe("Xerj operator pane", () => {
     expect(container).not.toHaveTextContent(authHeader);
   });
 
-  it("preserves saved auth when the replacement input stays empty", async () => {
+  it("shows an origin-change save error and does not register MCP", async () => {
+    const originChangeError =
+      "XERJ authorization header must be explicitly replaced or cleared when the base origin changes";
     const save = vi.fn().mockResolvedValue({
-      ok: true,
-      config: {
-        baseUrl: "https://xerj.example.test:9443",
-        authConfigured: true,
-      },
+      ok: false,
+      error: originChangeError,
     });
-    installXerjApi({
+    const api = installXerjApi({
       xerjConfigRead: vi.fn().mockResolvedValue({
-        baseUrl: DEFAULT_CONFIG.baseUrl,
+        baseUrl: "https://xerj.example.test:9443",
         authConfigured: true,
       }),
       xerjConfigSave: save,
@@ -288,15 +287,17 @@ describe("Xerj operator pane", () => {
     await renderLoadedXerj();
 
     fireEvent.change(screen.getByLabelText("Base URL"), {
-      target: { value: "https://xerj.example.test:9443" },
+      target: { value: "https://search.example.test:9555" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
 
     await waitFor(() => {
       expect(save).toHaveBeenCalledWith({
-        baseUrl: "https://xerj.example.test:9443",
+        baseUrl: "https://search.example.test:9555",
       });
     });
+    expect(await screen.findByRole("alert")).toHaveTextContent(originChangeError);
+    expect(api.registerXerjMcp).not.toHaveBeenCalled();
   });
 
   it("clears saved auth only through the explicit clear action", async () => {

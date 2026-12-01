@@ -230,6 +230,34 @@ export function readXerjPublicConfig(): XerjPublicConfig {
   return toXerjPublicConfig(loadXerjAppConfig());
 }
 
+function permitsXerjAuthorizationHeader(baseUrl: string): boolean {
+  const parsed = new URL(baseUrl);
+  if (parsed.protocol === "https:") return true;
+  if (parsed.protocol !== "http:") return false;
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    hostname === "localhost" ||
+    hostname === "[::1]" ||
+    hostname === "::1"
+  ) {
+    return true;
+  }
+
+  const octets = hostname.split(".");
+  if (octets.length !== 4 || octets[0] !== "127") return false;
+  return octets.slice(1).every((part) => {
+    if (
+      part.length === 0 ||
+      ![...part].every((character) => character >= "0" && character <= "9")
+    ) {
+      return false;
+    }
+    const octet = Number(part);
+    return octet >= 0 && octet <= 255;
+  });
+}
+
 function redactXerjProbeResult(
   result: XerjProbeResult,
   secrets: Array<string | null | undefined>,
@@ -290,7 +318,9 @@ export function saveXerjPublicConfig(
   patch: XerjConfigPatch,
 ): { ok: boolean; config?: XerjPublicConfig; error?: string } {
   const current = loadXerjAppConfig();
-  let baseUrl = normalizeXerjBaseUrl(current.baseUrl) ?? XERJ_DEFAULT_URL;
+  const currentBaseUrl =
+    normalizeXerjBaseUrl(current.baseUrl) ?? XERJ_DEFAULT_URL;
+  let baseUrl = currentBaseUrl;
 
   if (patch.baseUrl !== undefined) {
     if (typeof patch.baseUrl !== "string") {
@@ -328,14 +358,42 @@ export function saveXerjPublicConfig(
     baseUrl = normalized;
   }
 
+  const hasAuthReplacement = Object.prototype.hasOwnProperty.call(
+    patch,
+    "authHeader",
+  );
+  if (
+    baseUrl !== currentBaseUrl &&
+    Boolean(current.authHeader?.trim()) &&
+    !hasAuthReplacement &&
+    patch.clearAuth !== true
+  ) {
+    return {
+      ok: false,
+      error:
+        "XERJ authorization header must be explicitly replaced or cleared when the base origin changes",
+    };
+  }
+
   let authHeader = current.authHeader;
   if (patch.clearAuth === true) {
     authHeader = null;
-  } else if (patch.authHeader !== undefined) {
+  } else if (hasAuthReplacement) {
     if (typeof patch.authHeader !== "string") {
       return { ok: false, error: "XERJ authorization header must be a string" };
     }
     authHeader = patch.authHeader.trim() || null;
+  }
+
+  if (
+    Boolean(authHeader?.trim()) &&
+    !permitsXerjAuthorizationHeader(baseUrl)
+  ) {
+    return {
+      ok: false,
+      error:
+        "XERJ authorization headers require HTTPS or a loopback HTTP origin",
+    };
   }
 
   const saved = writeAppBlock<XerjAppConfig>("xerj", { baseUrl, authHeader });

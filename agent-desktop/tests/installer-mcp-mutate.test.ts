@@ -294,6 +294,34 @@ describe("registerXerjMcpServer", () => {
     expect(updated).toContain(`XERJ_AUTH: '${secret}'`);
   });
 
+  it("keeps the registered config on the saved origin after a rejected origin change", async () => {
+    const { saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const secret = "ApiKey retained-registration-secret";
+    expect(
+      saveXerjPublicConfig({
+        baseUrl: "https://xerj.example.test:9443",
+        authHeader: secret,
+      }).ok,
+    ).toBe(true);
+    expect(
+      saveXerjPublicConfig({
+        baseUrl: "https://other.example.test:9555",
+      }),
+    ).toMatchObject({ ok: false });
+
+    const { registerXerjMcpServer } = await import("../src/main/installer");
+    expect(registerXerjMcpServer().ok).toBe(true);
+
+    const updated = await import("fs").then((m) =>
+      m.readFileSync(join(TEST_DIR, "config.yaml"), "utf-8"),
+    );
+    expect(updated).toContain("XERJ_URL: 'https://xerj.example.test:9443'");
+    expect(updated).toContain(`XERJ_AUTH: '${secret}'`);
+    expect(updated).not.toContain("https://other.example.test:9555");
+  });
+
   it("adds a xerj stdio entry with args and env", async () => {
     const { registerXerjMcpServer } = await import("../src/main/installer");
     const res = registerXerjMcpServer();
