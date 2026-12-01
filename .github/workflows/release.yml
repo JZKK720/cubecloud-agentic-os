@@ -26,15 +26,6 @@ defaults:
   run:
     working-directory: agent-desktop
 
-env:
-  # Electron packaging is FROZEN. The product ships as a container image
-  # (see container-publish.yml) and the browser shell served on the
-  # kernel port; the Windows installer is retained source, not an
-  # artifact. Set this to 'true' (or pass build_desktop on a manual run)
-  # to re-enable the installer path. A tag push cannot pass inputs, so
-  # the repository variable is the switch that works for releases.
-  DESKTOP_BUILD_ENABLED: ${{ vars.DESKTOP_BUILD_ENABLED || 'false' }}
-
 jobs:
   prepare:
     name: Prepare Release
@@ -45,6 +36,7 @@ jobs:
       tag_exists: ${{ steps.check.outputs.exists }}
       is_dry_run: ${{ steps.mode.outputs.is_dry_run }}
       should_build: ${{ steps.should_build.outputs.build }}
+      desktop_build: ${{ steps.desktop.outputs.desktop_build }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -114,10 +106,30 @@ jobs:
             echo "Tag re-push or update —skipping builds."
           fi
 
+      - name: Decide whether the Electron desktop build runs
+        id: desktop
+        run: |
+          # Job-level `if:` cannot read the `env` context, so the desktop
+          # switch is resolved here, where every input is available, and the
+          # result reaches the jobs as a step output instead.
+          #   * workflow_dispatch with build_desktop=true  -> build
+          #   * repository variable DESKTOP_BUILD_ENABLED=true -> build
+          #   * otherwise                                 -> skipped
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.build_desktop }}" = "true" ]; then
+            echo "desktop_build=true" >> "$GITHUB_OUTPUT"
+            echo "Desktop build enabled by manual dispatch input."
+          elif [ "${{ vars.DESKTOP_BUILD_ENABLED }}" = "true" ]; then
+            echo "desktop_build=true" >> "$GITHUB_OUTPUT"
+            echo "Desktop build enabled by the DESKTOP_BUILD_ENABLED variable."
+          else
+            echo "desktop_build=false" >> "$GITHUB_OUTPUT"
+            echo "Desktop build frozen; set the DESKTOP_BUILD_ENABLED repository variable or pass build_desktop on dispatch to re-enable."
+          fi
+
   release_windows:
     name: Build Windows
     needs: prepare
-    if: needs.prepare.outputs.should_build == 'true' && env.DESKTOP_BUILD_ENABLED == 'true'
+    if: needs.prepare.outputs.should_build == 'true' && needs.prepare.outputs.desktop_build == 'true'
     runs-on: windows-latest
     steps:
       - name: Check out repository
@@ -153,7 +165,7 @@ jobs:
   generate_winget:
     name: Generate winget manifests
     needs: [prepare, release_windows]
-    if: needs.prepare.outputs.should_build == 'true' && env.DESKTOP_BUILD_ENABLED == 'true'
+    if: needs.prepare.outputs.should_build == 'true' && needs.prepare.outputs.desktop_build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
