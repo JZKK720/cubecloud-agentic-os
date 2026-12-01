@@ -16,7 +16,7 @@
 
 import {
   inspectFoundry,
-  readSiteToken,
+  resolveFoundryReadConnection,
   foundryWhoami,
   foundryListOntologies,
   foundryConnectorKinds,
@@ -92,27 +92,20 @@ export function createHelixFoundryApp(
 
     async inventory(): Promise<ManagedAppInventory> {
       const found = await inspect();
-      const ok =
-        found.deployment !== "conflict" &&
-        found.state === "running" &&
-        found.imagePinned;
-      if (!ok) {
-        return { ok, data: found, error: (found.error ?? found.state) };
-      }
-
-      // Running is not the same as readable. The token lives in the site
-      // container; without it the API answers 401 to every call, and the UI
-      // must say "unauthenticated", not "0 ontologies".
-      const token = await readSiteToken(runner);
-      if (!token) {
+      const connection = await resolveFoundryReadConnection({
+        runner,
+        discovery: found,
+      });
+      if (!connection.ok) {
         return {
           ok: false,
-          data: { ...found, dataAccess: "no-token" },
-          error: "no-token",
+          data: { ...found, dataAccess: connection.error },
+          error: connection.error,
         };
       }
 
-      const who = await foundryWhoami(token);
+      const requestOptions = { port: connection.port };
+      const who = await foundryWhoami(connection.token, requestOptions);
       if (!who.ok) {
         return {
           ok: false,
@@ -131,8 +124,8 @@ export function createHelixFoundryApp(
       }
 
       const [ontologies, kinds] = await Promise.all([
-        foundryListOntologies(token, workspaceId),
-        foundryConnectorKinds(token, workspaceId),
+        foundryListOntologies(connection.token, workspaceId, requestOptions),
+        foundryConnectorKinds(connection.token, workspaceId, requestOptions),
       ]);
 
       return {

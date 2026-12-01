@@ -13,6 +13,10 @@ const genericBridgeSrc = readFileSync(
   join(ROOT, "console-backend/generic-bridge.ts"),
   "utf-8",
 );
+const foundryManagedSrc = readFileSync(
+  join(ROOT, "src/main/managed-apps/helix-foundry.ts"),
+  "utf-8",
+);
 
 /**
  * Extract all IPC channel names registered in main/index.ts.
@@ -145,6 +149,30 @@ describe("XERJ config IPC boundary", () => {
     expect(xerjToolsSrc).toMatch(
       /export async function probeXerjConfigured\([\s\S]*?loadXerjAppConfig\(\)[\s\S]*?normalizeXerjBaseUrl\(/,
     );
+  });
+});
+
+describe("Foundry read connection boundary", () => {
+  it("routes every desktop Foundry read through the discovery-bound resolver", () => {
+    expect(indexSrc.match(/resolveFoundryReadConnection\(\)/g)).toHaveLength(4);
+    expect(indexSrc).not.toContain("FOUNDRY_API_PORT");
+  });
+
+  it("routes every kernel Foundry read through the same resolver", () => {
+    expect(
+      genericBridgeSrc.match(
+        /mod\.resolveFoundryReadConnection/g,
+      ),
+    ).toHaveLength(3);
+    expect(genericBridgeSrc).not.toContain("FOUNDRY_API_PORT");
+  });
+
+  it("routes managed inventory reads through the accepted discovery", () => {
+    expect(foundryManagedSrc).toContain(
+      "resolveFoundryReadConnection({",
+    );
+    expect(foundryManagedSrc).toContain("discovery: found");
+    expect(foundryManagedSrc).not.toContain("readSiteToken");
   });
 });
 

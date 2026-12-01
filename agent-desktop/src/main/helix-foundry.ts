@@ -8,14 +8,11 @@
  *
  * Why discovery is a container lookup and not an HTTP probe
  * ---------------------------------------------------------
- * The pinned compose file publishes only two host ports: the site on
- * 3000 and the SeaweedFS S3 API on 8333. Foundry's REST listener (:8081)
- * and its health listener (:8083) live inside the shared `pod` network
- * namespace and are deliberately not reachable from the host. That is
- * the right topology — the desktop should never hold a Foundry bearer
- * token just to ask whether Foundry is up — but it means the only
- * trustworthy "is our Foundry running" signal is Docker's own view of
- * our compose project.
+ * The pinned compose file publishes its loopback-only REST port from the
+ * shared `pod` network namespace, while the health listener stays internal.
+ * Docker's own view of our compose project is therefore the source of truth
+ * for identity and for the actual host port; the global default is not proof
+ * that a particular running project published the API there.
  *
  * An HTTP probe is actively wrong here. Measured 2026-11-02: a foreign
  * container (`open-webui`) held 0.0.0.0:3000 and answered HTTP 200 for
@@ -65,7 +62,7 @@ const FOUNDRY_COMPOSE_PROJECTS = [
 /** The port the desktop tries first. 3000 is contended; see below. */
 export const FOUNDRY_DEFAULT_PORT = 3000;
 
-/** The REST port the standalone compose file publishes for the desktop. */
+/** Default REST port; Docker-observed deployments must publish this themselves. */
 export const FOUNDRY_API_PORT = Number(process.env.FOUNDRY_API_PORT) || 18_081;
 
 /** The services the pinned compose file defines. */
@@ -528,9 +525,7 @@ export async function inspectFoundry(
     (deployment === "joined"
       ? process.env.FOUNDRY_SITE_URL || null
       : null);
-  const apiUrl = loopbackUrl(
-    active.apiPort ?? (deployment === "standalone" ? FOUNDRY_API_PORT : null),
-  );
+  const apiUrl = loopbackUrl(active.apiPort);
 
   return {
     deployment,
@@ -739,10 +734,10 @@ export async function stopFoundry(
 // purpose (`FOUNDRY_LOCAL_TOKEN_FILE`). One `docker exec cat`, no new container,
 // no new mount.
 //
-// The token never leaves this module: it is not logged, not put in an error
-// message, and not returned in any shape the renderer sees.
+// The token is returned only to trusted main/kernel call sites. It is not
+// logged, put in an error message, or returned in any shape the renderer sees.
 
-const FOUNDRY_API_HOST = process.env.FOUNDRY_API_HOST || "127.0.0.1";
+const FOUNDRY_API_HOST = "127.0.0.1";
 const API_TIMEOUT_MS = 10_000;
 
 export interface FoundryWorkspaceSummary {
@@ -760,7 +755,11 @@ export async function readSiteToken(
   // secrets volume is mounted read-only and the token is just a file; the
   // `site` service is the group that may read it (`--reader site-token=1000`).
   const tokenFile = process.env.FOUNDRY_TOKEN_FILE?.trim();
-  if (tokenFile) {
+  let activeProject = project?.trim() || null;
+  if (!activeProject && tokenFile) {
+    activeProject = FOUNDRY_JOINED_COMPOSE_PROJECT;
+  }
+  if (tokenFile && activeProject === FOUNDRY_JOINED_COMPOSE_PROJECT) {
     try {
       const { readFileSync } = await import("fs");
       const token = readFileSync(tokenFile, "utf-8").trim();
@@ -770,7 +769,6 @@ export async function readSiteToken(
     }
   }
 
-  let activeProject = project?.trim() || null;
   if (!activeProject) {
     const found = await inspectFoundry(runner);
     if (
@@ -801,6 +799,87 @@ export async function readSiteToken(
   } catch {
     return null;
   }
+}
+
+export interface FoundryReadConnectionOptions {
+  runner?: DockerRunner;
+  discovery?: FoundryDiscovery;
+}
+
+export type FoundryReadConnection =
+  | {
+      ok: true;
+      discovery: FoundryDiscovery;
+      token: string;
+      port: number;
+    }
+  | {
+      ok: false;
+      discovery: FoundryDiscovery;
+      error: string;
+    };
+
+/**
+ * Resolve one trustable read connection from the discovered compose project.
+ * Nothing is read from the token store until the discovery identity and
+ * loopback API origin have both passed validation.
+ */
+export async function resolveFoundryReadConnection(
+  options: FoundryReadConnectionOptions = {},
+): Promise<FoundryReadConnection> {
+  const runner = options.runner ?? runDocker;
+  const discovery = options.discovery ?? (await inspectFoundry(runner));
+  const refuse = (error: string): FoundryReadConnection => ({
+    ok: false,
+    discovery,
+    error,
+  });
+
+  if (discovery.deployment === "conflict") {
+    return refuse("deployment-conflict");
+  }
+  if (discovery.state !== "running") {
+    return refuse(discovery.error ?? discovery.state);
+  }
+  if (
+    discovery.deployment !== "standalone" &&
+    discovery.deployment !== "joined"
+  ) {
+    return refuse("not-foundry-deployment");
+  }
+  if (!discovery.imagePinned) {
+    return refuse(discovery.error ?? "image-not-pinned");
+  }
+  if (!discovery.apiUrl) {
+    return refuse("no-api-url");
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(discovery.apiUrl);
+  } catch {
+    return refuse("invalid-api-url");
+  }
+  const port = validPort(
+    parsed.port ? Number(parsed.port) : parsed.protocol === "http:" ? 80 : null,
+  );
+  if (
+    parsed.protocol !== "http:" ||
+    parsed.hostname !== "127.0.0.1" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.pathname !== "/" ||
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    port === null
+  ) {
+    return refuse("invalid-api-url");
+  }
+
+  const token = await readSiteToken(runner, discovery.project);
+  if (!token) return refuse("no-token");
+
+  return { ok: true, discovery, token, port };
 }
 
 /**

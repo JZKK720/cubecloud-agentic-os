@@ -30,6 +30,7 @@ vi.mock("../src/main/managed-apps/config-blocks", () => configBlocks);
 
 import {
   inspectFoundry,
+  resolveFoundryReadConnection,
   startFoundry,
   stopFoundry,
   readSiteToken,
@@ -38,8 +39,10 @@ import {
   foundryListOntologies,
   foundryConnectorKinds,
   FOUNDRY_COMPOSE_PROJECT,
+  FOUNDRY_API_PORT,
   FOUNDRY_SITE_IMAGE,
   type DockerRunner,
+  type FoundryDiscovery,
 } from "../src/main/helix-foundry";
 import { createHelixFoundryApp } from "../src/main/managed-apps/helix-foundry";
 
@@ -78,6 +81,35 @@ function fakeDockerProjects(rowsByProject: Record<string, string>): DockerRunner
     const prefix = "label=com.docker.compose.project=";
     const filter = args.find((arg) => arg.startsWith(prefix));
     return filter ? rowsByProject[filter.slice(prefix.length)] ?? "" : "";
+  };
+}
+
+function runningDiscovery(
+  overrides: Partial<FoundryDiscovery> = {},
+): FoundryDiscovery {
+  return {
+    deployment: "standalone",
+    siteUrl: "http://127.0.0.1:3000",
+    apiUrl: "http://127.0.0.1:18081",
+    canStart: false,
+    canStop: true,
+    canOpen: true,
+    knownProjects: [STANDALONE_PROJECT],
+    state: "running",
+    project: STANDALONE_PROJECT,
+    containers: [
+      {
+        service: "site",
+        image: FOUNDRY_SITE_IMAGE,
+        state: "running",
+        status: "Up 2 minutes (healthy)",
+      },
+    ],
+    imagePinned: true,
+    detail: "Running",
+    error: null,
+    scannedAt: "2026-12-02T00:00:00.000Z",
+    ...overrides,
   };
 }
 
@@ -137,7 +169,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
           "registry.k8s.io/pause:3.10",
           "running",
           STANDALONE_PROJECT,
-          "127.0.0.1:18081->8081/tcp",
+          "127.0.0.1:18082->8081/tcp",
         ),
       ].join("\n"),
     });
@@ -145,9 +177,29 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     const found = await inspectFoundry(runner);
 
     expect(found.siteUrl).toBe("http://127.0.0.1:3900");
-    expect(found.apiUrl).toBe("http://127.0.0.1:18081");
+    expect(found.apiUrl).toBe("http://127.0.0.1:18082");
     expect(found.canOpen).toBe(true);
     expect(configBlocks.writeAppBlock).not.toHaveBeenCalled();
+  });
+
+  it("does not invent an API URL when Docker did not publish the matching port", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: [
+        psRow("site", FOUNDRY_SITE_IMAGE),
+        psRow(
+          "pod",
+          "registry.k8s.io/pause:3.10",
+          "running",
+          STANDALONE_PROJECT,
+          "0.0.0.0:18081->8081/tcp",
+        ),
+      ].join("\n"),
+    });
+
+    const found = await inspectFoundry(runner);
+
+    expect(found.state).toBe("running");
+    expect(found.apiUrl).toBeNull();
   });
 
   it("uses only a loopback site binding and otherwise falls back to the saved port", async () => {
@@ -304,6 +356,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
       expect(found.canStart).toBe(false);
       expect(found.canStop).toBe(false);
       expect(found.canOpen).toBe(true);
+      expect(found.apiUrl).toBe(`http://127.0.0.1:${FOUNDRY_API_PORT}`);
     } finally {
       vi.unstubAllGlobals();
       if (savedSiteUrl === undefined) delete process.env.FOUNDRY_SITE_URL;
@@ -653,6 +706,158 @@ describe("data access — the REST read path", () => {
         headers: { "content-type": "application/json" },
       })) as unknown as typeof fetch;
 
+  it("resolves the discovered port and reads the token for that exact project", async () => {
+    const runner = vi.fn<DockerRunner>(async (args) => {
+      expect(args).toEqual([
+        "exec",
+        "cubecloud-stack-site-1",
+        "cat",
+        "/secrets/site-token",
+      ]);
+      return `${TOKEN}\n`;
+    });
+    const connection = await resolveFoundryReadConnection({
+      runner,
+      discovery: runningDiscovery({
+        deployment: "joined",
+        project: JOINED_PROJECT,
+        apiUrl: "http://127.0.0.1:18082",
+      }),
+    });
+
+    expect(connection).toMatchObject({
+      ok: true,
+      token: TOKEN,
+      port: 18082,
+    });
+    expect(runner).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the custom published port for every managed inventory read", async () => {
+    const runner = vi.fn<DockerRunner>(async (args) => {
+      if (args[0] === "ps") {
+        const filter = args.find((arg) =>
+          arg.startsWith("label=com.docker.compose.project="),
+        );
+        const project = filter?.slice(
+          "label=com.docker.compose.project=".length,
+        );
+        if (project !== STANDALONE_PROJECT) return "";
+        return [
+          psRow("site", FOUNDRY_SITE_IMAGE),
+          psRow(
+            "pod",
+            "registry.k8s.io/pause:3.10",
+            "running",
+            STANDALONE_PROJECT,
+            "127.0.0.1:18082->8081/tcp",
+          ),
+        ].join("\n");
+      }
+      expect(args).toContain("cubecloud-foundry-site-1");
+      return `${TOKEN}\n`;
+    });
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        seen.push(url);
+        if (url.endsWith("/v1/whoami")) {
+          return new Response(
+            JSON.stringify({
+              user: { email: "owner@localhost" },
+              workspaces: [{ workspaceId: "ws-1", role: "OWNER" }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/foundry/ontologies")) {
+          return new Response(
+            JSON.stringify({ ontologies: [], nextPageToken: "" }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ kinds: [] }), { status: 200 });
+      }),
+    );
+
+    try {
+      const inventory = await createHelixFoundryApp(runner).inventory();
+
+      expect(inventory.ok).toBe(true);
+      expect(seen).toHaveLength(3);
+      expect(seen.every((url) => url.startsWith("http://127.0.0.1:18082/"))).toBe(
+        true,
+      );
+      expect(seen.some((url) => url.includes(":18081/"))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("refuses a missing API URL before reading a token or API", async () => {
+    const runner = vi.fn<DockerRunner>(async () => `${TOKEN}\n`);
+    const fetchImpl = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchImpl);
+
+    try {
+      const connection = await resolveFoundryReadConnection({
+        runner,
+        discovery: runningDiscovery({ apiUrl: null }),
+      });
+
+      expect(connection).toMatchObject({ ok: false, error: "no-api-url" });
+      expect(runner).not.toHaveBeenCalled();
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["conflict", runningDiscovery({ deployment: "conflict" })],
+    [
+      "unpinned",
+      runningDiscovery({
+        imagePinned: false,
+        error: "image-not-pinned",
+      }),
+    ],
+    ["stopped", runningDiscovery({ state: "stopped" })],
+  ])("fails closed for %s discovery", async (_name, discovery) => {
+    const runner = vi.fn<DockerRunner>(async () => `${TOKEN}\n`);
+
+    const connection = await resolveFoundryReadConnection({
+      runner,
+      discovery,
+    });
+
+    expect(connection.ok).toBe(false);
+    expect(runner).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "https://127.0.0.1:18082",
+    "http://127.0.0.2:18082",
+    "http://example.com:18082",
+    "http://127.0.0.1:18082/unexpected-path",
+    "http://user@127.0.0.1:18082",
+  ])("rejects an untrusted discovered API URL: %s", async (apiUrl) => {
+    const runner = vi.fn<DockerRunner>(async () => `${TOKEN}\n`);
+
+    const connection = await resolveFoundryReadConnection({
+      runner,
+      discovery: runningDiscovery({ apiUrl }),
+    });
+
+    expect(connection).toMatchObject({
+      ok: false,
+      error: "invalid-api-url",
+    });
+    expect(runner).not.toHaveBeenCalled();
+  });
+
   it("refuses a token shorter than the 32-byte minimum", async () => {
     const runner: DockerRunner = async () => "short\n";
     expect(await readSiteToken(runner, STANDALONE_PROJECT)).toBeNull();
@@ -704,6 +909,23 @@ describe("data access — the REST read path", () => {
         readFileSync(tokenFile, "utf-8").trim(),
       );
       expect(runner).not.toHaveBeenCalled();
+    } finally {
+      if (saved === undefined) delete process.env.FOUNDRY_TOKEN_FILE;
+      else process.env.FOUNDRY_TOKEN_FILE = saved;
+    }
+  });
+
+  it("does not use a joined token file for the standalone project", async () => {
+    const tokenFile = join(__dirname, "helix-foundry.test.ts");
+    const saved = process.env.FOUNDRY_TOKEN_FILE;
+    process.env.FOUNDRY_TOKEN_FILE = tokenFile;
+    const runner = vi.fn<DockerRunner>(async (args) => {
+      expect(args).toContain("cubecloud-foundry-site-1");
+      return `${TOKEN}\n`;
+    });
+    try {
+      expect(await readSiteToken(runner, STANDALONE_PROJECT)).toBe(TOKEN);
+      expect(runner).toHaveBeenCalledTimes(1);
     } finally {
       if (saved === undefined) delete process.env.FOUNDRY_TOKEN_FILE;
       else process.env.FOUNDRY_TOKEN_FILE = saved;

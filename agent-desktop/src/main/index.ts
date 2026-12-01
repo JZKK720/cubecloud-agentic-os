@@ -229,12 +229,11 @@ import {
   inspectFoundry,
   startFoundry,
   stopFoundry,
-  readSiteToken,
+  resolveFoundryReadConnection,
   foundryWhoami,
   foundryListOntologies,
   foundryConnectorKinds,
   foundryGet,
-  FOUNDRY_API_PORT,
   type FoundryDiscovery,
 } from "./helix-foundry";
 import { createHelixFoundryApp } from "./managed-apps/helix-foundry";
@@ -3405,32 +3404,71 @@ function setupIPC(): void {
   // the ipc-consistency gate (tests/ipc-handlers.test.ts) requires a main
   // handler for every invoke. Read-only; the site token stays here.
   ipcMain.handle("foundry-workspaces", async () => {
-    const token = await readSiteToken();
-    if (!token) return { ok: false as const, error: "no Foundry token available" };
-    return foundryWhoami(token, { port: FOUNDRY_API_PORT });
+    const connection = await resolveFoundryReadConnection();
+    if (!connection.ok) {
+      return {
+        ok: false as const,
+        error:
+          connection.error === "no-token"
+            ? "no Foundry token available"
+            : connection.error,
+      };
+    }
+    return foundryWhoami(connection.token, { port: connection.port });
   });
   ipcMain.handle("foundry-ontologies", async (_event, workspaceId: string) => {
-    const token = await readSiteToken();
-    if (!token) return { ok: false as const, error: "no Foundry token available" };
     if (!workspaceId) return { ok: false as const, error: "workspaceId is required" };
-    return foundryListOntologies(token, workspaceId, { port: FOUNDRY_API_PORT });
+    const connection = await resolveFoundryReadConnection();
+    if (!connection.ok) {
+      return {
+        ok: false as const,
+        error:
+          connection.error === "no-token"
+            ? "no Foundry token available"
+            : connection.error,
+      };
+    }
+    return foundryListOntologies(connection.token, workspaceId, {
+      port: connection.port,
+    });
   });
   ipcMain.handle(
     "foundry-connector-kinds",
     async (_event, workspaceId: string) => {
-      const token = await readSiteToken();
-      if (!token) return { ok: false as const, error: "no Foundry token available" };
       if (!workspaceId) return { ok: false as const, error: "workspaceId is required" };
-      return foundryConnectorKinds(token, workspaceId, { port: FOUNDRY_API_PORT });
+      const connection = await resolveFoundryReadConnection();
+      if (!connection.ok) {
+        return {
+          ok: false as const,
+          error:
+            connection.error === "no-token"
+              ? "no Foundry token available"
+              : connection.error,
+        };
+      }
+      return foundryConnectorKinds(connection.token, workspaceId, {
+        port: connection.port,
+      });
     },
   );
   ipcMain.handle("foundry-get", async (_event, path: string) => {
     if (!path || !path.startsWith("/v1/")) {
       return { ok: false as const, error: "path must start with /v1/" };
     }
-    const token = await readSiteToken();
-    if (!token) return { ok: false as const, error: "no Foundry token available" };
-    return foundryGet(path, { token, port: FOUNDRY_API_PORT });
+    const connection = await resolveFoundryReadConnection();
+    if (!connection.ok) {
+      return {
+        ok: false as const,
+        error:
+          connection.error === "no-token"
+            ? "no Foundry token available"
+            : connection.error,
+      };
+    }
+    return foundryGet(path, {
+      token: connection.token,
+      port: connection.port,
+    });
   });
 
   // Agent eval framework. Runs a set of task fixtures against the

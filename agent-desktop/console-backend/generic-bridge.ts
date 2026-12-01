@@ -40,6 +40,7 @@ import type {
   HeadroomRetrieveResult,
   HeadroomStats,
 } from "../src/main/headroom.ts";
+import type { FoundryReadConnection } from "../src/main/helix-foundry.ts";
 import {
   validateXerjConfiguredProbeOptionsInput,
   validateXerjConfigPatchInput,
@@ -946,33 +947,56 @@ function manualHandler(
     // mutations that need their own explicit, acknowledged path.
     case "foundry-workspaces":
       return async () => {
-        const { readSiteToken, foundryWhoami, FOUNDRY_API_PORT } = await importMain(
-          "./helix-foundry",
-        );
-        const token = await (readSiteToken as () => Promise<string | null>)();
-        if (!token) return { ok: false, error: "no Foundry token available" };
-        return (foundryWhoami as (t: string, o: unknown) => Promise<unknown>)(token, {
-          port: FOUNDRY_API_PORT,
+        const mod = await importMain("./helix-foundry");
+        const connection = await (
+          mod.resolveFoundryReadConnection as () => Promise<FoundryReadConnection>
+        )();
+        if (!connection.ok) {
+          return {
+            ok: false,
+            error:
+              connection.error === "no-token"
+                ? "no Foundry token available"
+                : connection.error,
+          };
+        }
+        return (
+          mod.foundryWhoami as (
+            t: string,
+            o: unknown,
+          ) => Promise<unknown>
+        )(connection.token, {
+          port: connection.port,
         });
       };
     case "foundry-ontologies":
     case "foundry-connector-kinds":
       return async (args: unknown[]) => {
         const mod = await importMain("./helix-foundry");
-        const token = await (mod.readSiteToken as () => Promise<string | null>)();
-        if (!token) return { ok: false, error: "no Foundry token available" };
         const workspaceId = String(args[0] ?? "");
         if (!workspaceId) return { ok: false, error: "workspaceId is required" };
-        const opts = { port: mod.FOUNDRY_API_PORT as number };
+        const connection = await (
+          mod.resolveFoundryReadConnection as () => Promise<FoundryReadConnection>
+        )();
+        if (!connection.ok) {
+          return {
+            ok: false,
+            error:
+              connection.error === "no-token"
+                ? "no Foundry token available"
+                : connection.error,
+          };
+        }
+        const opts = { port: connection.port };
         if (channel === "foundry-connector-kinds") {
           return (mod.foundryConnectorKinds as (t: string, w: string, o: unknown) => Promise<unknown>)(
-            token,
+            connection.token,
             workspaceId,
             opts,
           );
         }
         return (mod.foundryListOntologies as (t: string, w: string, o: unknown) => Promise<unknown>)(
-          token,
+          connection.token,
           workspaceId,
           opts,
         );
@@ -986,11 +1010,21 @@ function manualHandler(
         if (!path.startsWith("/v1/")) {
           return { ok: false, error: "path must start with /v1/" };
         }
-        const token = await (mod.readSiteToken as () => Promise<string | null>)();
-        if (!token) return { ok: false, error: "no Foundry token available" };
+        const connection = await (
+          mod.resolveFoundryReadConnection as () => Promise<FoundryReadConnection>
+        )();
+        if (!connection.ok) {
+          return {
+            ok: false,
+            error:
+              connection.error === "no-token"
+                ? "no Foundry token available"
+                : connection.error,
+          };
+        }
         return (mod.foundryGet as (p: string, o: unknown) => Promise<unknown>)(path, {
-          token,
-          port: mod.FOUNDRY_API_PORT as number,
+          token: connection.token,
+          port: connection.port,
         });
       };
     case "set-env":
