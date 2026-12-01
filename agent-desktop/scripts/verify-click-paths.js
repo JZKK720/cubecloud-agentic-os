@@ -22,6 +22,7 @@
 const { chromium } = require("playwright");
 
 const cdpUrl = `http://127.0.0.1:${process.env.CDP_PORT || "9222"}`;
+const MAIN_SHELL_SELECTOR = ".cc-sidenav, .sidebar-nav, .sidebar";
 
 // Primary labels in sidebar order, resolved from
 // src/shared/i18n/locales/en/navigation.ts against Layout.tsx's NAV_ITEMS.
@@ -61,17 +62,19 @@ const RUNTIME_HUB_VIEWS = [
 const VIEWS = [...PRIMARY_RAIL_VIEWS, ...RUNTIME_HUB_VIEWS];
 
 async function isOnMain(page) {
-  return (await page.locator(".sidebar-nav").count()) > 0;
+  return (await page.locator(MAIN_SHELL_SELECTOR).count()) > 0;
 }
 
-async function clickExactLabeledButton(page, scope, label) {
+async function clickExactLabeledButton(page, scope, label, byText = false) {
   // Sidebars and Runtime Hub cards re-render as the active view changes, so a
   // resolved locator can go stale between scroll and click. Retry the whole
   // resolve→click cycle in either scope rather than failing the view.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const exact = scope
-      .getByRole("button", { name: label, exact: true })
-      .first();
+    const exact = (
+      byText
+        ? scope.getByText(label, { exact: true })
+        : scope.getByRole("button", { name: label, exact: true })
+    ).first();
     if (!(await exact.count())) {
       await page.waitForTimeout(250);
       continue;
@@ -88,7 +91,7 @@ async function clickExactLabeledButton(page, scope, label) {
 }
 
 async function clickTab(page, label) {
-  const sidebar = page.locator(".sidebar-nav, .sidebar");
+  const sidebar = page.locator(MAIN_SHELL_SELECTOR);
   if (PRIMARY_RAIL_VIEWS.includes(label)) {
     return clickExactLabeledButton(page, sidebar, label);
   }
@@ -103,16 +106,17 @@ async function clickTab(page, label) {
   } catch {
     return false;
   }
-  return clickExactLabeledButton(page, hub, label);
+  return clickExactLabeledButton(page, hub, label, true);
 }
 
 /** Audit the active pane's buttons.
  *
  * Two separate signals, deliberately graded differently:
  *
- *  - `deadEnabled`: ENABLED buttons with no attached click handler and not a
- *    submit button. This is a hard failure — an affordable-looking control
- *    that cannot do anything is the "button that does nothing" class.
+ *  - `deadEnabled`: ENABLED buttons with no attached click handler, not a
+ *    submit button, and not a keyboard-operable combobox. This is a hard
+ *    failure — an affordable-looking control that cannot do anything is the
+ *    "button that does nothing" class.
  *    (React attaches handlers via the synthetic system, so the DOM has no
  *    `onclick` attribute to read; we instead compare against the props by
  *    checking that the element has at least one React listener. Failing that,
@@ -172,7 +176,8 @@ async function auditButtons(page) {
  *
  * We cannot read React props from the DOM, but React sets
  * `__reactProps$<key>` on every element it renders. Any enabled button
- * whose props object has no `onClick`/`type="submit"` is provably inert.
+ * whose props object has no `onClick`/`type="submit"` and is not a combobox
+ * with `aria-haspopup` and `onKeyDown` is provably inert.
  */
 async function findDeadEnabledButtons(page) {
   return page.evaluate(() => {
@@ -205,7 +210,11 @@ async function findDeadEnabledButtons(page) {
       examined += 1;
       const hasHandler = typeof props.onClick === "function";
       const isSubmit = props.type === "submit";
-      if (!hasHandler && !isSubmit) {
+      const isKeyboardCombobox =
+        b.getAttribute("role") === "combobox" &&
+        b.hasAttribute("aria-haspopup") &&
+        typeof props.onKeyDown === "function";
+      if (!hasHandler && !isSubmit && !isKeyboardCombobox) {
         dead.push((b.textContent || "").trim().slice(0, 40));
       }
     }
@@ -321,4 +330,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { clickTab };
+module.exports = { clickTab, findDeadEnabledButtons };
