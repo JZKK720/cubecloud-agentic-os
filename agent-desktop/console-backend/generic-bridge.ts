@@ -258,20 +258,18 @@ export async function seedGenericBridge(
     registered++;
   }
 
-  // Kernel-only channels. These originally had no Electron ipcMain handler,
-  // so extract-dispatch-table.cjs could not see them and they never reached
-  // the loop above. The dispatch table has since gained `manual` entries for
-  // the same channels (extracted from index.ts), so the loop registers them
-  // first. Keep this block as a safety net for a table that lacks them — but
-  // skip anything this call already registered, or anything the loop saw
-  // (`seenChannels`/`claimedChannels`), instead of double-registering.
-  const KERNEL_ONLY_CHANNELS = [
+  // Explicit bridge channels. Keep this fallback for channels the checked-in
+  // dispatch table has not observed yet, while skipping any capability the
+  // loop already registered or claimed instead of double-registering.
+  const EXPLICIT_BRIDGE_CHANNELS = [
+    "helix-foundry-start",
+    "helix-foundry-stop",
     "foundry-workspaces",
     "foundry-ontologies",
     "foundry-connector-kinds",
     "foundry-get",
   ];
-  for (const channel of KERNEL_ONLY_CHANNELS) {
+  for (const channel of EXPLICIT_BRIDGE_CHANNELS) {
     const name = channelToName(channel);
     const alreadyRegistered =
       existing.has(name) ||
@@ -282,7 +280,7 @@ export async function seedGenericBridge(
     if (alreadyRegistered) continue;
     const handler = manualHandler(channel, pushSinks);
     if (!handler) {
-      throw new Error(`kernel-only channel ${channel} has no manual handler`);
+      throw new Error(`explicit bridge channel ${channel} has no manual handler`);
     }
     registry.register({ name, ipcChannel: channel, handler });
     manualCount++;
@@ -894,6 +892,15 @@ function manualHandler(
         success: false,
         desktopOnly: true,
         error: "skill triage needs an interactive decision; use the desktop build",
+      });
+    // ── Helix Foundry lifecycle stays inside Agent Desktop ──
+    case "helix-foundry-start":
+    case "helix-foundry-stop":
+      return async () => ({
+        ok: false,
+        desktopOnly: true,
+        detail: "Foundry lifecycle requires the Agent Desktop process with Docker access",
+        error: "Foundry lifecycle requires the Agent Desktop process with Docker access",
       });
     // ── Helix Foundry read surface (the panel's data plane) ──
     // Everything here goes through foundryGet with the site token the console

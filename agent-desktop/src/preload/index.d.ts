@@ -2033,6 +2033,19 @@ interface HermesAPI {
     scannedAt: string;
   }>;
 
+  helixFoundryStart: () => Promise<{
+    ok: boolean;
+    detail: string;
+    error?: string;
+    desktopOnly?: boolean;
+  }>;
+  helixFoundryStop: () => Promise<{
+    ok: boolean;
+    detail: string;
+    error?: string;
+    desktopOnly?: boolean;
+  }>;
+
   /** Asks the Foundry API for the ontology itself. Costs a token read plus
    *  three HTTP calls, so it is separate from `helixFoundryInspect`. */
   helixFoundryInventory: () => Promise<{

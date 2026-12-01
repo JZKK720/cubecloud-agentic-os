@@ -95,6 +95,8 @@ const inStaging = [
   "headroom-save-config", "headroom-compress", "headroom-retrieve",
   "headroom-learn-run", "headroom-learn-stop", "headroom-learn-commit", "headroom-learn-apply", "headroom-learn-revert",
   "codegraph-runtime-open", "codegraph-runtime-close",
+  // Foundry lifecycle — starts/stops Docker services, so never read-only.
+  "helix-foundry-start", "helix-foundry-stop",
   "handy-toggle", "handy-cancel",
   "voice-transcribe", "voice-synthesize",
   "skill-install-git",

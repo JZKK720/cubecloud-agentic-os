@@ -227,6 +227,8 @@ import {
 } from "./graphify-probe";
 import {
   inspectFoundry,
+  startFoundry,
+  stopFoundry,
   readSiteToken,
   foundryWhoami,
   foundryListOntologies,
@@ -3362,14 +3364,13 @@ function setupIPC(): void {
   // `inspect` asks Docker whether the compose project is up; `inventory` asks
   // the API what is in it. They are separate calls because inventory costs a
   // token read plus three HTTP round-trips.
-  //
-  // There is deliberately no start/stop channel: ManagedApp rule 4 forbids a
-  // fabric-attach surface from driving another app's lifecycle, and the compose
-  // verbs stay in `helix-foundry.ts` for a future local-spawn variant.
+  // Lifecycle handlers accept no renderer-supplied command, project, or path.
   ipcMain.handle(
     "helix-foundry-inspect",
     (): Promise<FoundryDiscovery> => inspectFoundry(),
   );
+  ipcMain.handle("helix-foundry-start", async () => startFoundry());
+  ipcMain.handle("helix-foundry-stop", async () => stopFoundry());
   ipcMain.handle("helix-foundry-inventory", () =>
     createHelixFoundryApp().inventory(),
   );

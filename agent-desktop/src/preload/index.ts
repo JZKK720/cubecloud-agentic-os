@@ -1711,6 +1711,18 @@ const hermesAPI = {
     error: string | null;
     scannedAt: string;
   }> => ipcRenderer.invoke("helix-foundry-inspect"),
+  helixFoundryStart: (): Promise<{
+    ok: boolean;
+    detail: string;
+    error?: string;
+    desktopOnly?: boolean;
+  }> => ipcRenderer.invoke("helix-foundry-start"),
+  helixFoundryStop: (): Promise<{
+    ok: boolean;
+    detail: string;
+    error?: string;
+    desktopOnly?: boolean;
+  }> => ipcRenderer.invoke("helix-foundry-stop"),
   helixFoundryInventory: (): Promise<{
     ok: boolean;
     data: {

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T05:06:51.296Z",
+  "generatedAt": "2026-12-01T16:33:23.520Z",
   "totals": {
-    "methods": 324,
-    "withChannel": 323,
+    "methods": 326,
+    "withChannel": 325,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1035,6 +1035,16 @@
     {
       "name": "helixFoundryInspect",
       "channel": "helix-foundry-inspect",
+      "kind": "invoke"
+    },
+    {
+      "name": "helixFoundryStart",
+      "channel": "helix-foundry-start",
+      "kind": "invoke"
+    },
+    {
+      "name": "helixFoundryStop",
+      "channel": "helix-foundry-stop",
       "kind": "invoke"
     },
     {
