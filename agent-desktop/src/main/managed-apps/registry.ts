@@ -52,7 +52,6 @@ export const EXPECTED_MANAGED_APP_IDS = [
   "ai-workspace",
   "everos",
   "hermes",
-  "openclaw",
   "raven",
   "openviking",
   "weknora",

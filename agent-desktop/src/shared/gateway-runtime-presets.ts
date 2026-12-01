@@ -1,7 +1,6 @@
 import {
   DEFAULT_LOCAL_GATEWAY_PORT,
-  DEFAULT_SSH_REMOTE_PORT,  OPENCLAW_LOCAL_GATEWAY_PORT,
-  RAVEN_DEFAULT_PORT,
+  DEFAULT_SSH_REMOTE_PORT,  RAVEN_DEFAULT_PORT,
 } from "./runtime-defaults";
 
 // V2.10.76 — widened to include Raven. Raven is EverMind's self-
@@ -11,7 +10,7 @@ import {
 // a separate browser surface. See runtime-defaults.ts for the evidence.
 export type GatewayRuntimePresetId =
   | "hermes"
-  | "openclaw"  | "raven";
+  | "raven";
 
 export interface GatewayRuntimePreset {
   id: GatewayRuntimePresetId;
@@ -52,22 +51,6 @@ export const GATEWAY_RUNTIME_PRESETS: Record<
       "Optional for SSH unless the remote Hermes gateway expects API_SERVER_KEY for tunneled requests.",
     sshSupported: true,
   },
-  openclaw: {
-    id: "openclaw",
-    displayName: "OpenClaw",
-    remoteExampleUrl: `http://${REMOTE_GATEWAY_EXAMPLE_HOST}:${OPENCLAW_LOCAL_GATEWAY_PORT}/v1`,
-    remoteSecretLabel: "Gateway token or password",
-    remoteSecretPlaceholder: "Paste the OpenClaw gateway token or password",
-    remoteSecretHint:
-      "Use this only when OpenClaw gateway auth is enabled for the compatibility endpoint.",
-    remoteHint:
-      "Use the OpenClaw HTTP compatibility URL, usually ending in /v1. HTTP compatibility must be enabled before Agent Desktop can attach.",
-    sshRemotePort: OPENCLAW_LOCAL_GATEWAY_PORT,
-    sshSecretLabel: "Gateway token or password",
-    sshSecretHint:
-      "Use this when OpenClaw gateway auth is enabled. HTTP compatibility must also be enabled on the remote gateway.",
-    sshSupported: true,
-  },
   // V2.10.76 — Raven is EverMind's self-improving agent harness
   // built on EverOS. V2.10.84 — corrected against the shipped raven
   // 0.2.8 wheel: the headless gateway is WebSocket RPC on 18792 and
@@ -96,8 +79,7 @@ export const GATEWAY_RUNTIME_PRESETS: Record<
 export function coerceGatewayRuntimePreset(
   value: unknown,
 ): GatewayRuntimePresetId | null {
-  return value === "openclaw" ||
-    value === "hermes" ||
+  return value === "hermes" ||
     value === "raven"
     ? value
     : null;
@@ -122,9 +104,6 @@ export function inferGatewayRuntimePreset(args: {
   sshRemotePort?: number | string | null;
 }): GatewayRuntimePresetId {
   const sshRemotePort = Number(args.sshRemotePort);
-  if (sshRemotePort === OPENCLAW_LOCAL_GATEWAY_PORT) {
-    return "openclaw";
-  }
   if (sshRemotePort === RAVEN_DEFAULT_PORT) {
     return "raven";
   }
@@ -136,14 +115,8 @@ export function inferGatewayRuntimePreset(args: {
 
   try {
     const parsed = new URL(remoteUrl);
-    if (Number(parsed.port) === OPENCLAW_LOCAL_GATEWAY_PORT) {
-      return "openclaw";
-    }
     if (Number(parsed.port) === RAVEN_DEFAULT_PORT) {
       return "raven";
-    }
-    if (/^\/v1(?:\/|$)/i.test(parsed.pathname)) {
-      return "openclaw";
     }
   } catch {
     // Fall back to Hermes when the URL is not parseable yet.
@@ -154,12 +127,8 @@ export function inferGatewayRuntimePreset(args: {
 
 function normalisePresetPath(
   pathname: string,
-  presetId: GatewayRuntimePresetId,
+  _presetId: GatewayRuntimePresetId,
 ): string {
-  if (presetId === "openclaw") {
-    return !pathname || pathname === "/" ? "/v1" : pathname;
-  }
-
   return pathname === "/v1" || pathname === "/v1/" ? "/" : pathname || "/";
 }
 
@@ -181,9 +150,6 @@ export function applyGatewayRuntimePresetToRemoteUrl(
     let result = parsed.toString();
     if (presetId === "hermes") {
       result = result.replace(/\/$/, "");
-    }
-    if (presetId === "openclaw" && result.endsWith("/")) {
-      result = result.slice(0, -1);
     }
     return result;
   } catch {

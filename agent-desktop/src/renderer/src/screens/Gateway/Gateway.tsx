@@ -7,7 +7,6 @@ import { Container, RefreshCw, CheckCircle2 } from "lucide-react";
 import {
   buildLocalGatewayUrl,
   LOCAL_GATEWAY_CANDIDATE_PORTS,
-  OPENCLAW_LOCAL_GATEWAY_PORT,
 } from "../../../../shared/runtime-defaults";
 
 function Gateway({ profile }: { profile?: string }): React.JSX.Element {
@@ -199,12 +198,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
         name: "Existing localhost gateway",
         endpointUrl: buildLocalGatewayUrl(LOCAL_GATEWAY_CANDIDATE_PORTS[1]),
         detail: `Custom or already-running gateway on ${LOCAL_GATEWAY_CANDIDATE_PORTS[1]}. Use it directly if this is your intended runtime.`,
-      },
-      {
-        id: "openclaw-local",
-        name: "OpenClaw localhost gateway",
-        endpointUrl: buildLocalGatewayUrl(OPENCLAW_LOCAL_GATEWAY_PORT),
-        detail: `OpenClaw gateway on ${OPENCLAW_LOCAL_GATEWAY_PORT}. Agent Desktop can attach here when OpenClaw's HTTP compatibility surface is enabled.`,
       },
     ],
     [],

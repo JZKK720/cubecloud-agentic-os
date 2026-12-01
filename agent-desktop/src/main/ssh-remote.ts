@@ -1554,8 +1554,6 @@ export async function sshReadRemoteGatewayAuth(
     const env = await sshReadEnv(config);
     return (
       env["API_SERVER_KEY"] ||
-      env["OPENCLAW_GATEWAY_TOKEN"] ||
-      env["OPENCLAW_GATEWAY_PASSWORD"] ||
       ""
     );
   } catch {

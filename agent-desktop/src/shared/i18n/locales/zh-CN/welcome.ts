@@ -25,8 +25,6 @@ export default {
   connectRemotePanelTitle: "连接远程网关",
   connectRemoteSubtitleHermes:
     "当 Agent Desktop 需要挂接到正在运行的 {{runtime}} 网关而非本地安装时，使用已有的运行时 URL。",
-  connectRemoteSubtitleOpenclaw:
-    "挂接到正在运行的 {{runtime}} 兼容端点，而非本地安装。Agent Desktop 需要启用 OpenClaw 的 HTTP 兼容层。",
   // 3231，操作面使用 /api/health。
   // V2.10.61 — 改写以去掉“下方” Docker 切换的虚假承诺（该面
   // 板实际上没有在 Welcome.tsx 中渲染）。Docker Desktop 挂接面
@@ -35,8 +33,6 @@ export default {
   connectSshPanelTitle: "通过 SSH 隧道接入远程网关",
   connectSshSubtitleHermes:
     "当 {{runtime}} 网关需要保持私有、仅通过 Agent Desktop 的隧道可达时，使用 SSH。",
-  connectSshSubtitleOpenclaw:
-    "当 {{runtime}} 兼容网关需要保持私有、仅通过 Agent Desktop 的隧道可达时，使用 SSH。",
   runtimeLane: "运行时通道",
   sshHost: "SSH 主机",
   sshHostPlaceholder: "192.168.1.100 或 myserver.local",
@@ -49,10 +45,7 @@ export default {
   sshKeyPathNote: "（可选 — 默认为 ~/.ssh/id_rsa）",
   sshRemotePort: "远程运行时端口",
   sshRemotePortNote: "（默认 {{port}}）",
-  sshRuntimeOpenclawNote:
-    "{{runtime}} 通常监听 {{port}} 端口，并需要启用 HTTP 兼容层后 Agent Desktop 才能挂接。",
   sshRuntimeHermesNote: "{{runtime}} SSH 接入通常监听 {{port}} 端口。",
-  sshSecretOpenclawNote: "（启用 OpenClaw 鉴权时必填）",
   sshSecretHermesNote: "（除非远程 Hermes 网关强制鉴权，否则可选）",
   testingSshConnection: "正在测试 SSH 连接…",
   connectViaSsh: "通过 SSH 连接",
@@ -91,7 +84,7 @@ export default {
   dockerScanning: "正在扫描 Docker Desktop 中的 {{runtime}} 网关容器…",
   dockerEmpty:
     "没有可连接的 {{runtimes}} 容器网关。请启动容器并发布本地端口后重新扫描。",
-  localGatewayCopy: "如果 localhost 上已有运行中的网关，Agent Desktop 可直接使用。同时也会探测默认的 OpenClaw 回环端口。",
+  localGatewayCopy: "如果 localhost 上已有运行中的网关，Agent Desktop 可直接使用。",
   localGatewayEmpty: "在 {{ports}} 上没有响应中的 localhost 网关。如果没有任何可达的网关，请安装本地 {{runtime}}。",
   designDials: {
     title: "Design Dials",

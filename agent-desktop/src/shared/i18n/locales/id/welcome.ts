@@ -19,8 +19,6 @@ export default {
   connectRemotePanelTitle: "Hubungkan ke gateway remote",
   connectRemoteSubtitleHermes:
     "Gunakan URL runtime yang ada saat Agent Desktop harus terpasang ke gateway {{runtime}} yang sedang berjalan alih-alih menginstal secara lokal.",
-  connectRemoteSubtitleOpenclaw:
-    "Pasangkan ke endpoint kompatibilitas {{runtime}} yang sedang berjalan alih-alih menginstal secara lokal. Agent Desktop mengharapkan permukaan kompatibilitas HTTP OpenClaw diaktifkan.",
   connectRemote: "Hubungkan ke runtime remote",
   connectRemoteTitle: "Hubungkan ke runtime remote",
   connectRemoteSubtitle:
@@ -42,7 +40,7 @@ export default {
   dockerScanning: "Memindai Docker Desktop untuk container gateway {{runtime}}...",
   dockerEmpty:
     "Tidak ada gateway ({{runtimes}}) yang siap dihubungkan. Mulai container, publikasikan port lokalnya, lalu pindai ulang.",
-  localGatewayCopy: "Jika gateway localhost sudah berjalan, Agent Desktop dapat langsung menggunakannya. Probe ini juga memeriksa port loopback default OpenClaw.",
+  localGatewayCopy: "Jika gateway localhost sudah berjalan, Agent Desktop dapat langsung menggunakannya.",
   localGatewayEmpty: "Tidak ada gateway localhost yang merespons di {{ports}}. Instal {{runtime}} lokal hanya jika tidak ada gateway lain yang dapat dijangkau.",
   designDials: {
     title: "Design Dials",
@@ -64,8 +62,6 @@ export default {
   connectSshPanelTitle: "Hubungkan via SSH",
   connectSshSubtitleHermes:
     "Teruskan gateway {{runtime}} yang ada via SSH tanpa mengekspos port yang dipublikasikan secara langsung.",
-  connectSshSubtitleOpenclaw:
-    "Teruskan gateway {{runtime}} yang ada via SSH. Kompatibilitas HTTP harus diaktifkan di gateway jarak jauh.",
   runtimeLane: "Jalur runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 atau myserver.local",
@@ -78,11 +74,8 @@ export default {
   sshKeyPathNote: "(opsional — default ke ~/.ssh/id_rsa)",
   sshRemotePort: "Port Runtime Remote",
   sshRemotePortNote: "(default {{port}})",
-  sshRuntimeOpenclawNote:
-    "{{runtime}} biasanya mendengarkan di {{port}} dan memerlukan permukaan kompatibilitas HTTP diaktifkan sebelum Agent Desktop dapat terpasang.",
   sshRuntimeHermesNote:
     "{{runtime}} biasanya mendengarkan di {{port}} untuk pemasangan SSH.",
-  sshSecretOpenclawNote: "(wajib jika autentikasi OpenClaw diaktifkan)",
   sshSecretHermesNote: "(opsional kecuali gateway Hermes remote mewajibkan autentikasi)",
   testingSshConnection: "Menguji koneksi SSH…",
   connectViaSsh: "Hubungkan via SSH",

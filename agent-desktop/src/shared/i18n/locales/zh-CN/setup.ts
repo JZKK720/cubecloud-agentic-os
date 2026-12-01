@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "OpenClaw 导入功能尚不可用。",
   title: "设置你的 AI 提供商",
   subtitle: "选择提供商并完成配置即可开始使用",
   providerCards: {
@@ -64,11 +63,6 @@ export default {
   providerGatewayCopy: "选择 Agent Desktop 首先要使用的通道。",
   formTitle: "提供商配置",
   formCopy: "凭据保存在本机的 Hermes 配置文件中。",
-  openclawMigrationComplete: "OpenClaw 迁移完成。请继续下面的提供商设置。",
-  openclawOptionalTitle: "{{name}} optional",
-  openclawMigrationTitle: "{{name}} migration",
-  openclawDetected: "在本机已检测到 — 导入以继续。",
-  openclawNotDetected: "本机未检测到。",
   cliSectionEmpty: "未检测到任何 agent。请安装 Claude Code、Codex、Gemini CLI、OpenCode 等支持的 CLI 后点击重新扫描。",
   cliSectionPathHint: "若 CLI 仍显示缺失，请确认其 bin 目录已加入 Agent Desktop 继承的 PATH。",
   launching: "正在启动...",

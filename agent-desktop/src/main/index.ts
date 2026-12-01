@@ -31,7 +31,6 @@ import {
   clearVersionCache,
   runHermesDoctor,
   runHermesUpdate,
-  runClawMigrate,
   runHermesBackup,
   runHermesImport,
   runHermesDump,
@@ -50,7 +49,6 @@ import {
   readLogs,
   InstallProgress,
 } from "./installer";
-import { checkOpenClawExists } from "./homer";
 import { updaterLogger } from "./updater-log";
 import { discoverAgentClis } from "./agent-clis";
 import {
@@ -835,19 +833,6 @@ function setupIPC(): void {
         return { success: true };
       }
       await runHermesUpdate((progress: InstallProgress) => {
-        event.sender.send("install-progress", progress);
-      });
-      return { success: true };
-    } catch (err) {
-      return { success: false, error: (err as Error).message };
-    }
-  });
-
-  // OpenClaw migration
-  ipcMain.handle("check-openclaw", () => checkOpenClawExists());
-  ipcMain.handle("run-claw-migrate", async (event) => {
-    try {
-      await runClawMigrate((progress: InstallProgress) => {
         event.sender.send("install-progress", progress);
       });
       return { success: true };

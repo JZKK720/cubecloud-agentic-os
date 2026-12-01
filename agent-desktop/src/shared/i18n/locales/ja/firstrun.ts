@@ -35,6 +35,6 @@ export default {
   enterConsole: "コンソールに入る",
   fallbackWizard: "レガシーゲートウェイ設定",
   fallbackWizardHint:
-    "AI Workspace なしでゲートウェイへ直接接続します（Hermes / OpenClaw）。ほとんどのユーザーには不要です。",
+    "AI Workspace なしでゲートウェイへ直接接続します（Hermes）。ほとんどのユーザーには不要です。",
   back: "戻る",
 } as const;

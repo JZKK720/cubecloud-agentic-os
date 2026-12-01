@@ -1,7 +1,6 @@
 export const LOOPBACK_HOST = "127.0.0.1";
 
 export const DEFAULT_LOCAL_GATEWAY_PORT = 8642;
-export const OPENCLAW_LOCAL_GATEWAY_PORT = 18789;
 // V2.10.84 — corrected. Raven's gateway has never listened on 8855.
 // Verified against the installed raven 0.2.8 wheel and `raven serve
 // --help`: the headless gateway is WebSocket-RPC on 18792, and the
@@ -56,6 +55,3 @@ export function buildLocalGatewayUrl(port = DEFAULT_LOCAL_GATEWAY_PORT): string 
 }
 
 export const DEFAULT_LOCAL_GATEWAY_URL = buildLocalGatewayUrl();
-export const OPENCLAW_LOCAL_GATEWAY_URL = buildLocalGatewayUrl(
-  OPENCLAW_LOCAL_GATEWAY_PORT,
-);

@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "A importação do OpenClaw ainda não está disponível.",
   title: "Configure seu Provedor de IA",
   subtitle: "Escolha um provedor e configure-o para começar",
   providerCards: {
@@ -71,11 +70,6 @@ export default {
   providerGatewayCopy: "Escolha a faixa que o Agent Desktop usará primeiro.",
   formTitle: "Provider configuration",
   formCopy: "As credenciais ficam no seu perfil Hermes local nesta máquina.",
-  openclawMigrationComplete: "Migração do OpenClaw concluída. Continue com a configuração do provedor abaixo.",
-  openclawOptionalTitle: "{{name}} optional",
-  openclawMigrationTitle: "{{name}} migration",
-  openclawDetected: "Detectado nesta máquina — importe para continuar.",
-  openclawNotDetected: "Não detectado nesta máquina.",
   cliSectionEmpty: "No agents detected yet. Install Claude Code, Codex, Gemini CLI, OpenCode, or another supported CLI, then click Rescan.",
   cliSectionPathHint: "Se um CLI estiver faltando, garanta que o diretório bin dele esteja no PATH herdado pelo Agent Desktop.",
   launching: "Iniciando...",

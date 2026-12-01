@@ -118,7 +118,7 @@ describe("connection config secret exposure", () => {
       mode: "ssh",
       remoteUrl: "",
       apiKey: "remote-secret",
-      gatewayRuntimePreset: "openclaw",
+      gatewayRuntimePreset: "raven",
       ssh: {
         host: "example.internal",
         port: 22,
@@ -132,7 +132,7 @@ describe("connection config secret exposure", () => {
     const publicConfig = getPublicConnectionConfig();
     expect(publicConfig.mode).toBe("ssh");
     expect(publicConfig.ssh.host).toBe("example.internal");
-    expect(publicConfig.gatewayRuntimePreset).toBe("openclaw");
+    expect(publicConfig.gatewayRuntimePreset).toBe("raven");
     expect("apiKey" in publicConfig).toBe(false);
     expect(JSON.stringify(publicConfig)).not.toContain("remote-secret");
   });

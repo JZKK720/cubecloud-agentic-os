@@ -35,7 +35,7 @@ export default {
   dockerScanning: "Escaneando Docker Desktop para contenedores de gateway {{runtime}}...",
   dockerEmpty:
     "Ningún gateway ({{runtimes}}) estaba listo para conectar. Inicia el contenedor, publica su puerto local y vuelve a escanear.",
-  localGatewayCopy: "Si un gateway local ya está en ejecución, Agent Desktop puede usarlo directamente. Esta sonda también comprueba el puerto loopback predeterminado de OpenClaw.",
+  localGatewayCopy: "Si un gateway local ya está en ejecución, Agent Desktop puede usarlo directamente.",
   localGatewayEmpty: "Ningún gateway local respondió en {{ports}}. Instala el {{runtime}} local solo si no hay otro gateway accesible.",
   designDials: {
     title: "Design Dials",
@@ -59,8 +59,6 @@ export default {
   connectRemotePanelTitle: "Conectar al gateway remoto",
   connectRemoteSubtitleHermes:
     "Usa una URL de runtime existente cuando Agent Desktop deba conectarse a un gateway {{runtime}} en ejecución en lugar de instalarlo localmente.",
-  connectRemoteSubtitleOpenclaw:
-    "Conéctate a un endpoint de compatibilidad {{runtime}} en ejecución en lugar de instalarlo localmente. Agent Desktop espera que la superficie de compatibilidad HTTP de OpenClaw esté habilitada.",
   runtimeLane: "Carril de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 o miservidor.local",
@@ -73,11 +71,8 @@ export default {
   sshKeyPathNote: "(opcional — por defecto ~/.ssh/id_rsa)",
   sshRemotePort: "Puerto del runtime remoto",
   sshRemotePortNote: "(por defecto {{port}})",
-  sshRuntimeOpenclawNote:
-    "{{runtime}} suele escuchar en {{port}} y requiere que su superficie de compatibilidad HTTP esté habilitada antes de que Agent Desktop pueda conectarse.",
   sshRuntimeHermesNote:
     "{{runtime}} suele escuchar en {{port}} para la conexión SSH.",
-  sshSecretOpenclawNote: "(obligatorio cuando la autenticación de OpenClaw está habilitada)",
   sshSecretHermesNote: "(opcional a menos que el gateway Hermes remoto exija autenticación)",
   testingSshConnection: "Probando la conexión SSH…",
   connectViaSsh: "Conectar por SSH",
@@ -108,6 +103,4 @@ export default {
   connectSshPanelTitle: "Conectar por SSH",
   connectSshSubtitleHermes:
     "Reenvía una pasarela de {{runtime}} existente por SSH sin exponer el puerto publicado directamente.",
-  connectSshSubtitleOpenclaw:
-    "Reenvía una pasarela de {{runtime}} existente por SSH. La compatibilidad HTTP debe estar habilitada en la pasarela remota.",
 } as const;

@@ -46,15 +46,13 @@ const mockUrl = process.env.MOCK_GATEWAY_URL || "http://127.0.0.1:8765/v1";
 //   - buildArgs: () => array of args to pass to the method
 //
 // The catalog is hand-authored with the actual JS method names
-// (which can have idiosyncratic capitalization like
-// `checkOpenClaw` that doesn't follow a strict kebab→camel
-// rule). When a method is renamed upstream, this catalog
-// needs a matching edit.
+// (which can have idiosyncratic capitalization that doesn't
+// follow a strict kebab→camel rule). When a method is renamed
+// upstream, this catalog needs a matching edit.
 
 const CHANNELS = [
   // status / config probes
   ["checkInstall", () => []],
-  ["checkOpenClaw", () => []],
   ["verifyInstall", () => []],
   ["getAppVersion", () => []],
   ["getLocale", () => []],

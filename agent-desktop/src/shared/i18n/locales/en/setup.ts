@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "OpenClaw import is not available yet.",
   title: "Set Up Your AI Provider",
   subtitle: "Choose a provider and configure it to get started",
   stepIndicator: "Step {{step}} of {{total}}",
@@ -18,11 +17,6 @@ export default {
   providerGatewayCopy: "Choose the lane Agent Desktop will use first.",
   formTitle: "Provider configuration",
   formCopy: "Credentials stay in your local Hermes profile on this machine.",
-  openclawMigrationComplete: "OpenClaw migration completed. Continue with provider setup below.",
-  openclawOptionalTitle: "{{name}} optional",
-  openclawMigrationTitle: "{{name}} migration",
-  openclawDetected: "Detected on this machine — import to continue.",
-  openclawNotDetected: "Not detected on this machine.",
   cliSectionEmpty:
     "No agents detected yet. Install Claude Code, Codex, Gemini CLI, OpenCode, or another supported CLI, then click Rescan.",
   cliSectionPathHint:

@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "Impor OpenClaw belum tersedia.",
   errorHostAndUsernameRequired: "Host dan nama pengguna wajib diisi",
   errorPleaseEnterUrl: "Silakan masukkan URL",
   quickLanguageSwitch: "Ganti bahasa cepat",
@@ -123,10 +122,6 @@ export default {
   runDiagnosis: "Jalankan Diagnosis",
   running: "Berjalan...",
   debugDump: "Debug Dump",
-  migrationDetected: "Instalasi OpenClaw Terdeteksi",
-  migrationDesc:
-    "OpenClaw ditemukan di <code>{{path}}</code>. Anda dapat memigrasikan konfigurasi, API key, sesi, dan skill ke Hermes.",
-  migrationDismiss: "Jangan tampilkan lagi",
   migrationComplete: "Migrasi selesai.",
   migrationFailed: "Migrasi gagal.",
   runtimeLane: {

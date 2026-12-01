@@ -90,7 +90,7 @@ export const ROUTE_SCHEMA: LayaQuestionSchema = {
   properties: {
     lane: {
       type: "string",
-      enum: ["hermes", "openclaw", "raven", "workspace", "none"],
+      enum: ["hermes", "raven", "workspace", "none"],
     },
   },
   required: ["lane"],

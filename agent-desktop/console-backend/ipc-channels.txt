@@ -21,7 +21,6 @@ careful-find-in-body
 careful-is-destructive
 check-for-updates
 check-install
-check-openclaw
 clear-staged-attachments
 clear-swarm
 clear-thread-outputs
@@ -218,7 +217,6 @@ retro-build-context
 retro-commit
 retro-export
 retro-summarize
-run-claw-migrate
 run-hermes-backup
 run-hermes-doctor
 run-hermes-dump

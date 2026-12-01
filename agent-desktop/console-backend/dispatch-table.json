@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-01T05:01:08.020Z",
+  "generatedAt": "2026-12-01T05:06:51.200Z",
   "totals": {
-    "handlers": 311,
-    "delegate": 217,
+    "handlers": 309,
+    "delegate": 216,
     "desktopOnly": 11,
-    "manual": 83
+    "manual": 82
   },
   "entries": [
     {
@@ -96,23 +96,6 @@
         "install-progress"
       ],
       "sshBranch": true
-    },
-    {
-      "channel": "check-openclaw",
-      "kind": "delegate",
-      "fn": "checkOpenClawExists",
-      "module": "./homer",
-      "sshDegrade": false
-    },
-    {
-      "channel": "run-claw-migrate",
-      "kind": "manual",
-      "calledFns": [
-        "runClawMigrate"
-      ],
-      "pushEmits": [
-        "install-progress"
-      ]
     },
     {
       "channel": "oauth-login",

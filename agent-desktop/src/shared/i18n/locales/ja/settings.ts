@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "OpenClaw のインポートはまだ利用できません。",
   errorHostAndUsernameRequired: "ホストとユーザー名は必須です",
   errorPleaseEnterUrl: "URL を入力してください",
   quickLanguageSwitch: "クイック言語切り替え",
@@ -124,10 +123,6 @@ export default {
   runDiagnosis: "診断を実行",
   running: "実行中...",
   debugDump: "デバッグダンプ",
-  migrationDetected: "OpenClaw インストールを検出",
-  migrationDesc:
-    "<code>{{path}}</code> に OpenClaw が見つかりました。設定・API キー・セッション・スキルを Hermes に移行できます。",
-  migrationDismiss: "再表示しない",
   runtimeLane: {
     title: "ランタイムレーン",
     label: "アクティブなランタイム",

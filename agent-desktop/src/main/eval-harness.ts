@@ -134,7 +134,7 @@ export const DEFAULT_EVAL_CASES: readonly EvalCase[] = [
     id: "code-aware",
     description: "Agent knows it's running in a desktop context",
     prompt: "What runtime are you? Reply with just the runtime name.",
-    expectedKeywords: ["hermes", "openclaw", "raven", "agent", "assistant"],
+    expectedKeywords: ["hermes", "raven", "agent", "assistant"],
     timeoutMs: 30_000,
   },
   {

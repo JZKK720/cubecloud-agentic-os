@@ -51,7 +51,7 @@ export default {
   container: {
     title: "Container discovery",
     summary:
-      "Scan Docker Desktop for paired runtimes (OpenClaw, and any provider advertising a Docker gateway).",
+      "Scan Docker Desktop for paired runtimes (any provider advertising a Docker gateway).",
     sharedHint:
       "Same registry as the Welcome screen. Rescan here after starting or stopping a container.",
     statusLabel: "Docker scan status",

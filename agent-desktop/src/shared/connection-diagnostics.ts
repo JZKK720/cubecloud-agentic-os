@@ -6,7 +6,6 @@ export type ConnectionDiagnosticCode =
   | "ok"
   | "auth"
   | "wrong-port"
-  | "openclaw-compat-disabled"
   | "unreachable";
 
 export interface ConnectionDiagnostic {
@@ -23,8 +22,7 @@ interface ConnectionDiagnosticFormatArgs {
   runtimePresetId: GatewayRuntimePresetId;
 }
 
-function resolveSecretName(runtimePresetId: GatewayRuntimePresetId): string {
-  if (runtimePresetId === "openclaw") return "token or password";
+function resolveSecretName(_runtimePresetId: GatewayRuntimePresetId): string {
   return "API server key";
 }
 
@@ -43,8 +41,6 @@ export function formatConnectionDiagnosticStatus({
       return `Auth rejected by ${runtimeDisplayName}.`;
     case "wrong-port":
       return `${runtimeDisplayName} is not responding on that port.`;
-    case "openclaw-compat-disabled":
-      return "OpenClaw compatibility endpoint not ready.";
     case "unreachable":
       return diagnostic.transport === "ssh"
         ? "Could not reach the SSH target."
@@ -74,10 +70,6 @@ export function formatConnectionDiagnosticDetail({
       return diagnostic.transport === "ssh"
         ? `The SSH tunnel opened, but nothing compatible is responding on the selected remote port. Check the saved port and make sure the ${runtimeDisplayName} gateway is listening there.`
         : `Agent Desktop reached that host, but nothing compatible is responding on the selected port. Check the URL and make sure the ${runtimeDisplayName} gateway is listening there.`;
-    case "openclaw-compat-disabled":
-      return diagnostic.transport === "ssh"
-        ? `The SSH tunnel opened, but OpenClaw's HTTP compatibility endpoint is not responding yet. Enable the compatibility surface on the remote host and point Agent Desktop at that /v1 gateway.`
-        : `Agent Desktop reached the remote OpenClaw host, but its HTTP compatibility endpoint is not responding yet. Enable the compatibility surface and point Agent Desktop at the /v1 gateway.`;
     case "unreachable":
       return diagnostic.transport === "ssh"
         ? `Could not establish the SSH tunnel or reach the forwarded ${runtimeDisplayName} gateway. Check SSH access, the host, and the remote port.`

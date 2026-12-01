@@ -39,7 +39,7 @@ interface InstallProgress {
 
 interface DockerRuntimeCandidate {
   id: string;
-  kind: "hermes" | "openclaw" | "raven";
+  kind: "hermes" | "raven";
   name: string;
   containerName: string;
   image: string;
@@ -85,7 +85,6 @@ interface AgentCliDiscoveryItem {
     | "aider"
     | "antigravity"
     | "deepseek-reasonix"
-    | "openclaw"
     | "markitdown"
     | "raven"
     | "officecli"
@@ -818,10 +817,6 @@ interface HermesAPI {
   runHermesDoctor: () => Promise<string>;
   runHermesUpdate: () => Promise<{ success: boolean; error?: string }>;
 
-  // OpenClaw migration
-  checkOpenClaw: () => Promise<{ found: boolean; path: string | null }>;
-  runClawMigrate: () => Promise<{ success: boolean; error?: string }>;
-
   // OAuth provider sign-in
   oauthLogin: (
     provider: string,
@@ -1122,7 +1117,7 @@ interface HermesAPI {
     scannedAt: string;
     discovered: Array<{
       url: string;
-      runtime: "hermes" | "openclaw" | "raven";
+      runtime: "hermes" | "raven";
       healthy: boolean;
       authRequired: boolean;
       statusCode: number | null;

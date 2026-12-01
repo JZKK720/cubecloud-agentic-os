@@ -144,7 +144,6 @@ vi.mock("../src/main/homer", () => ({
   hermesCliArgs: (extra?: string[]) => ["/dev/null", ...(extra || [])],
   getEnhancedPath: () => process.env.PATH || "",
   expectedEnvKeyForModel: () => undefined,
-  checkOpenClawExists: () => ({ exists: false }),
 }));
 
 vi.mock("../src/main/config", () => ({

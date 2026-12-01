@@ -7,7 +7,6 @@ import {
   resolveGatewayRuntimePreset,
   type GatewayRuntimePresetId,
 } from "../src/shared/gateway-runtime-presets";
-import { OPENCLAW_LOCAL_GATEWAY_PORT } from "../src/shared/runtime-defaults";
 
 describe("gateway runtime preset contract", () => {
 

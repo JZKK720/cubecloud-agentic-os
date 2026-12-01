@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "Impor OpenClaw belum tersedia.",
   title: "Siapkan Provider AI Anda",
   subtitle: "Pilih provider dan konfigurasikan untuk mulai menggunakan",
   providerCards: {
@@ -69,11 +68,6 @@ export default {
   providerGatewayCopy: "Pilih jalur yang akan digunakan Agent Desktop terlebih dahulu.",
   formTitle: "Provider configuration",
   formCopy: "Kredensial tersimpan di profil Hermes lokal di mesin ini.",
-  openclawMigrationComplete: "Migrasi OpenClaw selesai. Lanjutkan dengan pengaturan penyedia di bawah.",
-  openclawOptionalTitle: "{{name}} optional",
-  openclawMigrationTitle: "{{name}} migration",
-  openclawDetected: "Terdeteksi di mesin ini — impor untuk melanjutkan.",
-  openclawNotDetected: "Tidak terdeteksi di mesin ini.",
   cliSectionEmpty: "No agents detected yet. Install Claude Code, Codex, Gemini CLI, OpenCode, or another supported CLI, then click Rescan.",
   cliSectionPathHint: "Jika sebuah CLI tidak ada, pastikan direktori bin-nya ada di PATH yang diwarisi Agent Desktop.",
   launching: "Meluncurkan...",

@@ -310,77 +310,8 @@ describe("OAuth credential discovery", () => {
   });
 });
 
-// ─── OpenClaw detector ─────────────────────────────────
 
-describe("checkOpenClawExists", () => {
-  it("ignores an empty .openclaw directory (self-created stub)", async () => {
-    // Mirrors the real-world case where hermes-desktop's own Claw3D settings
-    // helper has mkdirSync'd ~/.openclaw/claw3d/ without writing any files.
-    mkdirSync(join(TEST_DIR, ".openclaw", "claw3d"), { recursive: true });
-    const { checkOpenClawExists } = await import("../src/main/installer");
-    expect(checkOpenClawExists(TEST_DIR)).toEqual({ found: false, path: null });
-  });
 
-  it("detects a populated .openclaw directory", async () => {
-    const dir = join(TEST_DIR, ".openclaw");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "openclaw.json"), "{}");
-    const { checkOpenClawExists } = await import("../src/main/installer");
-    expect(checkOpenClawExists(TEST_DIR)).toEqual({ found: true, path: dir });
-  });
-
-  it("detects files nested under subdirectories", async () => {
-    const dir = join(TEST_DIR, ".openclaw");
-    mkdirSync(join(dir, "skills", "my-skill"), { recursive: true });
-    writeFileSync(join(dir, "skills", "my-skill", "SKILL.md"), "hi");
-    const { checkOpenClawExists } = await import("../src/main/installer");
-    expect(checkOpenClawExists(TEST_DIR)).toEqual({ found: true, path: dir });
-  });
-
-  it("returns not-found when no candidate directory exists", async () => {
-    const { checkOpenClawExists } = await import("../src/main/installer");
-    expect(checkOpenClawExists(TEST_DIR)).toEqual({ found: false, path: null });
-  });
-
-  it("falls back to legacy .clawdbot and .moldbot names", async () => {
-    const dir = join(TEST_DIR, ".clawdbot");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "clawdbot.json"), "{}");
-    const { checkOpenClawExists } = await import("../src/main/installer");
-    expect(checkOpenClawExists(TEST_DIR)).toEqual({ found: true, path: dir });
-  });
-});
-
-describe("OpenClaw WSL handoff helpers", () => {
-  it("builds a WSL install script that installs and onboards OpenClaw", async () => {
-    const { buildOpenClawWslInstallScript } = await import(
-      "../src/main/installer"
-    );
-
-    const script = buildOpenClawWslInstallScript();
-
-    expect(script).toContain("npm install -g openclaw@latest");
-    expect(script).toContain("openclaw onboard --install-daemon");
-    expect(script).toContain("Node.js 22.19+");
-    expect(script).toContain("http://127.0.0.1:18789/v1");
-  });
-
-  it("builds cmd.exe launch args that open a WSL onboarding shell", async () => {
-    const { buildOpenClawWslLaunchArgs } = await import(
-      "../src/main/installer"
-    );
-
-    expect(buildOpenClawWslLaunchArgs("echo hi")).toEqual([
-      "/c",
-      "start",
-      "",
-      "wsl.exe",
-      "bash",
-      "-lc",
-      "echo hi",
-    ]);
-  });
-});
 
 // ─── Backward compatibility checks ─────────────────────
 

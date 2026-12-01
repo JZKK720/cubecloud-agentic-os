@@ -1,4 +1,4 @@
-// gateway runtime adapters (hermes / ironclaw / openclaw / raven) —
+// gateway runtime adapters (hermes / raven) —
 // wraps runtime-registry.ts + hermes.ts gateway lifecycle into the
 // ManagedApp contract.
 //
@@ -31,7 +31,7 @@ import {
   type ManagedAppLifecycle,
 } from "./contract";
 
-type RuntimeProviderId = "hermes" | "openclaw" | "raven";
+type RuntimeProviderId = "hermes" | "raven";
 
 /** Which provider id each gateway adapter wraps.
  *
@@ -41,7 +41,6 @@ type RuntimeProviderId = "hermes" | "openclaw" | "raven";
  *  contract forbids. */
 const GATEWAY_IDS: RuntimeProviderId[] = [
   "hermes",
-  "openclaw",
   "raven",
 ];
 
@@ -55,8 +54,7 @@ export function createGatewayApp(id: RuntimeProviderId): ManagedApp {
     id,
     label,
     // Only Hermes has a local process the console owns (hermes.ts
-    // startGateway/stopGateway). IronClaw (Docker handoff), OpenClaw
-    // (external WSL CLI) and Raven (external harness) are HTTP-only —
+    // startGateway/stopGateway). Raven (external harness) are HTTP-only —
     // the console attaches, it never spawns them (rule 4).
     mode: id === "hermes" ? "local-spawn" : "fabric-attach",
 

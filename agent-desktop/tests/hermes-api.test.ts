@@ -367,7 +367,7 @@ describe("sendMessageViaApi routes to IronClaw", () => {
     expect(normaliseRemoteUrl("http://127.0.0.1:3231/api/health")).toBe(
       "http://127.0.0.1:3231",
     );
-    // /v1 stripping still works (OpenClaw case)
+    // /v1 stripping still works
     expect(normaliseRemoteUrl("http://127.0.0.1:18789/v1")).toBe(
       "http://127.0.0.1:18789",
     );

@@ -21,12 +21,10 @@ export default {
   installLaneWindowsShell: "Windows PowerShell",
   installLaneUnixShell: "WSL / macOS / Linux",
   // V2.10.44 — 連線遠端閘道與 SSH 面板使用。插值會帶入本地化的
-  // 執行環境顯示名稱（例如「Hermes Agent」／「OpenClaw」）。
+  // 執行環境顯示名稱（例如「Hermes Agent」）。
   connectRemotePanelTitle: "連線到遠端閘道",
   connectRemoteSubtitleHermes:
     "當 Agent Desktop 應附加到執行中的 {{runtime}} 閘道而非本機安裝時，請使用現有的執行環境 URL。",
-  connectRemoteSubtitleOpenclaw:
-    "附加到執行中的 {{runtime}} 相容端點，而非本機安裝。Agent Desktop 預期已啟用 OpenClaw HTTP 相容層。",
   runtimeLane: "執行環境通道",
   sshHost: "SSH 主機",
   sshHostPlaceholder: "192.168.1.100 或 myserver.local",
@@ -39,11 +37,8 @@ export default {
   sshKeyPathNote: "(選填 — 預設為 ~/.ssh/id_rsa)",
   sshRemotePort: "遠端執行環境連接埠",
   sshRemotePortNote: "(預設 {{port}})",
-  sshRuntimeOpenclawNote:
-    "{{runtime}} 通常監聽 {{port}} 埠，且必須先啟用其 HTTP 相容層，Agent Desktop 才能附加。",
   sshRuntimeHermesNote:
     "{{runtime}} 通常監聽 {{port}} 埠以供 SSH 附加。",
-  sshSecretOpenclawNote: "(啟用 OpenClaw 驗證時必填)",
   sshSecretHermesNote: "(僅在遠端 Hermes 閘道強制驗證時才需要)",
   testingSshConnection: "正在測試 SSH 連線…",
   connectViaSsh: "透過 SSH 連線",
@@ -80,7 +75,7 @@ export default {
   dockerScanning: "正在掃描 Docker Desktop 中的 {{runtime}} 閘道容器…",
   dockerEmpty:
     "沒有可連線的 {{runtimes}} 容器閘道。請啟動容器並發佈本機連接埠後重新掃描。",
-  localGatewayCopy: "若 localhost 上已有執行中的閘道，Agent Desktop 可直接使用。同時也會探測預設的 OpenClaw 回環連接埠。",
+  localGatewayCopy: "若 localhost 上已有執行中的閘道，Agent Desktop 可直接使用。",
   localGatewayEmpty: "在 {{ports}} 上沒有回應的本機閘道。若無其他可達的閘道，請安裝本機 {{runtime}}。",
   designDials: {
     title: "Design Dials",
@@ -109,6 +104,4 @@ export default {
   connectSshPanelTitle: "透過 SSH 連線",
   connectSshSubtitleHermes:
     "透過 SSH 轉發現有的 {{runtime}} 閘道，無需直接公開已發佈的連接埠。",
-  connectSshSubtitleOpenclaw:
-    "透過 SSH 轉發現有的 {{runtime}} 閘道。遠端閘道必須啟用 HTTP 相容性。",
 } as const;

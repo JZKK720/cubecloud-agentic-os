@@ -52,7 +52,7 @@ export default {
   container: {
     title: "Penemuan kontainer",
     summary:
-      "Pindai Docker Desktop untuk runtime yang berpasangan (OpenClaw, dan penyedia lain yang memublikasikan gateway Docker).",
+      "Pindai Docker Desktop untuk runtime yang berpasangan (penyedia lain yang memublikasikan gateway Docker).",
     sharedHint:
       "Registri yang sama dengan layar penyambutan. Pindai ulang di sini setelah memulai atau menghentikan kontainer.",
     statusLabel: "Status pemindaian Docker",
