@@ -66,7 +66,9 @@ Use this workflow when a request touches any of these surfaces:
 node scripts/v2.10.20-readme-combined-pdf.cjs
 ```
 
-- The script writes intermediate HTML to `.review-extras/pdf-build/combined.html`.
+- The script writes its intermediate HTML to the OS temp directory
+  (`%TEMP%/cubecloud-readme-combined/combined.html`), not the repo, so it can
+  run without tripping gates that walk the working tree.
 - Do not manually edit the PDF.
 
 ### 5. Screenshot / preview sequencing
