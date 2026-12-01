@@ -1,10 +1,8 @@
 export type RuntimeProviderId =
-  | "hermes"
-  | "openclaw"
-  | "raven"
+  | "hermes"  | "raven"
   | "deepseek-harness";
 
-export type TaskOrchestratorId = "hermes" | "openclaw";
+export type TaskOrchestratorId = "hermes";
 
 export type RuntimeProviderRole =
   | "primary-runtime"
@@ -200,33 +198,6 @@ export const RUNTIME_PROVIDER_CATALOG = [
     ],
   },
   {
-    id: "openclaw",
-    displayName: "OpenClaw",
-    role: "gateway-handoff",
-    integrationStatus: "optional",
-    onboardingSurface: "setup",
-    connectionModes: ["local-gateway", "remote-gateway", "ssh-tunnel", "migration-import"],
-    capabilities: {
-      canInstallLocally: true,
-      canAttachToExistingLocalGateway: true,
-      canAttachToRemoteGateway: true,
-      canAttachViaSshTunnel: true,
-      canDiscoverViaDocker: true,
-      canImportExistingState: true,
-      canDiscoverLocalCli: true,
-      exposesChatGateway: true,
-      supportsTaskExecution: true,
-      supportsWorkflowDispatch: true,
-    },
-    preferredTaskOrchestratorIds: ["openclaw"],
-    notes: [
-      "OpenClaw can be attached through its HTTP compatibility surface when the gateway exposes chat completions and models endpoints.",
-      "Agent Desktop can also attach to a remote OpenClaw gateway through the existing SSH tunnel flow when the compatibility endpoint is exposed on the tunneled port.",
-      "Agent Desktop can hand off to WSL-guided OpenClaw onboarding on Windows, but it still does not bundle or silently manage the full OpenClaw runtime for you.",
-      "Do not restore the removed Office or HQ mirror surfaces; keep OpenClaw integration focused on truthful gateway attach, migration, and task adapters.",
-    ],
-  },
-  {
     id: "raven",
     displayName: "Raven",
     role: "primary-runtime",
@@ -273,25 +244,6 @@ export const TASK_ORCHESTRATOR_CATALOG = [
     notes: [
       "Hermes is the native task dispatch backend. The Plans screen's Dispatch button creates tasks via the Hermes CLI kanban subcommand.",
       "The board UI is provided by moo-tasks (agent-native kanban with 14 MCP tools). Hermes dispatch creates the tasks; moo-tasks provides the visual board.",
-    ],
-  },
-  {
-    id: "openclaw",
-    displayName: "OpenClaw task manager",
-    integrationStatus: "optional",
-    integrationMode: "optional-runtime",
-    compatibleRuntimeProviderIds: ["openclaw"],
-    capabilities: {
-      canManageAgents: true,
-      canAssignTasks: true,
-      canDispatchWorkflows: true,
-      canMirrorExternalBacklogs: false,
-      canBridgeExternalHarness: false,
-      canReuseExistingRuntimeConnections: false,
-    },
-    notes: [
-      "Keep this behind an explicit adapter instead of reviving the legacy Office or HQ implementation.",
-      "Only enable it after OpenClaw graduates from migration-only to an optional attachable runtime.",
     ],
   },
 ] as const satisfies readonly TaskOrchestratorDefinition[];
@@ -347,12 +299,6 @@ const DOCKER_DISCOVERY_TARGETS: Record<
     displayName: "Hermes Agent",
     keywords: ["hermes-agent", "hermes_agent", "hermesagent", "hermes"],
     preferredPorts: [8741, 8742, 8281, 3000, 8080],
-  },
-  openclaw: {
-    id: "openclaw",
-    displayName: "OpenClaw",
-    keywords: ["openclaw", "open-claw"],
-    preferredPorts: [18789, 3000, 8080, 8789],
   },
   raven: {
     id: "raven",

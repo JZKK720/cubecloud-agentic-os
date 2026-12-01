@@ -1,4 +1,3 @@
-import { checkOpenClawExists } from "./homer";
 import {
   TASK_ORCHESTRATOR_CATALOG,
   type TaskOrchestratorSnapshot,
@@ -27,28 +26,6 @@ const adapters: readonly TaskOrchestratorAdapter[] = [
           "Hermes is the native task dispatch backend. The Plans screen's Dispatch button creates tasks via the Hermes CLI kanban subcommand.",
         detail:
           "The board UI is provided by moo-tasks (agent-native kanban with 14 MCP tools). Hermes dispatch creates the tasks; moo-tasks provides the visual board.",
-      };
-    },
-  },
-  {
-    id: "openclaw",
-    async getSnapshot(): Promise<TaskOrchestratorSnapshot> {
-      const definition = TASK_ORCHESTRATOR_CATALOG.find(
-        (candidate) => candidate.id === "openclaw",
-      )!;
-      const openclaw = checkOpenClawExists();
-      return {
-        definition,
-        status: openclaw.found ? "optional" : "planned",
-        available: false,
-        detected: openclaw.found,
-        enabled: false,
-        detectedCommand: null,
-        summary: openclaw.found
-          ? `OpenClaw is present at ${openclaw.path}, but its task bridge remains disabled until a real runtime adapter exists.`
-          : "OpenClaw orchestration stays disabled until the optional runtime adapter lands.",
-        detail:
-          "Migration support exists today, but task orchestration will only be enabled after probe, attach, and workflow adapter work is complete.",
       };
     },
   },
