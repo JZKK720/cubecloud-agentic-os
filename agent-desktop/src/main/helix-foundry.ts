@@ -668,6 +668,8 @@ export async function startFoundry(
         "up",
         "-d",
         "--wait",
+        "--pull",
+        "missing",
       ],
       { FOUNDRY_PORT: String(port) },
       COMPOSE_TIMEOUT_MS,

@@ -510,6 +510,7 @@ describe("compose lifecycle — operator-driven, never destructive", () => {
     expect(flat).toContain("compose");
     expect(flat).toContain(" up ");
     expect(flat).toContain("--wait");
+    expect(flat).toContain("--pull missing");
     expect(flat).toContain(COMPOSE);
     // `down` — and especially `down -v` — deletes the secrets volume and with
     // it every stored connector credential. It must never be issued.
