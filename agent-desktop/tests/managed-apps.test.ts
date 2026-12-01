@@ -180,6 +180,8 @@ describe("ManagedApp config-block isolation", () => {
       "kitesurf",
       // Added with the Xerj adapter.
       "xerj",
+      // Stores the last published standalone Helix Foundry site port.
+      "helixFoundry",
     ]);
   });
 

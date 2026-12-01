@@ -35,6 +35,10 @@ import { execFile } from "child_process";
 import { existsSync } from "fs";
 import { createServer } from "net";
 import { join } from "path";
+import {
+  readAppBlock,
+  writeAppBlock,
+} from "./managed-apps/config-blocks";
 
 const WINDOWS_DOCKER_PATH =
   "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe";
@@ -60,6 +64,9 @@ const FOUNDRY_COMPOSE_PROJECTS = [
 
 /** The port the desktop tries first. 3000 is contended; see below. */
 export const FOUNDRY_DEFAULT_PORT = 3000;
+
+/** The REST port the standalone compose file publishes for the desktop. */
+export const FOUNDRY_API_PORT = Number(process.env.FOUNDRY_API_PORT) || 18_081;
 
 /** The services the pinned compose file defines. */
 export const FOUNDRY_SERVICES = [
@@ -245,6 +252,48 @@ function labelOf(row: Record<string, unknown>, key: string): string {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
+function validPort(value: unknown): number | null {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > 65_535
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function extractLoopbackPublishedPort(
+  ports: string,
+  containerPort: number,
+): number | null {
+  for (const segment of ports.split(",")) {
+    const match =
+      /^\s*(?:127\.0\.0\.1|\[::1\]|::1):(\d+)->(\d+)\/tcp\s*$/i.exec(
+        segment,
+      );
+    if (!match || Number(match[2]) !== containerPort) continue;
+    const port = validPort(Number(match[1]));
+    if (port !== null) return port;
+  }
+  return null;
+}
+
+function loopbackUrl(port: number | null): string | null {
+  const safePort = validPort(port);
+  return safePort === null ? null : `http://127.0.0.1:${safePort}`;
+}
+
+export interface HelixFoundryStoredConfig extends Record<string, unknown> {
+  sitePort?: number;
+}
+
+function readStoredStandaloneSitePort(): number | null {
+  const saved = readAppBlock<HelixFoundryStoredConfig>("helixFoundry");
+  return validPort(saved?.sitePort);
+}
+
 export type DockerRunner = (
   args: string[],
   env?: Record<string, string>,
@@ -257,6 +306,8 @@ interface FoundryProjectInspection {
   imagePinned: boolean;
   running: number;
   siteRunning: boolean;
+  sitePort: number | null;
+  apiPort: number | null;
 }
 
 function inspectProject(
@@ -264,14 +315,26 @@ function inspectProject(
   stdout: string,
 ): FoundryProjectInspection {
   const containers: FoundryContainer[] = [];
+  let sitePort: number | null = null;
+  let apiPort: number | null = null;
   for (const row of parsePsRows(stdout)) {
     if (labelOf(row, "com.docker.compose.project") !== project) continue;
+    const service = labelOf(row, "com.docker.compose.service");
+    const state = str(row.State);
     containers.push({
-      service: labelOf(row, "com.docker.compose.service"),
+      service,
       image: str(row.Image),
-      state: str(row.State),
+      state,
       status: str(row.Status),
     });
+    if (state === "running") {
+      if (service === "site" && sitePort === null) {
+        sitePort = extractLoopbackPublishedPort(str(row.Ports), 3000);
+      }
+      if (service === "pod" && apiPort === null) {
+        apiPort = extractLoopbackPublishedPort(str(row.Ports), 8081);
+      }
+    }
   }
   containers.sort((a, b) => a.service.localeCompare(b.service));
 
@@ -286,6 +349,8 @@ function inspectProject(
     running: containers.filter((container) => container.state === "running")
       .length,
     siteRunning: site?.state === "running",
+    sitePort,
+    apiPort,
   };
 }
 
@@ -352,7 +417,7 @@ export async function inspectFoundry(
       return {
         deployment: "joined",
         siteUrl: process.env.FOUNDRY_SITE_URL || null,
-        apiUrl: null,
+        apiUrl: loopbackUrl(FOUNDRY_API_PORT),
         canStart: false,
         canStop: false,
         canOpen: Boolean(process.env.FOUNDRY_SITE_URL),
@@ -453,14 +518,27 @@ export async function inspectFoundry(
   const deployment: FoundryDeployment =
     active.project === FOUNDRY_JOINED_COMPOSE_PROJECT ? "joined" : "standalone";
   const healthy = active.siteRunning && active.imagePinned;
+  const siteUrl =
+    loopbackUrl(
+      active.sitePort ??
+        (deployment === "standalone"
+          ? readStoredStandaloneSitePort()
+          : null),
+    ) ??
+    (deployment === "joined"
+      ? process.env.FOUNDRY_SITE_URL || null
+      : null);
+  const apiUrl = loopbackUrl(
+    active.apiPort ?? (deployment === "standalone" ? FOUNDRY_API_PORT : null),
+  );
 
   return {
     deployment,
-    siteUrl: null,
-    apiUrl: null,
+    siteUrl,
+    apiUrl,
     canStart: false,
     canStop: deployment === "standalone",
-    canOpen: false,
+    canOpen: Boolean(siteUrl),
     knownProjects,
     state: "running",
     project: active.project,
@@ -594,6 +672,7 @@ export async function startFoundry(
       { FOUNDRY_PORT: String(port) },
       COMPOSE_TIMEOUT_MS,
     );
+    writeAppBlock<HelixFoundryStoredConfig>("helixFoundry", { sitePort: port });
   } catch (error) {
     const err = error as Error & { stderr?: string };
     // stderr carries compose's own reason; error.message only names the command.
@@ -661,18 +740,6 @@ export async function stopFoundry(
 // The token never leaves this module: it is not logged, not put in an error
 // message, and not returned in any shape the renderer sees.
 
-/** The REST port the compose file publishes for the desktop. */
-/**
- * The REST port the desktop reads Foundry on.
- *
- * In the joined stack the console runs inside Foundry's `pod` network
- * namespace, where the API is plain loopback `:8081` — no published port is
- * needed, because both processes share one netns. Standalone (console on the
- * host, Foundry in its own compose project) the pod publishes the API on
- * 18081, so that stays the default and the joined stack overrides it with
- * FOUNDRY_API_PORT=8081.
- */
-export const FOUNDRY_API_PORT = Number(process.env.FOUNDRY_API_PORT) || 18_081;
 const FOUNDRY_API_HOST = process.env.FOUNDRY_API_HOST || "127.0.0.1";
 const API_TIMEOUT_MS = 10_000;
 
@@ -681,9 +748,10 @@ export interface FoundryWorkspaceSummary {
   role: string;
 }
 
-/** The owner's token, read out of the site container. Never cached to disk. */
+/** The owner's token, read out of the selected site's mounted secret. */
 export async function readSiteToken(
   runner: DockerRunner = runDocker,
+  project?: string,
 ): Promise<string | null> {
   // In the joined stack the console runs *inside* Foundry's network namespace
   // and has no docker CLI, so `docker exec` is not available. There the
@@ -700,10 +768,29 @@ export async function readSiteToken(
     }
   }
 
+  let activeProject = project?.trim() || null;
+  if (!activeProject) {
+    const found = await inspectFoundry(runner);
+    if (
+      found.state !== "running" ||
+      (found.deployment !== "standalone" && found.deployment !== "joined")
+    ) {
+      return null;
+    }
+    activeProject = found.project;
+  }
+
+  if (
+    activeProject !== FOUNDRY_COMPOSE_PROJECT &&
+    activeProject !== FOUNDRY_JOINED_COMPOSE_PROJECT
+  ) {
+    return null;
+  }
+
   try {
     const out = await runner([
       "exec",
-      "cubecloud-foundry-site-1",
+      `${activeProject}-site-1`,
       "cat",
       "/secrets/site-token",
     ]);

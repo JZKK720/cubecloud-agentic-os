@@ -16,8 +16,18 @@
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import os from "node:os";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const configBlocks = vi.hoisted(() => ({
+  readAppBlock: vi.fn(),
+  writeAppBlock: vi.fn(),
+}));
+
+vi.mock("../src/main/managed-apps/config-blocks", () => configBlocks);
+
 import {
   inspectFoundry,
   startFoundry,
@@ -42,6 +52,7 @@ function psRow(
   image: string,
   state = "running",
   project = STANDALONE_PROJECT,
+  ports = "",
 ) {
   return JSON.stringify({
     ID: `id-${service}`,
@@ -49,6 +60,7 @@ function psRow(
     Image: image,
     State: state,
     Status: state === "running" ? "Up 2 minutes (healthy)" : "Exited (0) 5 minutes ago",
+    Ports: ports,
     Labels: `com.docker.compose.project=${project},com.docker.compose.service=${service}`,
   });
 }
@@ -71,6 +83,12 @@ function fakeDockerProjects(rowsByProject: Record<string, string>): DockerRunner
 
 const dockerMissing = () =>
   Object.assign(new Error("spawn docker ENOENT"), { code: "ENOENT" });
+
+beforeEach(() => {
+  configBlocks.readAppBlock.mockReset();
+  configBlocks.readAppBlock.mockReturnValue(null);
+  configBlocks.writeAppBlock.mockReset();
+});
 
 describe("inspectFoundry — Docker is the source of truth", () => {
   it("reports no-docker, and does not throw, when docker is not installed", async () => {
@@ -104,6 +122,52 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     expect(found.deployment).toBe("standalone");
   });
 
+  it("recovers loopback site and API URLs from published ports", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: [
+        psRow(
+          "site",
+          FOUNDRY_SITE_IMAGE,
+          "running",
+          STANDALONE_PROJECT,
+          "0.0.0.0:3901->3000/tcp, 127.0.0.1:3900->3000/tcp",
+        ),
+        psRow(
+          "pod",
+          "registry.k8s.io/pause:3.10",
+          "running",
+          STANDALONE_PROJECT,
+          "127.0.0.1:18081->8081/tcp",
+        ),
+      ].join("\n"),
+    });
+
+    const found = await inspectFoundry(runner);
+
+    expect(found.siteUrl).toBe("http://127.0.0.1:3900");
+    expect(found.apiUrl).toBe("http://127.0.0.1:18081");
+    expect(found.canOpen).toBe(true);
+    expect(configBlocks.writeAppBlock).not.toHaveBeenCalled();
+  });
+
+  it("uses only a loopback site binding and otherwise falls back to the saved port", async () => {
+    configBlocks.readAppBlock.mockReturnValue({ sitePort: 3902 });
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "running",
+        STANDALONE_PROJECT,
+        "0.0.0.0:3900->3000/tcp",
+      ),
+    });
+
+    const found = await inspectFoundry(runner);
+
+    expect(found.siteUrl).toBe("http://127.0.0.1:3902");
+    expect(configBlocks.writeAppBlock).not.toHaveBeenCalled();
+  });
+
   it("selects a running joined project", async () => {
     const runner = fakeDockerProjects({
       [JOINED_PROJECT]: psRow(
@@ -116,6 +180,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     const found = await inspectFoundry(runner);
     expect(found.project).toBe(JOINED_PROJECT);
     expect(found.deployment).toBe("joined");
+    expect(found.apiUrl).toBeNull();
   });
 
   it("selects a running standalone project despite stopped joined residue", async () => {
@@ -453,6 +518,9 @@ describe("compose lifecycle — operator-driven, never destructive", () => {
     // Probing a port without telling compose starts the site on the default
     // while the UI reports the probed one.
     expect(calls[0]!.env?.FOUNDRY_PORT).toBe("3001");
+    expect(configBlocks.writeAppBlock).toHaveBeenCalledWith("helixFoundry", {
+      sitePort: 3001,
+    });
   });
 
   it("stops with `compose stop`, which keeps volumes and credentials", async () => {
@@ -586,24 +654,66 @@ describe("data access — the REST read path", () => {
 
   it("refuses a token shorter than the 32-byte minimum", async () => {
     const runner: DockerRunner = async () => "short\n";
-    expect(await readSiteToken(runner)).toBeNull();
+    expect(await readSiteToken(runner, STANDALONE_PROJECT)).toBeNull();
   });
 
-  it("returns the token when the site container yields one", async () => {
+  it("reads the standalone token from the standalone site container", async () => {
     const runner: DockerRunner = async (args) => {
       // It must read the site container's own mount, not a new volume.
       expect(args).toContain("cubecloud-foundry-site-1");
       expect(args).toContain("/secrets/site-token");
       return `${TOKEN}\n`;
     };
+    expect(await readSiteToken(runner, STANDALONE_PROJECT)).toBe(TOKEN);
+  });
+
+  it("reads the joined token from the joined site container", async () => {
+    const runner: DockerRunner = async (args) => {
+      expect(args).toContain("cubecloud-stack-site-1");
+      expect(args).toContain("/secrets/site-token");
+      return `${TOKEN}\n`;
+    };
+    expect(await readSiteToken(runner, JOINED_PROJECT)).toBe(TOKEN);
+  });
+
+  it("discovers the active project before reading its token", async () => {
+    const runner: DockerRunner = async (args) => {
+      if (args[0] === "ps") {
+        const prefix = "label=com.docker.compose.project=";
+        const filter = args.find((arg) => arg.startsWith(prefix));
+        const project = filter?.slice(prefix.length);
+        return project === JOINED_PROJECT
+          ? psRow("site", FOUNDRY_SITE_IMAGE, "running", JOINED_PROJECT)
+          : "";
+      }
+      expect(args).toContain("cubecloud-stack-site-1");
+      return `${TOKEN}\n`;
+    };
+
     expect(await readSiteToken(runner)).toBe(TOKEN);
+  });
+
+  it("gives FOUNDRY_TOKEN_FILE precedence without calling Docker", async () => {
+    const tokenFile = join(__dirname, "helix-foundry.test.ts");
+    const saved = process.env.FOUNDRY_TOKEN_FILE;
+    process.env.FOUNDRY_TOKEN_FILE = tokenFile;
+    const runner = vi.fn<DockerRunner>();
+    try {
+      expect(await readSiteToken(runner, JOINED_PROJECT)).toBe(
+        readFileSync(tokenFile, "utf-8").trim(),
+      );
+      expect(runner).not.toHaveBeenCalled();
+    } finally {
+      if (saved === undefined) delete process.env.FOUNDRY_TOKEN_FILE;
+      else process.env.FOUNDRY_TOKEN_FILE = saved;
+    }
   });
 
   it("never throws when the container cannot be read", async () => {
     const runner: DockerRunner = async () => {
       throw new Error("no such container");
     };
-    expect(await readSiteToken(runner)).toBeNull();
+    expect(await readSiteToken(runner, STANDALONE_PROJECT)).toBeNull();
   });
 
   it("maps a 401 to `unauthenticated`, not a generic failure", async () => {
