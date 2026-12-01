@@ -86,6 +86,7 @@ services:
     image: registry.k8s.io/pause:3.10
     ports:
       - "127.0.0.1:8333:8333"
+      - "127.0.0.1:18081:8081"
       # The console listens inside this namespace (it joins `service:pod`), so
       # its port has to be published here — a service that borrows a netns
       # cannot publish ports of its own. 6770 is the kernel's own default.
@@ -236,6 +237,7 @@ services:
       CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
       # Loopback inside the shared netns — the port the pod used to publish.
       FOUNDRY_API_PORT: "8081"
+      FOUNDRY_SITE_URL: http://127.0.0.1:${FOUNDRY_PORT:-3900}
       # The console cannot `docker exec` (no docker CLI in this image), so the
       # token comes straight off the mounted secrets volume. The console runs
       # as the site's group so it may read the file.
