@@ -650,7 +650,7 @@ function Layout({
 
         {visitedViews.has("xerj") && (
           <div style={paneStyle("xerj")}>
-            <Xerj />
+            <Xerj onOpenMcp={() => goTo("mcp")} />
           </div>
         )}
 

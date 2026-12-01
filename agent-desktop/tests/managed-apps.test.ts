@@ -79,6 +79,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   desktopConfigState.value = {};
+  vi.mocked(fetch).mockReset();
+  vi.mocked(fetch).mockRejectedValue(new TypeError("fetch failed"));
 });
 import { createManagedAppRegistry, EXPECTED_MANAGED_APP_IDS } from "../src/main/managed-apps/registry";
 import { writeAppBlock, readAppBlock, MANAGED_APP_CONFIG_BLOCKS } from "../src/main/managed-apps/config-blocks";
@@ -368,6 +370,116 @@ describe("Xerj public config", () => {
     expect(cleared.config?.authConfigured).toBe(false);
     expect(loadXerjAppConfig().authHeader).toBeNull();
     expect(JSON.stringify(cleared)).not.toContain(secret);
+  });
+});
+
+describe("Xerj configured probe", () => {
+  function probeResponse(url: string, version = "8.15.2"): Response {
+    const body = url.endsWith("/_cluster/health")
+      ? { status: "green" }
+      : url.includes("/_cat/indices")
+        ? [{ index: "docs" }]
+        : { version: { number: version } };
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  it("uses the saved normalized origin and auth when no origin is provided", async () => {
+    const secret = "ApiKey configured-secret";
+    const sentRequests: Array<{ url: string; authorization: string | null }> = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      sentRequests.push({
+        url: String(input),
+        authorization: new Headers(init?.headers).get("authorization"),
+      });
+      return probeResponse(String(input));
+    });
+
+    const { probeXerjConfigured, saveXerjPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    expect(
+      saveXerjPublicConfig({
+        baseUrl: "https://xerj.example.test:9443/",
+        authHeader: secret,
+      }).ok,
+    ).toBe(true);
+
+    const result = await probeXerjConfigured(undefined);
+
+    expect(sentRequests).toEqual([
+      {
+        url: "https://xerj.example.test:9443",
+        authorization: secret,
+      },
+      {
+        url: "https://xerj.example.test:9443/_cluster/health",
+        authorization: secret,
+      },
+      {
+        url: "https://xerj.example.test:9443/_cat/indices?format=json",
+        authorization: secret,
+      },
+    ]);
+    expect(result.reachable).toBe(true);
+    expect(result).not.toHaveProperty("authHeader");
+    expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
+  it("does not attach or return a stored secret on another origin", async () => {
+    const secret = "ApiKey never-forward-this";
+    const sentHeaders: Array<string | null> = [];
+    desktopConfigState.value = {
+      xerj: {
+        baseUrl: "https://xerj.example.test:9443",
+        authHeader: secret,
+      },
+    };
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      sentHeaders.push(new Headers(init?.headers).get("authorization"));
+      return probeResponse(String(input), secret);
+    });
+
+    const { probeXerjConfigured } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const result = await probeXerjConfigured(
+      "https://other.example.test:9443",
+    );
+
+    expect(sentHeaders).toEqual([null, null, null]);
+    expect(result).not.toHaveProperty("authHeader");
+    expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
+  it("uses only an explicit replacement on another origin", async () => {
+    const storedSecret = "ApiKey stored-secret";
+    const replacement = "Bearer entered-replacement";
+    const sentHeaders: Array<string | null> = [];
+    desktopConfigState.value = {
+      xerj: {
+        baseUrl: "https://xerj.example.test:9443",
+        authHeader: storedSecret,
+      },
+    };
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      sentHeaders.push(new Headers(init?.headers).get("authorization"));
+      return probeResponse(String(input), replacement);
+    });
+
+    const { probeXerjConfigured } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const result = await probeXerjConfigured(
+      "https://other.example.test:9443",
+      { authHeader: replacement },
+    );
+
+    expect(sentHeaders).toEqual([replacement, replacement, replacement]);
+    expect(JSON.stringify(result)).not.toContain(storedSecret);
+    expect(JSON.stringify(result)).not.toContain(replacement);
   });
 });
 

@@ -75,6 +75,7 @@ describe("New IPC handlers from v0.8/v0.9 features", () => {
     "discover-memory-providers",
     "helix-foundry-start",
     "helix-foundry-stop",
+    "xerj-probe-configured",
     "xerj-config-read",
     "xerj-config-save",
   ];
@@ -103,7 +104,7 @@ describe("XERJ config IPC boundary", () => {
 
   it("uses the shared validator in the kernel bridge", () => {
     expect(genericBridgeSrc).toMatch(
-      /import \{\s*validateXerjConfigPatchInput,[\s\S]*?\} from "\.\.\/src\/main\/managed-apps\/tools\.ts";/,
+      /import \{[\s\S]*?validateXerjConfigPatchInput,[\s\S]*?\} from "\.\.\/src\/main\/managed-apps\/tools\.ts";/,
     );
     expect(genericBridgeSrc).toContain(
       "const patch = validateXerjConfigPatchInput(args[0]);",
@@ -117,14 +118,32 @@ describe("XERJ config IPC boundary", () => {
     expect(xerjToolsSrc).toMatch(
       /export function validateXerjConfigPatchInput\([\s\S]*?\): XerjConfigPatch/,
     );
-    expect(xerjToolsSrc).toContain(
-      'new Set(["baseUrl", "authHeader", "clearAuth"])',
+    expect(xerjToolsSrc).toMatch(
+      /validateXerjConfiguredProbeOptionsInput\([\s\S]*?key !== "authHeader"/,
     );
     expect(xerjToolsSrc).toMatch(
       /typeof patch\.baseUrl !== "string"[\s\S]*?typeof patch\.authHeader !== "string"[\s\S]*?typeof patch\.clearAuth !== "boolean"/,
     );
     expect(indexSrc).not.toMatch(
       /function\s+validateXerj(?:Config)?PatchInput/,
+    );
+  });
+
+  it("routes configured probes through the secret-safe main and kernel helpers", () => {
+    expect(indexSrc).toMatch(
+      /ipcMain\.handle\(\s*"xerj-probe-configured",[\s\S]*?probeXerjConfigured\([\s\S]*?validateXerjConfiguredProbeOptionsInput\(options\)/,
+    );
+    expect(genericBridgeSrc).toContain(
+      'case "xerj-probe-configured":',
+    );
+    expect(genericBridgeSrc).toMatch(
+      /validateXerjConfiguredProbeOptionsInput\(args\[1\]\)[\s\S]*?tools\.probeXerjConfigured/,
+    );
+    expect(xerjToolsSrc).toContain(
+      'new Set(["baseUrl", "authHeader", "clearAuth"])',
+    );
+    expect(xerjToolsSrc).toMatch(
+      /export async function probeXerjConfigured\([\s\S]*?loadXerjAppConfig\(\)[\s\S]*?normalizeXerjBaseUrl\(/,
     );
   });
 });

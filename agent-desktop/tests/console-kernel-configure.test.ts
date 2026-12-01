@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -149,6 +149,52 @@ describe("Tier-A configure verbs are bridged, not stubbed", () => {
 
     const { readEnv } = await import("../src/main/config");
     expect(readEnv().KERNEL_CONFIGURE_PROOF).toBe("written");
+  });
+});
+
+describe("XERJ configured probe bridge", () => {
+  it("does not forward or return the stored authorization on another origin", async () => {
+    const storedSecret = "ApiKey kernel-must-not-forward";
+    const sentHeaders: Array<string | null> = [];
+    const tools = await import("../src/main/managed-apps/tools");
+    expect(
+      tools.saveXerjPublicConfig({
+        baseUrl: "https://xerj.example.test:9443",
+        authHeader: storedSecret,
+      }).ok,
+    ).toBe(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: unknown, init?: RequestInit) => {
+        sentHeaders.push(
+          new Headers(init?.headers).get("authorization"),
+        );
+        const url = String(input);
+        const body = url.endsWith("/_cluster/health")
+          ? { status: "green" }
+          : url.includes("/_cat/indices")
+            ? []
+            : { version: { number: storedSecret } };
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+
+    try {
+      const registry = await seededRegistry();
+      const result = await registry.call("xerjProbeConfigured", [
+        "https://other.example.test:9443",
+      ]);
+
+      expect(sentHeaders).toEqual([null, null, null]);
+      expect(JSON.stringify(result)).not.toContain(storedSecret);
+      expect(result).not.toHaveProperty("authHeader");
+    } finally {
+      vi.unstubAllGlobals();
+      tools.saveXerjPublicConfig({ clearAuth: true });
+    }
   });
 });
 

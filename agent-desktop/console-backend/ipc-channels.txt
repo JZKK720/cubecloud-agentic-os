@@ -130,6 +130,8 @@ headroom-sidecar-stop
 headroom-stats
 helix-foundry-inspect
 helix-foundry-inventory
+helix-foundry-start
+helix-foundry-stop
 inspect-install-target
 install-skill
 install-update
@@ -307,3 +309,4 @@ write-user-profile
 xerj-config-read
 xerj-config-save
 xerj-probe
+xerj-probe-configured

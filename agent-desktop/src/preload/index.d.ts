@@ -10,9 +10,11 @@ import type {
   TaskOrchestratorSnapshot,
 } from "../shared/runtime-orchestration";
 import type {
+  XerjConfiguredProbeOptions,
   XerjConfigPatch,
   XerjPublicConfig,
 } from "../main/managed-apps/tools";
+import type { XerjProbeResult } from "../main/xerj-probe";
 
 interface ElectronAPI {
   process: {
@@ -1841,6 +1843,10 @@ interface HermesAPI {
     error?: string;
   }>;
   // XERJ probe — managed search/index surface.
+  xerjProbeConfigured: (
+    rawUrl?: string | null,
+    options?: XerjConfiguredProbeOptions,
+  ) => Promise<XerjProbeResult>;
   xerjProbe: (
     rawUrl?: string | null,
     options?: { authHeader?: string | null },

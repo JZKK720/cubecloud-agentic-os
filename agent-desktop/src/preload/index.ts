@@ -16,9 +16,11 @@ import type { WeknoraProbeResult } from "../main/weknora-probe";
 import type { OpenVikingProbeResult } from "../main/openviking-probe";
 import type { AgentPromotionResult } from "../main/agent-bundle-compiler";
 import type {
+  XerjConfiguredProbeOptions,
   XerjConfigPatch,
   XerjPublicConfig,
 } from "../main/managed-apps/tools";
+import type { XerjProbeResult } from "../main/xerj-probe";
 import type { ProvisionResult } from "../main/cubecloud-agent-config";
 import type {
   GovernanceSurfacesResult,
@@ -1694,6 +1696,11 @@ const hermesAPI = {
   }> => ipcRenderer.invoke("xerj-config-save", patch),
 
   // XERJ probe — managed search/index surface.
+  xerjProbeConfigured: (
+    rawUrl?: string | null,
+    options?: XerjConfiguredProbeOptions,
+  ): Promise<XerjProbeResult> =>
+    ipcRenderer.invoke("xerj-probe-configured", rawUrl, options),
   xerjProbe: (
     rawUrl?: string | null,
     options?: { authHeader?: string | null },

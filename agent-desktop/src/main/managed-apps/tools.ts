@@ -48,6 +48,7 @@ import {
   normalizeXerjBaseUrl,
   probeXerj,
   XERJ_DEFAULT_URL,
+  type XerjProbeOptions,
   type XerjProbeResult,
 } from "../xerj-probe";
 import {
@@ -92,6 +93,42 @@ export interface XerjConfigPatch {
   baseUrl?: string;
   authHeader?: string;
   clearAuth?: boolean;
+}
+
+export type XerjConfiguredProbeOptions = XerjProbeOptions;
+
+export function validateXerjConfiguredProbeOptionsInput(
+  input: unknown,
+): XerjConfiguredProbeOptions {
+  if (input === undefined || input === null) return {};
+  if (
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    (Object.getPrototypeOf(input) !== Object.prototype &&
+      Object.getPrototypeOf(input) !== null)
+  ) {
+    throw new TypeError("XERJ probe options must be an object");
+  }
+
+  const options = input as Record<string, unknown>;
+  if (
+    Reflect.ownKeys(options).some(
+      (key) => typeof key !== "string" || key !== "authHeader",
+    )
+  ) {
+    throw new TypeError("XERJ probe options contains unsupported fields");
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(options, "authHeader") &&
+    options.authHeader !== null &&
+    typeof options.authHeader !== "string"
+  ) {
+    throw new TypeError("XERJ authorization header must be a string or null");
+  }
+
+  return Object.prototype.hasOwnProperty.call(options, "authHeader")
+    ? { authHeader: options.authHeader as string | null }
+    : {};
 }
 
 export function validateXerjConfigPatchInput(
@@ -191,6 +228,62 @@ function toXerjPublicConfig(config: XerjAppConfig): XerjPublicConfig {
 
 export function readXerjPublicConfig(): XerjPublicConfig {
   return toXerjPublicConfig(loadXerjAppConfig());
+}
+
+function redactXerjProbeResult(
+  result: XerjProbeResult,
+  secrets: Array<string | null | undefined>,
+): XerjProbeResult {
+  const values = [
+    ...new Set(
+      secrets.filter(
+        (secret): secret is string =>
+          typeof secret === "string" && secret.length > 0,
+      ),
+    ),
+  ];
+  if (values.length === 0) return result;
+
+  const redact = (value: string): string =>
+    values.reduce(
+      (safe, secret) => safe.split(secret).join("[redacted]"),
+      value,
+    );
+  const redactNullable = (value: string | null): string | null =>
+    value === null ? null : redact(value);
+
+  return {
+    ...result,
+    baseUrl: redact(result.baseUrl),
+    version: redactNullable(result.version),
+    clusterStatus: redactNullable(result.clusterStatus),
+    indexCount: result.indexCount,
+    authNote: redactNullable(result.authNote),
+    error: redactNullable(result.error),
+    scannedAt: redact(result.scannedAt),
+  };
+}
+
+export async function probeXerjConfigured(
+  rawBaseUrl: string | null | undefined,
+  options: XerjConfiguredProbeOptions = {},
+): Promise<XerjProbeResult> {
+  const config = loadXerjAppConfig();
+  const baseUrl =
+    normalizeXerjBaseUrl(rawBaseUrl ?? config.baseUrl) ?? XERJ_DEFAULT_URL;
+  const configuredBaseUrl = normalizeXerjBaseUrl(config.baseUrl);
+  const hasReplacement = Object.prototype.hasOwnProperty.call(
+    options,
+    "authHeader",
+  );
+  const authHeader = hasReplacement
+    ? (options.authHeader ?? null)
+    : configuredBaseUrl !== null && baseUrl === configuredBaseUrl
+      ? config.authHeader
+      : null;
+
+  const result = await probeXerj(baseUrl, { authHeader });
+  return redactXerjProbeResult(result, [config.authHeader, authHeader]);
 }
 
 export function saveXerjPublicConfig(

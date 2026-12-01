@@ -239,8 +239,10 @@ import {
 } from "./helix-foundry";
 import { createHelixFoundryApp } from "./managed-apps/helix-foundry";
 import {
+  probeXerjConfigured,
   readXerjPublicConfig,
   saveXerjPublicConfig,
+  validateXerjConfiguredProbeOptionsInput,
   validateXerjConfigPatchInput,
 } from "./managed-apps/tools";
 import {
@@ -3014,6 +3016,18 @@ function setupIPC(): void {
       rawUrl?: string | null,
       options?: XerjProbeOptions,
     ): Promise<XerjProbeResult> => probeXerj(rawUrl ?? null, options ?? {}),
+  );
+  ipcMain.handle(
+    "xerj-probe-configured",
+    async (
+      _event,
+      rawUrl?: string | null,
+      options?: unknown,
+    ): Promise<XerjProbeResult> =>
+      probeXerjConfigured(
+        rawUrl ?? null,
+        validateXerjConfiguredProbeOptionsInput(options),
+      ),
   );
   ipcMain.handle("xerj-config-read", () => readXerjPublicConfig());
   ipcMain.handle(

@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-01T16:57:46.993Z",
+  "generatedAt": "2026-12-01T17:58:31.284Z",
   "totals": {
-    "handlers": 313,
-    "delegate": 220,
+    "handlers": 314,
+    "delegate": 219,
     "desktopOnly": 11,
-    "manual": 82
+    "manual": 84
   },
   "entries": [
     {
@@ -1595,6 +1595,14 @@
       "sshDegrade": false
     },
     {
+      "channel": "xerj-probe-configured",
+      "kind": "manual",
+      "calledFns": [
+        "probeXerjConfigured",
+        "validateXerjConfiguredProbeOptionsInput"
+      ]
+    },
+    {
       "channel": "xerj-config-read",
       "kind": "delegate",
       "fn": "readXerjPublicConfig",
@@ -1603,10 +1611,11 @@
     },
     {
       "channel": "xerj-config-save",
-      "kind": "delegate",
-      "fn": "saveXerjPublicConfig",
-      "module": "./managed-apps/tools",
-      "sshDegrade": false
+      "kind": "manual",
+      "calledFns": [
+        "saveXerjPublicConfig",
+        "validateXerjConfigPatchInput"
+      ]
     },
     {
       "channel": "weknora-probe",

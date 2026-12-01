@@ -95,7 +95,9 @@ describe("New APIs from v0.8/v0.9 features", () => {
 
   it("has XERJ probe API", () => {
     expect(preloadMethods).toContain("xerjProbe");
+    expect(preloadMethods).toContain("xerjProbeConfigured");
     expect(typeMethods).toContain("xerjProbe");
+    expect(typeMethods).toContain("xerjProbeConfigured");
   });
 
   it("has XERJ config APIs", () => {

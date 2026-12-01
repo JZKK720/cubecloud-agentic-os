@@ -74,6 +74,18 @@ describe("generated console-backend artifacts are not stale", () => {
     }
   });
 
+  it("records the configured XERJ probe route", () => {
+    const map = committed("generated-route-map.json");
+    const entry = (map.methods as any[]).find(
+      (method) => method.name === "xerjProbeConfigured",
+    );
+    expect(entry).toEqual({
+      name: "xerjProbeConfigured",
+      channel: "xerj-probe-configured",
+      kind: "invoke",
+    });
+  });
+
   it("dispatch-table.json has an entry for every generated kernel channel", () => {
     const map = committed("generated-route-map.json");
     const table = committed("dispatch-table.json");

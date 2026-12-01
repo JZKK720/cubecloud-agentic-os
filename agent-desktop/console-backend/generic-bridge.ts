@@ -41,7 +41,9 @@ import type {
   HeadroomStats,
 } from "../src/main/headroom.ts";
 import {
+  validateXerjConfiguredProbeOptionsInput,
   validateXerjConfigPatchInput,
+  type XerjConfiguredProbeOptions,
   type XerjConfigPatch,
   type XerjPublicConfig,
 } from "../src/main/managed-apps/tools.ts";
@@ -903,6 +905,18 @@ function manualHandler(
       return async () => {
         const tools = await importMain("./managed-apps/tools");
         return (tools.readXerjPublicConfig as () => XerjPublicConfig)();
+      };
+    case "xerj-probe-configured":
+      return async (args: unknown[]) => {
+        const options = validateXerjConfiguredProbeOptionsInput(args[1]);
+        const tools = await importMain("./managed-apps/tools");
+        return (tools.probeXerjConfigured as (
+          rawBaseUrl: string | null,
+          value: XerjConfiguredProbeOptions,
+        ) => Promise<unknown>)(
+          typeof args[0] === "string" ? args[0] : null,
+          options,
+        );
       };
     case "xerj-config-save":
       return async (args: unknown[]) => {
