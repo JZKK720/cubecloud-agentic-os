@@ -20,9 +20,11 @@ describe("xerj probe", () => {
     vi.restoreAllMocks();
   });
 
-  it("reachable endpoint returns cluster and index inventory", async () => {
-    fetchMock.mockImplementation(async (input: unknown) => {
+  it("allows an authenticated loopback HTTP request", async () => {
+    const authorizations: Array<string | null> = [];
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
       const url = String(input);
+      authorizations.push(new Headers(init?.headers).get("authorization"));
       if (url === "http://127.0.0.1:9200") {
         return jsonResponse({ version: { number: "1.0.0-rc.100" } });
       }
@@ -45,6 +47,79 @@ describe("xerj probe", () => {
     expect(result.clusterStatus).toBe("green");
     expect(result.indexCount).toBe(2);
     expect(result.error).toBeNull();
+    expect(authorizations).toEqual(["ApiKey test", "ApiKey test", "ApiKey test"]);
+  });
+
+  it("blocks an authenticated remote-HTTP request before fetching", async () => {
+    const authHeader = "ApiKey remote-secret";
+    const { probeXerj } = await import("../src/main/xerj-probe");
+
+    const result = await probeXerj("http://xerj.example.test:9200", {
+      authHeader,
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      reachable: false,
+      baseUrl: "http://xerj.example.test:9200",
+      version: null,
+      clusterStatus: null,
+      indexCount: null,
+      authNote: null,
+      error: "XERJ authorization headers require HTTPS or a loopback HTTP origin",
+      scannedAt: expect.any(String),
+    });
+    expect(JSON.stringify(result)).not.toContain(authHeader);
+  });
+
+  it("allows an unauthenticated remote-HTTP request", async () => {
+    const authorizations: Array<string | null> = [];
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      authorizations.push(new Headers(init?.headers).get("authorization"));
+      if (url.endsWith("/_cluster/health")) {
+        return jsonResponse({ status: "green" });
+      }
+      if (url.includes("/_cat/indices")) {
+        return jsonResponse([{ index: "docs" }]);
+      }
+      return jsonResponse({ version: { number: "1.0.0" } });
+    });
+    const { probeXerj } = await import("../src/main/xerj-probe");
+
+    const result = await probeXerj("http://xerj.example.test:9200");
+
+    expect(result.reachable).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(authorizations).toEqual([null, null, null]);
+  });
+
+  it("allows an authenticated HTTPS request", async () => {
+    const authorizations: Array<string | null> = [];
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      authorizations.push(new Headers(init?.headers).get("authorization"));
+      if (url.endsWith("/_cluster/health")) {
+        return jsonResponse({ status: "green" });
+      }
+      if (url.includes("/_cat/indices")) {
+        return jsonResponse([{ index: "docs" }]);
+      }
+      return jsonResponse({ version: { number: "1.0.0" } });
+    });
+    const { probeXerj } = await import("../src/main/xerj-probe");
+
+    const result = await probeXerj("https://xerj.example.test:9443", {
+      authHeader: "Bearer secure-token",
+    });
+
+    expect(result.reachable).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(authorizations).toEqual([
+      "Bearer secure-token",
+      "Bearer secure-token",
+      "Bearer secure-token",
+    ]);
   });
 
   it("auth failure on inventory degrades with auth note", async () => {

@@ -45,6 +45,7 @@ import {
 } from "../browser-harness";
 import { probeLaya } from "../laya-probe";
 import {
+  allowsXerjAuthorizationHeader,
   normalizeXerjBaseUrl,
   probeXerj,
   XERJ_DEFAULT_URL,
@@ -230,34 +231,6 @@ export function readXerjPublicConfig(): XerjPublicConfig {
   return toXerjPublicConfig(loadXerjAppConfig());
 }
 
-function permitsXerjAuthorizationHeader(baseUrl: string): boolean {
-  const parsed = new URL(baseUrl);
-  if (parsed.protocol === "https:") return true;
-  if (parsed.protocol !== "http:") return false;
-
-  const hostname = parsed.hostname.toLowerCase();
-  if (
-    hostname === "localhost" ||
-    hostname === "[::1]" ||
-    hostname === "::1"
-  ) {
-    return true;
-  }
-
-  const octets = hostname.split(".");
-  if (octets.length !== 4 || octets[0] !== "127") return false;
-  return octets.slice(1).every((part) => {
-    if (
-      part.length === 0 ||
-      ![...part].every((character) => character >= "0" && character <= "9")
-    ) {
-      return false;
-    }
-    const octet = Number(part);
-    return octet >= 0 && octet <= 255;
-  });
-}
-
 function redactXerjProbeResult(
   result: XerjProbeResult,
   secrets: Array<string | null | undefined>,
@@ -387,7 +360,7 @@ export function saveXerjPublicConfig(
 
   if (
     Boolean(authHeader?.trim()) &&
-    !permitsXerjAuthorizationHeader(baseUrl)
+    !allowsXerjAuthorizationHeader(baseUrl)
   ) {
     return {
       ok: false,

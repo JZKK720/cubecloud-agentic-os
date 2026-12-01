@@ -40,6 +40,40 @@ export function normalizeXerjBaseUrl(raw: string | null | undefined): string | n
   }
 }
 
+export function allowsXerjAuthorizationHeader(baseUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol === "https:") return true;
+  if (parsed.protocol !== "http:") return false;
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    hostname === "localhost" ||
+    hostname === "[::1]" ||
+    hostname === "::1"
+  ) {
+    return true;
+  }
+
+  const octets = hostname.split(".");
+  if (octets.length !== 4 || octets[0] !== "127") return false;
+  return octets.slice(1).every((part) => {
+    if (
+      part.length === 0 ||
+      ![...part].every((character) => character >= "0" && character <= "9")
+    ) {
+      return false;
+    }
+    const octet = Number(part);
+    return octet >= 0 && octet <= 255;
+  });
+}
+
 function withTimeoutRace<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(
@@ -102,6 +136,23 @@ export async function probeXerj(
 ): Promise<XerjProbeResult> {
   const baseUrl = normalizeXerjBaseUrl(rawBaseUrl) ?? XERJ_DEFAULT_URL;
   const scannedAt = new Date().toISOString();
+
+  if (
+    options.authHeader &&
+    !allowsXerjAuthorizationHeader(baseUrl)
+  ) {
+    return {
+      reachable: false,
+      baseUrl,
+      version: null,
+      clusterStatus: null,
+      indexCount: null,
+      authNote: null,
+      error:
+        "XERJ authorization headers require HTTPS or a loopback HTTP origin",
+      scannedAt,
+    };
+  }
 
   const headers: Record<string, string> = { accept: "application/json" };
   if (options.authHeader) headers.Authorization = options.authHeader;
