@@ -22,7 +22,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "child_process";
 import { readFileSync, rmSync, writeFileSync } from "fs";
-import { join } from "path";
+import { join, sep } from "path";
 
 const ROOT = join(__dirname, "..", "..");
 const GATE = join(ROOT, "scripts", "check-mojibake.cjs");
@@ -81,7 +81,9 @@ describe("mojibake gate", () => {
   ): void {
     const original = readFileSync(BASELINE, "utf8");
     const seeded = { ...(JSON.parse(original) as Record<string, number>) };
-    const key = probeRel.replace(/\//g, "\\");
+    // The gate builds keys with path.join, so use the platform separator —
+    // a hardcoded backslash key silently never matches on Linux CI.
+    const key = probeRel.split("/").join(sep);
     seeded[key] = ceiling;
     writeFileSync(BASELINE, JSON.stringify(seeded, null, 2) + "\n", "utf8");
     try {

@@ -258,12 +258,13 @@ export async function seedGenericBridge(
     registered++;
   }
 
-  // Kernel-only channels. These have no Electron ipcMain handler, so
-  // extract-dispatch-table.cjs cannot see them and they never reach the loop
-  // above. Without this they were dead code: manualHandler had a `case` for
-  // them, but nothing ever called it, so the capability answered
-  // "no capability: foundryWorkspaces" and the panel showed "not reachable"
-  // while the API was returning 200. Register them explicitly.
+  // Kernel-only channels. These originally had no Electron ipcMain handler,
+  // so extract-dispatch-table.cjs could not see them and they never reached
+  // the loop above. The dispatch table has since gained `manual` entries for
+  // the same channels (extracted from index.ts), so the loop registers them
+  // first. Keep this block as a safety net for a table that lacks them — but
+  // skip anything this call already registered, or anything the loop saw
+  // (`seenChannels`/`claimedChannels`), instead of double-registering.
   const KERNEL_ONLY_CHANNELS = [
     "foundry-workspaces",
     "foundry-ontologies",
@@ -272,7 +273,13 @@ export async function seedGenericBridge(
   ];
   for (const channel of KERNEL_ONLY_CHANNELS) {
     const name = channelToName(channel);
-    if (existing.has(name) || [...claimedChannels].some((c) => channelToName(c) === name)) continue;
+    const alreadyRegistered =
+      existing.has(name) ||
+      seenChannels.has(name) ||
+      claimedChannels.has(channel) ||
+      [...claimedChannels].some((c) => channelToName(c) === name) ||
+      registry.list().some((r) => r.name === name);
+    if (alreadyRegistered) continue;
     const handler = manualHandler(channel, pushSinks);
     if (!handler) {
       throw new Error(`kernel-only channel ${channel} has no manual handler`);
