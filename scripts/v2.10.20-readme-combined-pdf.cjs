@@ -13,6 +13,7 @@
 // .gitignore notes below).
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -20,7 +21,9 @@ const ROOT = path.join(__dirname, '..');
 const README_EN = path.join(ROOT, 'README.md');
 const README_ZH = path.join(ROOT, 'README.zh-CN.md');
 const OUT_PDF = path.join(ROOT, 'docs', 'Cubecloud-README-en-zh.pdf');
-const TMP_HTML = path.join(ROOT, '.review-extras', 'pdf-build', 'combined.html');
+// Scratch HTML lives in the OS temp dir, not the repo: an in-repo scratch dir
+// trips the mojibake gate, which walks the working tree.
+const TMP_HTML = path.join(os.tmpdir(), 'cubecloud-readme-combined', 'combined.html');
 
 // Find Chrome (try common paths on Windows).
 function findChrome() {

@@ -1,0 +1,91 @@
+# Observability overlay for the console kernel.
+#
+# Adds a real log path for `cc-console-backend-1` (and any other container in
+# this project): Docker's stdout -> Vector -> Loki -> Grafana. Nothing is
+# wired up by default; bring it up alongside the console:
+#
+#   docker compose -p cc \
+#     -f compose.console.yaml \
+#     -f compose.observability.yaml up -d
+#
+# Grafana:  http://localhost:3101   (anonymous read, admin/admin by default)
+# Loki:     http://localhost:3100   (loopback only)
+# Vector:   http://localhost:9598/metrics   (loopback only)
+#
+# Vector reads the Docker socket read-only and tails the `local` json driver
+# output the console already writes. No application changes, no extra
+# dependency in the image, and logs survive container recreation.
+#
+# Persistence: loki stores under volume `loki-data`; grafana under
+# `grafana-data`. `docker compose ... down -v` deletes both.
+
+services:
+  loki:
+    image: grafana/loki:3.2.0
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./observability/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  vector:
+    image: timberio/vector:0.43.1-alpine
+    depends_on:
+      loki:
+        condition: service_started
+    volumes:
+      # Read-only: Vector subscribes to the daemon, never writes to it.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./observability/vector.yaml:/etc/vector/vector.yaml:ro
+    environment:
+      VECTOR_LOG: info
+    ports:
+      # Local metrics endpoint for the pipeline itself (events in/out, errors).
+      - "127.0.0.1:9598:9598"
+    command: ["--config", "/etc/vector/vector.yaml"]
+    healthcheck:
+      test: ["CMD", "vector", "validate", "--no-environment", "/etc/vector/vector.yaml"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    depends_on:
+      loki:
+        condition: service_started
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: dark
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3101:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  loki-data: {}
+  grafana-data: {}

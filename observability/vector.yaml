@@ -1,0 +1,56 @@
+# Vector: docker stdout -> Loki, for the console project only.
+#
+# This deliberately filters to the `cc` project (the console kernel) so the
+# pipeline does not silently become a company-wide log firehose. Widen
+# `include_containers` if you want more projects; do not drop the filter and
+# leave it unbounded.
+data_dir: /var/lib/vector
+
+sources:
+  docker_logs:
+    type: docker_logs
+    docker_host: "unix:///var/run/docker.sock"
+    # Only the console compose project; compose labels carry project/service.
+    include_containers: ["cc-console-backend-1"]
+    auto_partial_merge: true
+
+transforms:
+  parse:
+    type: remap
+    inputs: [docker_logs]
+    source: |
+      .service = .label."com.docker.compose.service" || "unknown"
+      .container = .container_name
+      .stream = .stream
+      if exists(.message) {
+        m = string!(.message)
+        if match(m, r'(?i)\b(error|fail|failed|panic)\b') {
+          .level = "error"
+        } else if match(m, r'(?i)\bwarn\b') {
+          .level = "warn"
+        } else {
+          .level = "info"
+        }
+      } else {
+        .level = "info"
+      }
+
+sinks:
+  to_loki:
+    type: loki
+    inputs: [parse]
+    endpoint: http://loki:3100
+    healthcheck:
+      enabled: true
+    encoding:
+      codec: json
+    labels:
+      job: console
+      service: "{{ service }}"
+      container: "{{ container }}"
+      level: "{{ level }}"
+    out_of_order_action: accept
+
+api:
+  enabled: true
+  address: 0.0.0.0:9598
