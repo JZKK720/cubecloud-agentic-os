@@ -64,7 +64,7 @@ export interface ConsoleServerOptions {
    *  request without a matching `x-console-token` header is refused 401. */
   readonly authToken?: string | null;
   /** Exact browser origin when the kernel is exposed through a reverse
-   *  proxy. Overrides the origin derived from the request Host and socket. */
+   *  proxy. Added to the fixed loopback origins for the listening port. */
   readonly publicOrigin?: string | null;
   /**
    * AG-UI run endpoint (`POST /api/ag-ui/run`).
@@ -125,19 +125,23 @@ function normalizeOrigin(value: string): string | null {
   }
 }
 
-function expectedRequestOrigin(
+function allowedRequestOrigins(
   req: IncomingMessage,
   publicOrigin?: string | null,
-): string | null {
-  if (typeof publicOrigin === "string" && publicOrigin.trim()) {
-    return normalizeOrigin(publicOrigin);
+): Set<string> {
+  const allowed = new Set<string>();
+  const localPort = req.socket.localPort;
+  if (typeof localPort === "number") {
+    for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+      const origin = normalizeOrigin(`http://${host}:${localPort}`);
+      if (origin) allowed.add(origin);
+    }
   }
-  const host = req.headers.host;
-  if (typeof host !== "string" || host.length === 0) return null;
-  const scheme = (req.socket as { encrypted?: boolean }).encrypted
-    ? "https:"
-    : "http:";
-  return normalizeOrigin(`${scheme}//${host}`);
+  if (typeof publicOrigin === "string" && publicOrigin.trim()) {
+    const origin = normalizeOrigin(publicOrigin);
+    if (origin) allowed.add(origin);
+  }
+  return allowed;
 }
 
 function originAllowed(
@@ -155,8 +159,7 @@ function originAllowed(
   const fetchSite = req.headers["sec-fetch-site"];
   if (fetchSite !== undefined && fetchSite !== "same-origin") return false;
   const normalized = normalizeOrigin(origin);
-  const expected = expectedRequestOrigin(req, publicOrigin);
-  return normalized !== null && expected !== null && normalized === expected;
+  return normalized !== null && allowedRequestOrigins(req, publicOrigin).has(normalized);
 }
 
 export function createConsoleServer(

@@ -180,6 +180,25 @@ describe("console kernel transport security", () => {
     });
   });
 
+  it("does not trust a matching attacker-controlled Host and Origin", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const attackerHost = `attacker.example:${new URL(base).port}`;
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          host: attackerHost,
+          origin: `http://${attackerHost}`,
+          "sec-fetch-site": "same-origin",
+          "x-console-token": TOKEN,
+          cookie: `console_token=${TOKEN}`,
+        },
+      });
+      expect(res.status).toBe(403);
+      expect(res.body).not.toContain("/tmp/hermes");
+    });
+  });
+
   it("refuses a same-host origin on a different port", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
       const res = await request(`${base}/api/console/kernelHome`, {
@@ -209,7 +228,7 @@ describe("console kernel transport security", () => {
     });
   });
 
-  it("uses a configured public origin instead of the request Host", async () => {
+  it("adds a configured public origin to the fixed local origins", async () => {
     await withKernel(
       {
         authToken: TOKEN,
@@ -231,7 +250,7 @@ describe("console kernel transport security", () => {
           body: "[]",
           headers: { "x-console-token": TOKEN, origin: base },
         });
-        expect(requestDerived.status).toBe(403);
+        expect(requestDerived.status).toBe(200);
       },
     );
   });
