@@ -49,9 +49,13 @@ export function createHelixFoundryApp(
         case "running":
           // A project whose site runs an unpinned image is reachable, but the
           // operator has to make the call — that is what auth-required means
-          // in this contract: not "log in", but "a human must decide".
+          // in this contract: not "log in", but "a human must decide". The
+          // same is true for two simultaneously running compose projects.
           return {
-            state: found.imagePinned ? "found" : "auth-required",
+            state:
+              found.deployment !== "conflict" && found.imagePinned
+                ? "found"
+                : "auth-required",
             detail: found.detail,
             scannedAt: found.scannedAt,
           };
@@ -73,7 +77,10 @@ export function createHelixFoundryApp(
 
     async health(): Promise<ManagedAppHealth> {
       const found = await inspect();
-      const ok = found.state === "running" && found.imagePinned;
+      const ok =
+        found.deployment !== "conflict" &&
+        found.state === "running" &&
+        found.imagePinned;
       return {
         ok,
         capabilities: ["inventory"],
@@ -85,7 +92,10 @@ export function createHelixFoundryApp(
 
     async inventory(): Promise<ManagedAppInventory> {
       const found = await inspect();
-      const ok = found.state === "running" && found.imagePinned;
+      const ok =
+        found.deployment !== "conflict" &&
+        found.state === "running" &&
+        found.imagePinned;
       if (!ok) {
         return { ok, data: found, error: (found.error ?? found.state) };
       }

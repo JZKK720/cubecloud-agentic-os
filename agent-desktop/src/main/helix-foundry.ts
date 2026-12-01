@@ -351,11 +351,11 @@ export async function inspectFoundry(
     if (probe !== null) {
       return {
         deployment: "joined",
-        siteUrl: null,
+        siteUrl: process.env.FOUNDRY_SITE_URL || null,
         apiUrl: null,
         canStart: false,
         canStop: false,
-        canOpen: false,
+        canOpen: Boolean(process.env.FOUNDRY_SITE_URL),
         knownProjects: [FOUNDRY_JOINED_COMPOSE_PROJECT],
         state: probe ? "running" : "stopped",
         project: FOUNDRY_JOINED_COMPOSE_PROJECT,
@@ -390,10 +390,39 @@ export async function inspectFoundry(
     (inspection) => inspection.siteRunning,
   );
 
+  if (runningProjects.length > 1) {
+    return {
+      deployment: "conflict",
+      siteUrl: null,
+      apiUrl: null,
+      canStart: false,
+      canStop: false,
+      canOpen: false,
+      knownProjects,
+      state: "running",
+      project: FOUNDRY_COMPOSE_PROJECT,
+      containers: runningProjects
+        .flatMap((inspection) => inspection.containers)
+        .sort((a, b) => a.service.localeCompare(b.service)),
+      imagePinned: runningProjects.every(
+        (inspection) => inspection.imagePinned,
+      ),
+      detail:
+        "Multiple Foundry deployments are running. Stop one project before using Foundry.",
+      error: "deployment-conflict",
+      scannedAt,
+    };
+  }
+
   const active = runningProjects[0];
   const stopped = active
     ? null
-    : inspections.find((inspection) => inspection.containers.length > 0);
+    : inspections.find(
+        (inspection) =>
+          inspection.project === FOUNDRY_COMPOSE_PROJECT &&
+          inspection.containers.length > 0,
+      ) ??
+      inspections.find((inspection) => inspection.containers.length > 0);
 
   if (!active) {
     const found = stopped;
@@ -413,6 +442,7 @@ export async function inspectFoundry(
         `The project exists but its site is not running (${found.running}/${found.containers.length} up).`,
         null,
       ),
+      canStart: found.project === FOUNDRY_COMPOSE_PROJECT,
       project: found.project,
       containers: found.containers,
       imagePinned: found.imagePinned,

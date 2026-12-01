@@ -16,7 +16,7 @@
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import os from "node:os";
 import {
   inspectFoundry,
@@ -92,6 +92,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     const runner = fakeDocker("");
     const found = await inspectFoundry(runner);
     expect(found.state).toBe("stopped");
+    expect(found.canStart).toBe(true);
     expect(found.error).toBeNull();
   });
 
@@ -115,6 +116,134 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     const found = await inspectFoundry(runner);
     expect(found.project).toBe(JOINED_PROJECT);
     expect(found.deployment).toBe("joined");
+  });
+
+  it("selects a running standalone project despite stopped joined residue", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: psRow("site", FOUNDRY_SITE_IMAGE),
+      [JOINED_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "exited",
+        JOINED_PROJECT,
+      ),
+    });
+    const found = await inspectFoundry(runner);
+
+    expect(found.deployment).toBe("standalone");
+    expect(found.project).toBe(STANDALONE_PROJECT);
+    expect(found.knownProjects).toEqual([
+      STANDALONE_PROJECT,
+      JOINED_PROJECT,
+    ]);
+  });
+
+  it("selects a running joined project despite stopped standalone residue", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: psRow("site", FOUNDRY_SITE_IMAGE, "exited"),
+      [JOINED_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "running",
+        JOINED_PROJECT,
+      ),
+    });
+    const found = await inspectFoundry(runner);
+
+    expect(found.deployment).toBe("joined");
+    expect(found.project).toBe(JOINED_PROJECT);
+    expect(found.knownProjects).toEqual([
+      STANDALONE_PROJECT,
+      JOINED_PROJECT,
+    ]);
+  });
+
+  it("reports two running projects as a conflict with lifecycle disabled", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: psRow("site", FOUNDRY_SITE_IMAGE),
+      [JOINED_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "running",
+        JOINED_PROJECT,
+      ),
+    });
+    const found = await inspectFoundry(runner);
+
+    expect(found.deployment).toBe("conflict");
+    expect(found.canStart).toBe(false);
+    expect(found.canStop).toBe(false);
+    expect(found.canOpen).toBe(false);
+    expect(found.knownProjects).toEqual([
+      STANDALONE_PROJECT,
+      JOINED_PROJECT,
+    ]);
+  });
+
+  it("does not turn stopped project residue into a conflict", async () => {
+    const runner = fakeDockerProjects({
+      [JOINED_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "exited",
+        JOINED_PROJECT,
+      ),
+    });
+    const found = await inspectFoundry(runner);
+
+    expect(found.deployment).toBe("none");
+    expect(found.state).toBe("stopped");
+    expect(found.knownProjects).toEqual([JOINED_PROJECT]);
+    expect(found.canStart).toBe(false);
+  });
+
+  it("keeps Start available for standalone when both projects are stopped", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "exited",
+      ),
+      [JOINED_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "exited",
+        JOINED_PROJECT,
+      ),
+    });
+    const found = await inspectFoundry(runner);
+
+    expect(found.state).toBe("stopped");
+    expect(found.project).toBe(STANDALONE_PROJECT);
+    expect(found.knownProjects).toEqual([
+      STANDALONE_PROJECT,
+      JOINED_PROJECT,
+    ]);
+    expect(found.canStart).toBe(true);
+  });
+
+  it("falls back to joined readiness when Docker is unavailable", async () => {
+    const savedSiteUrl = process.env.FOUNDRY_SITE_URL;
+    process.env.FOUNDRY_SITE_URL = "http://127.0.0.1:3900";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 200 })),
+    );
+    try {
+      const found = await inspectFoundry(fakeDocker("", dockerMissing()));
+
+      expect(found.deployment).toBe("joined");
+      expect(found.project).toBe(JOINED_PROJECT);
+      expect(found.state).toBe("running");
+      expect(found.siteUrl).toBe("http://127.0.0.1:3900");
+      expect(found.canStart).toBe(false);
+      expect(found.canStop).toBe(false);
+      expect(found.canOpen).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      if (savedSiteUrl === undefined) delete process.env.FOUNDRY_SITE_URL;
+      else process.env.FOUNDRY_SITE_URL = savedSiteUrl;
+    }
   });
 
   it("ignores containers belonging to other compose projects", async () => {
@@ -219,6 +348,7 @@ describe("createHelixFoundryApp — contract conformance", () => {
   it("still refuses config and governance — nothing writes operator settings", () => {
     const runner = fakeDocker("");
     const app = createHelixFoundryApp(runner);
+    expect(app.lifecycle()).toBeNull();
     expect(app.configSchema()).toBeNull();
     expect(app.governance()).toBeNull();
   });
@@ -235,6 +365,31 @@ describe("createHelixFoundryApp — contract conformance", () => {
     const app = createHelixFoundryApp(runner);
     const discovery = await app.discover();
     expect(discovery.state).toBe("auth-required");
+  });
+
+  it("does not claim a dual-running conflict is found or healthy", async () => {
+    const runner = fakeDockerProjects({
+      [STANDALONE_PROJECT]: psRow("site", FOUNDRY_SITE_IMAGE),
+      [JOINED_PROJECT]: psRow(
+        "site",
+        FOUNDRY_SITE_IMAGE,
+        "running",
+        JOINED_PROJECT,
+      ),
+    });
+    const app = createHelixFoundryApp(runner);
+
+    const [discovery, health, inventory] = await Promise.all([
+      app.discover(),
+      app.health(),
+      app.inventory(),
+    ]);
+
+    expect(discovery.state).toBe("auth-required");
+    expect(health.ok).toBe(false);
+    expect(inventory.ok).toBe(false);
+    expect(inventory.error).toBe("deployment-conflict");
+    expect(app.lifecycle()).toBeNull();
   });
 
   it("maps an absent stack to not-found", async () => {
@@ -387,6 +542,7 @@ describe("regressions found by running the real stack (2026-11-02)", () => {
     expect(found.state).toBe("stopped");
     expect(found.containers).toHaveLength(2);
     expect(found.imagePinned).toBe(true);
+    expect(found.canStart).toBe(true);
   });
 
   it("maps a stopped project to not-found through the adapter", async () => {
