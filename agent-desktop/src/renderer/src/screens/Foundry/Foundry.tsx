@@ -6,10 +6,11 @@
 //   - foundryOntologies     → GET /v1/workspaces/{id}/foundry/ontologies
 //   - foundryConnectorKinds → GET /v1/workspaces/{id}/foundry/connector-kinds
 //
-// Every call is read-only and the site token never leaves the main process, so
-// this screen cannot leak a credential. Connector creation and sync generation
-// are mutations and deliberately absent: they need an acknowledged write path,
-// not a GET.
+// Inventory calls are read-only and the site token never leaves the main
+// process, so this screen cannot leak a credential. Lifecycle controls are
+// limited to the operator-owned standalone compose project and always re-probe
+// after an action. Connector creation and sync generation are deliberately
+// absent: they need a separate acknowledged write path.
 //
 // Why a panel and not the Tools card: CodeGraph, EverOS and Headroom each have
 // a dedicated view because their work (search a graph, curate memory, compress
@@ -19,22 +20,54 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../components/useI18n";
-import { Refresh, Database, Alert as AlertIcon, Check } from "../../assets/icons";
+import {
+  Refresh,
+  Database,
+  Alert as AlertIcon,
+  Check,
+  ExternalLink,
+  Play,
+  Stop,
+} from "../../assets/icons";
 
 type Workspace = { workspaceId: string; role: string };
 
 type State =
+  | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "unavailable"; reason: string }
   | { kind: "ready"; owner: string; workspaces: Workspace[] };
 
+type Discovery = Awaited<
+  ReturnType<Window["hermesAPI"]["helixFoundryInspect"]>
+>;
+
+type Inventory = Awaited<
+  ReturnType<Window["hermesAPI"]["helixFoundryInventory"]>
+>;
+type ActionResult = Awaited<
+  ReturnType<Window["hermesAPI"]["helixFoundryStart"]>
+>;
+type BusyAction = "start" | "stop" | "open" | null;
+
+function errorDetail(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export default function Foundry(): React.JSX.Element {
   const { t } = useI18n();
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [discovery, setDiscovery] = useState<Discovery | null>(null);
+  const [inventory, setInventory] = useState<Inventory | null>(null);
+  const [discoveryLoading, setDiscoveryLoading] = useState(true);
+  const [state, setState] = useState<State>({ kind: "idle" });
   const [selected, setSelected] = useState<string | null>(null);
   const [ontologies, setOntologies] = useState<unknown[] | null>(null);
   const [kinds, setKinds] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+  const [inventoryVersion, setInventoryVersion] = useState(0);
+  const [busy, setBusy] = useState<BusyAction>(null);
 
   const loadWorkspaces = useCallback(async (): Promise<void> => {
     setState({ kind: "loading" });
@@ -46,7 +79,13 @@ export default function Foundry(): React.JSX.Element {
         return;
       }
       setState({ kind: "ready", owner: res.owner, workspaces: res.workspaces });
-      setSelected((prev) => prev ?? res.workspaces[0]?.workspaceId ?? null);
+      setSelected((prev) =>
+        prev &&
+        res.workspaces.some((workspace) => workspace.workspaceId === prev)
+          ? prev
+          : (res.workspaces[0]?.workspaceId ?? null),
+      );
+      setInventoryVersion((version) => version + 1);
     } catch (err) {
       setState({
         kind: "unavailable",
@@ -55,15 +94,42 @@ export default function Foundry(): React.JSX.Element {
     }
   }, []);
 
-  useEffect(() => {
-    void loadWorkspaces();
+  const loadDiscovery = useCallback(async (): Promise<void> => {
+    setDiscoveryLoading(true);
+    setDiscoveryError(null);
+    try {
+      const next = (await window.hermesAPI.helixFoundryInspect()) as Discovery;
+      setDiscovery(next);
+
+      if (next.state !== "running" || next.deployment === "conflict") {
+        setInventory(null);
+        setState({ kind: "idle" });
+        setSelected(null);
+        setOntologies(null);
+        setKinds(null);
+        return;
+      }
+
+      await loadWorkspaces();
+      try {
+        setInventory(await window.hermesAPI.helixFoundryInventory());
+      } catch (err) {
+        setInventory(null);
+        setError(`Unable to load Foundry inventory: ${errorDetail(err)}`);
+      }
+    } catch (err) {
+      setDiscoveryError(`Unable to inspect Helix Foundry: ${errorDetail(err)}`);
+    } finally {
+      setDiscoveryLoading(false);
+    }
   }, [loadWorkspaces]);
 
-  // Load the two detail lists whenever the selected workspace changes. Kept
-  // separate from the workspace fetch so a failed detail read does not blank
-  // the whole screen.
   useEffect(() => {
-    if (!selected) {
+    void loadDiscovery();
+  }, [loadDiscovery]);
+
+  useEffect(() => {
+    if (!selected || state.kind !== "ready") {
       setOntologies(null);
       setKinds(null);
       return;
@@ -82,116 +148,353 @@ export default function Foundry(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [inventoryVersion, selected, state.kind]);
+
+  const runLifecycle = useCallback(
+    async (
+      name: Exclude<BusyAction, "open" | null>,
+      action: () => Promise<ActionResult>,
+    ): Promise<void> => {
+      setBusy(name);
+      setActionError(null);
+      try {
+        const result = await action();
+        setActionError(
+          result.ok
+            ? null
+            : result.desktopOnly
+              ? (result.detail ??
+                "Lifecycle actions require the Agent Desktop process.")
+              : (result.error ?? result.detail),
+        );
+      } catch (err) {
+        setActionError(`Unable to ${name} Helix Foundry: ${errorDetail(err)}`);
+      } finally {
+        await loadDiscovery();
+        setBusy(null);
+      }
+    },
+    [loadDiscovery],
+  );
+
+  const openSite = useCallback(async (): Promise<void> => {
+    if (!discovery?.canOpen || !discovery.siteUrl) return;
+    setBusy("open");
+    setActionError(null);
+    try {
+      await window.hermesAPI.openExternal(discovery.siteUrl);
+    } catch (err) {
+      setActionError(`Unable to open Foundry: ${errorDetail(err)}`);
+    } finally {
+      setBusy(null);
+    }
+  }, [discovery]);
+
+  const canManageStandalone =
+    discovery?.deployment === "standalone" && discovery.state !== "no-docker";
+  const canStart = canManageStandalone && Boolean(discovery?.canStart);
+  const canStop = canManageStandalone && Boolean(discovery?.canStop);
+  const canOpen = Boolean(discovery?.canOpen) && Boolean(discovery?.siteUrl);
+  const showInventory =
+    discovery?.state === "running" && discovery.deployment !== "conflict";
+  const status =
+    discovery?.deployment === "conflict"
+      ? t("foundry.statusConflict", { defaultValue: "Conflict" })
+      : discovery?.state === "no-docker"
+        ? t("foundry.statusNoDocker", { defaultValue: "No Docker" })
+        : discovery?.state === "running"
+          ? t("foundry.statusRunning", { defaultValue: "Running" })
+          : t("foundry.statusStopped", { defaultValue: "Stopped" });
+  const deployment =
+    discovery?.deployment === "standalone"
+      ? t("foundry.deploymentStandalone", {
+          defaultValue: "Standalone",
+        })
+      : discovery?.deployment === "joined"
+        ? t("foundry.deploymentJoined", { defaultValue: "Joined" })
+        : discovery?.deployment === "conflict"
+          ? t("foundry.statusConflict", { defaultValue: "Conflict" })
+          : t("foundry.deploymentNone", { defaultValue: "None" });
+  const pinStatus =
+    discovery?.state === "running" && discovery.deployment !== "conflict"
+      ? discovery.imagePinned
+        ? t("foundry.pinPinned", { defaultValue: "Pinned" })
+        : t("foundry.pinNotPinned", { defaultValue: "Not pinned" })
+      : t("foundry.pinUnverified", { defaultValue: "Unverified" });
 
   return (
-    <div className="foundry-root">
-      <header className="foundry-header">
-        <div>
-          <h1 className="foundry-title">{t("foundry.title")}</h1>
-          <p className="foundry-subtitle">
+    <div className="foundry-root mcp-container">
+      <header className="foundry-header mcp-header">
+        <div className="mcp-header-text">
+          <h1 className="foundry-title mcp-title">{t("foundry.title")}</h1>
+          <p className="foundry-subtitle mcp-subtitle">
             {t("foundry.summary")}
           </p>
         </div>
-        <button
-          type="button"
-          className="foundry-refresh"
-          onClick={() => void loadWorkspaces()}
-          aria-label={t("foundry.refresh")}
-        >
-          <Refresh size={16} />
-          {t("foundry.refresh")}
-        </button>
+        <div className="mcp-header-actions">
+          {canStart && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() =>
+                void runLifecycle("start", () =>
+                  window.hermesAPI.helixFoundryStart(),
+                )
+              }
+              disabled={busy !== null || discoveryLoading}
+            >
+              <Play size={14} aria-hidden="true" />
+              {busy === "start"
+                ? t("foundry.starting", { defaultValue: "Starting…" })
+                : t("foundry.start", { defaultValue: "Start" })}
+            </button>
+          )}
+          {canStop && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                void runLifecycle("stop", () =>
+                  window.hermesAPI.helixFoundryStop(),
+                )
+              }
+              disabled={busy !== null || discoveryLoading}
+            >
+              <Stop size={14} aria-hidden="true" />
+              {busy === "stop"
+                ? t("foundry.stopping", { defaultValue: "Stopping…" })
+                : t("foundry.stop", { defaultValue: "Stop" })}
+            </button>
+          )}
+          {canOpen && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void openSite()}
+              disabled={busy !== null || discoveryLoading}
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              {busy === "open"
+                ? t("foundry.opening", { defaultValue: "Opening…" })
+                : t("foundry.open", { defaultValue: "Open UI" })}
+            </button>
+          )}
+          <button
+            type="button"
+            className="foundry-refresh btn btn-ghost btn-sm"
+            onClick={() => void loadDiscovery()}
+            aria-label={t("foundry.refresh")}
+            disabled={busy !== null || discoveryLoading}
+          >
+            <Refresh size={16} />
+            {discoveryLoading
+              ? t("foundry.refreshing", { defaultValue: "Refreshing…" })
+              : t("foundry.refresh")}
+          </button>
+        </div>
       </header>
 
-      {state.kind === "loading" && (
-        <div className="foundry-panel">
+      {actionError && (
+        <div className="mcp-error" role="alert">
+          {actionError}
+        </div>
+      )}
+      {discoveryError && (
+        <div className="mcp-error" role="alert">
+          {discoveryError}
+        </div>
+      )}
+
+      {discoveryLoading && !discovery && (
+        <div className="foundry-panel mcp-add">
           <span className="skeleton skeleton-md" />
           <span className="skeleton skeleton-sm" />
         </div>
       )}
 
-      {state.kind === "unavailable" && (
-        <div className="foundry-panel foundry-unavailable">
+      {discovery && (
+        <section
+          className="foundry-panel mcp-add"
+          aria-labelledby="foundry-status-title"
+        >
+          <div className="mcp-header">
+            <h2
+              className="foundry-section-title mcp-add-title"
+              id="foundry-status-title"
+            >
+              {t("foundry.deployment", { defaultValue: "Deployment" })}
+            </h2>
+            <div className="mcp-header-actions">
+              <span className="mcp-badge" role="status">
+                {status}
+              </span>
+              {discovery.deployment === "joined" && (
+                <span className="mcp-badge">
+                  {t("foundry.attachOnly", { defaultValue: "Attach-only" })}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="mcp-list">
+            <div className="mcp-row">
+              <span className="mcp-row-label">
+                {t("foundry.deployment", { defaultValue: "Deployment" })}
+              </span>
+              <code className="mcp-row-detail">{deployment}</code>
+            </div>
+            <div className="mcp-row">
+              <span className="mcp-row-label">
+                {t("foundry.project", { defaultValue: "Project" })}
+              </span>
+              <code className="mcp-row-detail">
+                {discovery.project ||
+                  t("foundry.notDetected", { defaultValue: "Not detected" })}
+              </code>
+            </div>
+            <div className="mcp-row">
+              <span className="mcp-row-label">
+                {t("foundry.siteEndpoint", { defaultValue: "Site endpoint" })}
+              </span>
+              <code className="mcp-row-detail">
+                {discovery.siteUrl ||
+                  t("foundry.unavailableValue", {
+                    defaultValue: "Unavailable",
+                  })}
+              </code>
+            </div>
+            <div className="mcp-row">
+              <span className="mcp-row-label">
+                {t("foundry.apiEndpoint", { defaultValue: "API endpoint" })}
+              </span>
+              <code className="mcp-row-detail">
+                {discovery.apiUrl ||
+                  t("foundry.unavailableValue", {
+                    defaultValue: "Unavailable",
+                  })}
+              </code>
+            </div>
+            <div className="mcp-row">
+              <span className="mcp-row-label">
+                {t("foundry.pinStatus", { defaultValue: "Image pin" })}
+              </span>
+              <code className="mcp-row-detail">{pinStatus}</code>
+            </div>
+          </div>
+          <p className="foundry-reason mcp-add-hint">{discovery.detail}</p>
+          {inventory && (
+            <p
+              className={`mcp-probe-result ${inventory.ok ? "ok" : "fail"}`}
+              role="status"
+            >
+              {inventory.ok ? (
+                <Check size={14} aria-hidden="true" />
+              ) : (
+                <AlertIcon size={14} aria-hidden="true" />
+              )}
+              {inventory.data?.dataAccess
+                ? t("foundry.inventoryStatus", {
+                    defaultValue: `Inventory: ${inventory.data.dataAccess}`,
+                  })
+                : (inventory.error ??
+                  t("foundry.inventoryUnavailable", {
+                    defaultValue: "Inventory unavailable.",
+                  }))}
+            </p>
+          )}
+        </section>
+      )}
+
+      {showInventory && state.kind === "loading" && (
+        <div className="foundry-panel mcp-add">
+          <span className="skeleton skeleton-md" />
+          <span className="skeleton skeleton-sm" />
+        </div>
+      )}
+
+      {showInventory && state.kind === "unavailable" && (
+        <div className="foundry-panel foundry-unavailable mcp-add">
           <AlertIcon size={16} />
           <div>
             <strong>{t("foundry.unavailable")}</strong>
             <p className="foundry-reason">{state.reason}</p>
-            <p className="foundry-hint">
-              {t("foundry.unavailableHint")}
-            </p>
           </div>
         </div>
       )}
 
-      {state.kind === "ready" && (
+      {showInventory && state.kind === "ready" && (
         <>
-          <section className="foundry-panel">
-            <h2 className="foundry-section-title">
+          <section className="foundry-panel mcp-add">
+            <h2 className="foundry-section-title mcp-add-title">
               {t("foundry.workspaces")}
             </h2>
-            <p className="foundry-owner">
+            <p className="foundry-owner mcp-probe-result ok">
               <Check size={14} />
               {t("foundry.owner")} {state.owner || "unknown"}
             </p>
             {state.workspaces.length === 0 ? (
-              <p className="foundry-empty">
+              <p className="foundry-empty mcp-empty">
                 {t("foundry.noWorkspaces")}
               </p>
             ) : (
-              <div className="foundry-workspace-list">
+              <div className="foundry-workspace-list mcp-list">
                 {state.workspaces.map((w) => (
                   <button
                     key={w.workspaceId}
                     type="button"
-                    className={`foundry-workspace ${selected === w.workspaceId ? "active" : ""}`}
+                    className={`foundry-workspace mcp-row ${selected === w.workspaceId ? "active" : ""}`}
                     onClick={() => setSelected(w.workspaceId)}
+                    aria-pressed={selected === w.workspaceId}
                   >
-                    <span className="foundry-workspace-id">{w.workspaceId}</span>
-                    <span className="foundry-workspace-role">{w.role}</span>
+                    <span className="foundry-workspace-id mcp-row-label">
+                      {w.workspaceId}
+                    </span>
+                    <span className="foundry-workspace-role mcp-transport">
+                      {w.role}
+                    </span>
                   </button>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="foundry-panel">
-            <h2 className="foundry-section-title">
+          <section className="foundry-panel mcp-add">
+            <h2 className="foundry-section-title mcp-add-title">
               {t("foundry.ontologies")}
             </h2>
             {ontologies === null ? (
               <span className="skeleton skeleton-sm" />
             ) : ontologies.length === 0 ? (
-              <p className="foundry-empty">
+              <p className="foundry-empty mcp-empty">
                 {t("foundry.noOntologies")}
               </p>
             ) : (
-              <ul className="foundry-list">
+              <ul className="foundry-list mcp-list">
                 {ontologies.map((o, i) => (
-                  <li key={i} className="foundry-list-item">
+                  <li key={i} className="foundry-list-item mcp-row">
                     <Database size={14} />
-                    <code>{JSON.stringify(o).slice(0, 120)}</code>
+                    <code className="mcp-row-detail">
+                      {JSON.stringify(o).slice(0, 120)}
+                    </code>
                   </li>
                 ))}
               </ul>
             )}
           </section>
 
-          <section className="foundry-panel">
-            <h2 className="foundry-section-title">
+          <section className="foundry-panel mcp-add">
+            <h2 className="foundry-section-title mcp-add-title">
               {t("foundry.connectors")}
             </h2>
             {kinds === null ? (
               <span className="skeleton skeleton-sm" />
             ) : kinds.length === 0 ? (
-              <p className="foundry-empty">
-                {t("foundry.noKinds")}
-              </p>
+              <p className="foundry-empty mcp-empty">{t("foundry.noKinds")}</p>
             ) : (
-              <ul className="foundry-kind-list">
+              <ul className="foundry-kind-list mcp-list">
                 {kinds.map((k) => (
-                  <li key={k} className="foundry-kind">
-                    {k}
+                  <li key={k} className="foundry-kind mcp-row">
+                    <span className="mcp-transport">{k}</span>
                   </li>
                 ))}
               </ul>

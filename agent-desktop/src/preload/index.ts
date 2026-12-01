@@ -1719,6 +1719,13 @@ const hermesAPI = {
   // asks the API for the ontology itself (owner, workspace, ontology count,
   // connector kinds).
   helixFoundryInspect: (): Promise<{
+    deployment: "standalone" | "joined" | "none" | "conflict";
+    siteUrl: string | null;
+    apiUrl: string | null;
+    canStart: boolean;
+    canStop: boolean;
+    canOpen: boolean;
+    knownProjects: string[];
     state: "running" | "stopped" | "no-docker";
     project: string;
     containers: Array<{

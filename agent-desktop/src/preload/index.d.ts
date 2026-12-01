@@ -2037,6 +2037,13 @@ interface HermesAPI {
   /** Helix Foundry — optional, opt-in data-ontology sidecar. Asks Docker
    *  whether the compose project is up. Mirrors `FoundryDiscovery`. */
   helixFoundryInspect: () => Promise<{
+    deployment: "standalone" | "joined" | "none" | "conflict";
+    siteUrl: string | null;
+    apiUrl: string | null;
+    canStart: boolean;
+    canStop: boolean;
+    canOpen: boolean;
+    knownProjects: string[];
     state: "running" | "stopped" | "no-docker";
     project: string;
     containers: Array<{
