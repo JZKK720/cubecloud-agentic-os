@@ -14,7 +14,7 @@ export default {
   dockerEmpty:
     "No paired runtime gateway ({{runtimes}}) was ready to connect. Start the container, publish its local port, then rescan.",
   localGatewayCopy:
-    "If a localhost gateway is already running, Agent Desktop can use it directly. This probe also checks the default OpenClaw loopback port.",
+    "If a localhost gateway is already running, Agent Desktop can use it directly.",
   localGatewayEmpty:
     "No live localhost gateway responded on {{ports}}. Install the local {{runtime}} only if no other gateway is reachable.",
   installIssueTitle: "Installation Issue",
@@ -39,12 +39,10 @@ export default {
     "Enter the URL of a running Cubecloud-compatible API server.",
   // V2.10.44 — used by the connect-remote-gateway and connect-ssh
   // panels in Welcome.tsx. The dynamic interpolation inserts the
-  // localized runtime display name (e.g. "Hermes Agent" / "OpenClaw").
+  // localized runtime display name (e.g. "Hermes Agent").
   connectRemotePanelTitle: "Connect to remote gateway",
   connectRemoteSubtitleHermes:
     "Use an existing runtime URL when Agent Desktop should attach to a running {{runtime}} gateway instead of installing locally.",
-  connectRemoteSubtitleOpenclaw:
-    "Attach to a running {{runtime}} compatibility endpoint instead of installing locally. Agent Desktop expects the OpenClaw HTTP compatibility surface to be enabled.",
   // the published host port 3231 with /api/health as the operator
   // surface.
   // V2.10.77 — SSH panel title + subtitles (were missing, causing
@@ -52,8 +50,6 @@ export default {
   connectSshPanelTitle: "Connect via SSH",
   connectSshSubtitleHermes:
     "Forward an existing {{runtime}} gateway over SSH without exposing the published port directly.",
-  connectSshSubtitleOpenclaw:
-    "Forward an existing {{runtime}} gateway over SSH. HTTP compatibility must be enabled on the remote gateway.",
   // V2.10.61 — rewritten to drop the false-promise "below" Docker
   // handoff reference (the panel was not actually rendered in
   // Welcome.tsx). The Docker Desktop attach panel is a clean
@@ -72,11 +68,8 @@ export default {
   sshKeyPathNote: "(optional — defaults to ~/.ssh/id_rsa)",
   sshRemotePort: "Remote Runtime Port",
   sshRemotePortNote: "(default {{port}})",
-  sshRuntimeOpenclawNote:
-    "{{runtime}} usually listens on {{port}} and requires its HTTP compatibility surface to be enabled before Agent Desktop can attach.",
   sshRuntimeHermesNote:
     "{{runtime}} usually listens on {{port}} for SSH attach.",
-  sshSecretOpenclawNote: "(required when OpenClaw auth is enabled)",
   sshSecretHermesNote: "(optional unless the remote Hermes gateway enforces auth)",
   testingSshConnection: "Testing SSH connection…",
   connectViaSsh: "Connect via SSH",

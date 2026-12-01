@@ -1,7 +1,7 @@
 /**
  * V2.10.67 — Auto-discovery module.
  *
- * Scans localhost for running runtime gateways (Hermes, OpenClaw) by probing known ports in parallel. Uses the existing
+ * Scans localhost for running runtime gateways (Hermes) by probing known ports in parallel. Uses the existing
  * `diagnoseRemoteConnection()` function — no new probe logic.
  *
  * The scan is intentionally simple:
@@ -21,7 +21,7 @@ import { getConnectionConfig } from "./config";
 import type { GatewayRuntimePresetId } from "../shared/gateway-runtime-presets";
 import {
   DEFAULT_LOCAL_GATEWAY_PORT,
-  OPENCLAW_LOCAL_GATEWAY_PORT,} from "../shared/runtime-defaults";
+} from "../shared/runtime-defaults";
 
 export interface DiscoveredRuntime {
   url: string;
@@ -48,8 +48,6 @@ const SCAN_TARGETS: Array<{
   { runtime: "hermes", port: DEFAULT_LOCAL_GATEWAY_PORT },
   { runtime: "hermes", port: 8644 },
   { runtime: "hermes", port: 8789 },
-  // OpenClaw — port 18789
-  { runtime: "openclaw", port: OPENCLAW_LOCAL_GATEWAY_PORT },
 ];
 
 /**

@@ -51,7 +51,7 @@ export default {
   container: {
     title: "Descoberta de contentores",
     summary:
-      "Analisa o Docker Desktop à procura de runtimes emparelhados (OpenClaw e qualquer fornecedor com gateway Docker).",
+      "Analisa o Docker Desktop à procura de runtimes emparelhados (qualquer fornecedor com gateway Docker).",
     sharedHint:
       "O mesmo registo do ecrã de boas-vindas. Analise novamente aqui depois de iniciar ou parar um contentor.",
     statusLabel: "Estado da análise Docker",

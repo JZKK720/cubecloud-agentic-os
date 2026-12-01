@@ -50,7 +50,7 @@ export default {
   container: {
     title: "コンテナ探索",
     summary:
-      "ペアリング済みのランタイム（OpenClaw、Docker ゲートウェイを公開するプロバイダ）を Docker Desktop から探索します。",
+      "ペアリング済みのランタイム（Docker ゲートウェイを公開するプロバイダ）を Docker Desktop から探索します。",
     sharedHint:
       "ウェルカム画面と同じ登録表を共有しています。コンテナの起動・停止後はここで再スキャンしてください。",
     statusLabel: "Docker スキャン状態",

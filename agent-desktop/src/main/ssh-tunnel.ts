@@ -87,23 +87,6 @@ function requestTunnelEndpoint(
   });
 }
 
-function isOpenClawModelsResponse(body: string): boolean {
-  if (!body) return false;
-
-  try {
-    const parsed = JSON.parse(body) as {
-      data?: Array<{ id?: string }>;
-    };
-    return Array.isArray(parsed.data)
-      ? parsed.data.some(
-          (entry) =>
-            typeof entry?.id === "string" && /^openclaw(?:\/|$)/i.test(entry.id),
-        )
-      : false;
-  } catch {
-    return /openclaw\/default/i.test(body);
-  }
-}
 
 function isAuthStatusCode(statusCode: number): boolean {
   return statusCode === 401 || statusCode === 403;
@@ -111,7 +94,7 @@ function isAuthStatusCode(statusCode: number): boolean {
 
 export async function diagnoseSshForwardedGateway(
   port: number,
-  expectedRuntime?: GatewayRuntimePresetId,
+  _expectedRuntime?: GatewayRuntimePresetId,
   apiKey?: string,
 ): Promise<ConnectionDiagnostic> {
   const health = await requestTunnelEndpoint(port, "/health", apiKey);
@@ -135,45 +118,12 @@ export async function diagnoseSshForwardedGateway(
     };
   }
 
-  const openClaw = await requestTunnelEndpoint(port, "/v1/models", apiKey);
-  if (openClaw?.statusCode === 200 && isOpenClawModelsResponse(openClaw.body)) {
-    return {
-      ok: true,
-      code: "ok",
-      transport: "ssh",
-      runtime: "openclaw",
-      statusCode: openClaw.statusCode,
-    };
-  }
-
-  if (openClaw && isAuthStatusCode(openClaw.statusCode)) {
-    return {
-      ok: false,
-      code: "auth",
-      transport: "ssh",
-      runtime: "openclaw",
-      statusCode: openClaw.statusCode,
-    };
-  }
-
-  if (expectedRuntime === "openclaw") {
-    return {
-      ok: false,
-      code: "openclaw-compat-disabled",
-      transport: "ssh",
-      runtime: null,
-      statusCode:
-        openClaw?.statusCode ?? health?.statusCode ?? null,
-    };
-  }
-
   return {
     ok: false,
     code: "wrong-port",
     transport: "ssh",
     runtime: null,
-    statusCode:
-      openClaw?.statusCode ?? health?.statusCode ?? null,
+    statusCode: health?.statusCode ?? null,
   };
 }
 
@@ -384,8 +334,7 @@ export function diagnoseSshConnection(
             if (
               diagnostic.ok ||
               diagnostic.code === "auth" ||
-              diagnostic.code === "wrong-port" ||
-              diagnostic.code === "openclaw-compat-disabled"
+              diagnostic.code === "wrong-port"
             ) {
               clearTimeout(timeout);
               finish(diagnostic);

@@ -230,7 +230,6 @@ const KNOWN_SKILLS = [
   "hermes-imports",
   "kanban-task-shape",
   "markitdown-mcp",
-  "openclaw-persona-forge",
   "wiki-conventions",
   "windows-desktop-e2e",
   "karpathy-guidelines",

@@ -19,8 +19,6 @@ export default {
   connectRemotePanelTitle: "Ligar ao gateway remoto",
   connectRemoteSubtitleHermes:
     "Use um URL de runtime existente quando o Agent Desktop deve anexar-se a um gateway {{runtime}} em execução em vez de instalar localmente.",
-  connectRemoteSubtitleOpenclaw:
-    "Anexe-se a um endpoint de compatibilidade {{runtime}} em execução em vez de instalar localmente. O Agent Desktop espera que a superfície de compatibilidade HTTP do OpenClaw esteja ativada.",
   runtimeLane: "Faixa de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 ou omeuservidor.local",
@@ -33,11 +31,8 @@ export default {
   sshKeyPathNote: "(opcional — o predefinido é ~/.ssh/id_rsa)",
   sshRemotePort: "Porta do Runtime Remoto",
   sshRemotePortNote: "(predefinido {{port}})",
-  sshRuntimeOpenclawNote:
-    "O {{runtime}} costuma escutar na porta {{port}} e requer que a sua superfície de compatibilidade HTTP esteja ativada antes que o Agent Desktop se possa anexar.",
   sshRuntimeHermesNote:
     "O {{runtime}} costuma escutar na porta {{port}} para anexação SSH.",
-  sshSecretOpenclawNote: "(obrigatório quando a autenticação do OpenClaw está ativada)",
   sshSecretHermesNote: "(opcional a menos que o gateway Hermes remoto imponha autenticação)",
   testingSshConnection: "A testar a ligação SSH…",
   connectViaSsh: "Ligar via SSH",
@@ -78,7 +73,7 @@ export default {
   dockerScanning: "A examinar o Docker Desktop para contentores de gateway {{runtime}}...",
   dockerEmpty:
     "Nenhum gateway ({{runtimes}}) estava pronto para ligar. Inicie o contentor, publique a sua porta local e examine novamente.",
-  localGatewayCopy: "Se um gateway localhost já estiver em execução, o Agent Desktop pode usá-lo diretamente. Esta sonda também verifica a porta loopback por omissão do OpenClaw.",
+  localGatewayCopy: "Se um gateway localhost já estiver em execução, o Agent Desktop pode usá-lo diretamente.",
   localGatewayEmpty: "Nenhum gateway localhost respondeu em {{ports}}. Instale o {{runtime}} local apenas se não houver outro gateway acessível.",
   designDials: {
     title: "Design Dials",
@@ -100,8 +95,6 @@ export default {
   connectSshPanelTitle: "Ligar via SSH",
   connectSshSubtitleHermes:
     "Encaminhe um gateway {{runtime}} existente via SSH sem expor a porta publicada diretamente.",
-  connectSshSubtitleOpenclaw:
-    "Encaminhe um gateway {{runtime}} existente via SSH. A compatibilidade HTTP tem de estar ativada no gateway remoto.",
   detectedRuntimesTitle: "Encontrámos agentes em execução",
   detectedRuntimesHealthy:
     "Escolha um runtime em execução para ligar agora. A instalação de um runtime local é opcional.",

@@ -93,7 +93,6 @@ interface AgentCliDiscoveryItem {
     | "aider"
     | "antigravity"
     | "deepseek-reasonix"
-    | "openclaw"
     | "markitdown"
     | "officecli"
     | "graphify";
@@ -314,12 +313,6 @@ const hermesAPI = {
     ipcRenderer.invoke("run-hermes-doctor"),
   runHermesUpdate: (): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke("run-hermes-update"),
-
-  // OpenClaw migration
-  checkOpenClaw: (): Promise<{ found: boolean; path: string | null }> =>
-    ipcRenderer.invoke("check-openclaw"),
-  runClawMigrate: (): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke("run-claw-migrate"),
 
   // OAuth provider sign-in
   oauthLogin: (
@@ -759,7 +752,7 @@ const hermesAPI = {
     scannedAt: string;
     discovered: Array<{
       url: string;
-      runtime: "hermes" | "openclaw" | "raven";
+      runtime: "hermes" | "raven";
       healthy: boolean;
       authRequired: boolean;
       statusCode: number | null;

@@ -33,6 +33,6 @@ export default {
   enterConsole: "进入控制台",
   fallbackWizard: "旧版网关设置",
   fallbackWizardHint:
-    "在没有 AI 工作区的情况下直连网关（Hermes / OpenClaw）。大多数用户无需使用。",
+    "在没有 AI 工作区的情况下直连网关（Hermes）。大多数用户无需使用。",
   back: "返回",
 } as const;

@@ -1,7 +1,6 @@
 export default {
   title: "設定你的 AI 供應商",
   // V2.10.44
-  errorOpenClawImportUnavailable: "OpenClaw 匯入功能尚未提供。",
   subtitle: "選擇供應商並完成設定即可開始使用",
   providerCards: {
     openrouter: { name: "OpenRouter", desc: "200+ 模型", tag: "建議" },
@@ -64,11 +63,6 @@ export default {
   providerGatewayCopy: "選擇 Agent Desktop 首先要使用的通道。",
   formTitle: "提供者設定",
   formCopy: "憑證儲存在本機的 Hermes 設定檔。",
-  openclawMigrationComplete: "OpenClaw 遷移已完成。請繼續下方的供應商設定。",
-  openclawOptionalTitle: "{{name}} optional",
-  openclawMigrationTitle: "{{name}} migration",
-  openclawDetected: "已在本機偵測到 — 匯入以繼續。",
-  openclawNotDetected: "本機未偵測到。",
   cliSectionEmpty: "尚未偵測到任何 agent。請安裝 Claude Code、Codex、Gemini CLI、OpenCode 等支援的 CLI 後按重新掃描。",
   cliSectionPathHint: "若 CLI 仍顯示為缺失，請確認其 bin 目錄已加入 Agent Desktop 繼承的 PATH。",
   launching: "啟動中...",

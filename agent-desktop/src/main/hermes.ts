@@ -267,7 +267,6 @@ function resolveRemoteApiKey(url: string, apiKey?: string): string {
 
 type GatewayRuntimeKind = GatewayRuntimePresetId;
 
-const OPENCLAW_DEFAULT_AGENT_MODEL = "openclaw/default";
 const gatewayRuntimeCache = new Map<string, GatewayRuntimeKind>();
 
 function gatewayRuntimeCacheKey(url: string): string {
@@ -340,25 +339,6 @@ function requestText(
     });
     req.end();
   });
-}
-
-function isOpenClawModelsResponse(body: string): boolean {
-  if (!body) return false;
-
-  try {
-    const parsed = JSON.parse(body) as {
-      data?: Array<{ id?: string }>;
-    };
-    return Array.isArray(parsed.data)
-      ? parsed.data.some(
-          (entry) =>
-            typeof entry?.id === "string" &&
-            /^openclaw(?:\/|$)/i.test(entry.id),
-        )
-      : false;
-  } catch {
-    return /openclaw\/default/i.test(body);
-  }
 }
 
 export async function diagnoseRemoteConnection(
@@ -460,51 +440,13 @@ export async function diagnoseRemoteConnection(
     };
   }
 
-  const openClawResponse = await requestText(`${baseUrl}/v1/models`, headers);
-  if (openClawResponse?.statusCode === 200) {
-    if (isOpenClawModelsResponse(openClawResponse.body)) {
-      if (useCache) {
-        cacheGatewayRuntime(url, "openclaw");
-      }
-      return {
-        ok: true,
-        code: "ok",
-        transport: "remote",
-        runtime: "openclaw",
-        statusCode: openClawResponse.statusCode,
-      };
-    }
-  }
-
-  if (openClawResponse && isAuthStatusCode(openClawResponse.statusCode)) {
-    return {
-      ok: false,
-      code: "auth",
-      transport: "remote",
-      runtime: "openclaw",
-      statusCode: openClawResponse.statusCode,
-    };
-  }
-
-  if (expectedRuntime === "openclaw" && (hermesResponse || openClawResponse)) {
-    return {
-      ok: false,
-      code: "openclaw-compat-disabled",
-      transport: "remote",
-      runtime: null,
-      statusCode:
-        openClawResponse?.statusCode ?? hermesResponse?.statusCode ?? null,
-    };
-  }
-
-  if (hermesResponse || openClawResponse) {
+  if (hermesResponse) {
     return {
       ok: false,
       code: "wrong-port",
       transport: "remote",
       runtime: null,
-      statusCode:
-        hermesResponse?.statusCode ?? openClawResponse?.statusCode ?? null,
+      statusCode: hermesResponse.statusCode,
     };
   }
 
@@ -525,18 +467,6 @@ export async function detectGatewayRuntime(
   return diagnostic.ok ? diagnostic.runtime : null;
 }
 
-function resolveOpenClawModelOverride(
-  model: string | undefined,
-): string | null {
-  const trimmed = (model || "").trim();
-  if (!trimmed || trimmed === "hermes-agent") {
-    return null;
-  }
-  if (/^openclaw(?:[:/]|$)/i.test(trimmed)) {
-    return null;
-  }
-  return trimmed;
-}
 
 export async function ensureSshTunnelIfNeeded(): Promise<void> {
   const conn = getConnectionConfig();
@@ -973,9 +903,7 @@ function sendMessageViaApi(
   // local install degrades to the pre-fix (fingerprint) behaviour
   // rather than 403-looping.
   let runtimeKind: GatewayRuntimeKind = "hermes";
-  let selectedModel = mc.model || "hermes-agent";
-  let openclawModelOverride: string | null = null;
-  let headers: Record<string, string> = {};
+  let selectedModel = mc.model || "hermes-agent";  let headers: Record<string, string> = {};
   // Headroom compression stats for this turn. Populated by
   // the hook below, surfaced in onUsage. Undefined when
   // Headroom is disabled, the sidecar isn't running, the
@@ -1046,14 +974,9 @@ function sendMessageViaApi(
       model: selectedModel,
       messages,
       stream,
-      // OpenClaw is OpenAI-compatible and accepts the `user` field for
-      // per-session routing. Hermes uses the `session_id` body field (and
-      // the X-Hermes-Session-Id header).
-      ...(runtimeKind === "openclaw"
-        ? sessionId
-          ? { user: sessionId }
-          : {}
-        : _resumeSessionId
+      // Hermes uses the `session_id` body field (and the X-Hermes-Session-Id
+      // header) rather than an OpenAI `user` routing field.
+      ...(_resumeSessionId
           ? { session_id: _resumeSessionId }
           : {}),
     });
@@ -1079,11 +1002,6 @@ function sendMessageViaApi(
       runtimeKind = runtimeOverride;
     }
 
-    if (runtimeKind === "openclaw") {
-      selectedModel = OPENCLAW_DEFAULT_AGENT_MODEL;
-      openclawModelOverride = resolveOpenClawModelOverride(mc.model);
-    }
-
     headers = {
       "Content-Type": "application/json",
       ...getRemoteAuthHeader(),
@@ -1104,21 +1022,15 @@ function sendMessageViaApi(
       }
     }
 
-    // OpenClaw needs a generated session id (sent as the `user` field in
-    // the body) for per-session routing on the gateway side. Hermes uses
-    // the X-Hermes-Session-Id header instead (set below).
-    const shouldGenerateSessionId =
-      runtimeKind === "openclaw" ||
-      "Authorization" in headers;
+    // A generated session id is needed whenever the request carries auth:
+    // Hermes uses the X-Hermes-Session-Id header rather than a body field.
+    const shouldGenerateSessionId = "Authorization" in headers;
     sessionId =
       _resumeSessionId ||
       (shouldGenerateSessionId ? `desk-${Date.now()}-${randomUUID()}` : "");
 
     if (runtimeKind === "hermes" && sessionId) {
       headers["X-Hermes-Session-Id"] = sessionId;
-    }
-    if (openclawModelOverride) {
-      headers["x-openclaw-model"] = openclawModelOverride;
     }
 
     bodyBuf = buildRequestBody(true);
@@ -1342,11 +1254,6 @@ function sendMessageViaApi(
         model: selectedModel,
         messages: [{ role: "user", content: userContent }],
         stream: false,
-        ...(runtimeKind === "openclaw"
-          ? sessionId
-            ? { user: sessionId }
-            : {}
-          : {}),
       }),
       "utf-8",
     );

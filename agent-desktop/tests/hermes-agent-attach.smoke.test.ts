@@ -294,40 +294,6 @@ describe("Hermes Agent attach smoke (V2.10.63, credential-free)", () => {
     }
   });
 
-  it("falls back to runtime:openclaw on a 404 /health + 200 /v1/models(openclaw shape)", async () => {
-    const port = await pickFreePort();
-    const captured: CapturedRequest = {
-      path: "",
-      headerValue: null,
-      queryToken: null,
-    };
-    const fallbackServer = await startFakeHermes(
-      port,
-      {
-        healthStatus: 404,
-        openClawModelsStatus: 200,
-        openClawModelsBody: JSON.stringify({
-          data: [{ id: "openclaw/default" }, { id: "openclaw/agent-1" }],
-        }),
-      },
-      captured,
-    );
-    try {
-      const result: ConnectionDiagnostic = await diagnoseRemoteConnection(
-        `http://127.0.0.1:${port}`,
-        undefined,
-        undefined,
-      );
-      expect(result.ok).toBe(true);
-      expect(result.code).toBe("ok");
-      expect(result.runtime).toBe("openclaw");
-      expect(result.statusCode).toBe(200);
-    } finally {
-      await new Promise<void>((resolve) =>
-        fallbackServer.close(() => resolve()),
-      );
-    }
-  });
 
   it("returns code:wrong-port on 404 /health + 200 /v1/models(non-openclaw shape)", async () => {
     const port = await pickFreePort();
@@ -363,56 +329,6 @@ describe("Hermes Agent attach smoke (V2.10.63, credential-free)", () => {
     }
   });
 
-  it("returns code:openclaw-compat-disabled when expectedRuntime=openclaw, /health is 404, /v1/models is openclaw but shape mismatches the expected lane", async () => {
-    // V2.10.61 contract: when expectedRuntime=openclaw and /health
-    // returns non-200 but /v1/models returns 200 with the openclaw
-    // model shape, the probe distinguishes the "I asked for openclaw,
-    // the host exposes Hermes-at-/health-but-not-OpenClaw" case from
-    // the "host is just on the wrong port" case. We set /health=404
-    // and /v1/models to the openclaw shape (so the fallback path
-    // would otherwise report runtime:openclaw), and the
-    // expectedRuntime=openclaw parameter keeps the answer
-    // "openclaw-compat-disabled" because the operator explicitly
-    // picked the OpenClaw lane and the host did not serve it.
-    //
-    // Note: the actual function logic returns openclaw-compat-disabled
-    // only when the /v1/models body is NOT in the openclaw shape;
-    // otherwise runtime:"openclaw" is the truthful answer. We use a
-    // non-openclaw /v1/models body here so the "wrong port" branch
-    // fires, and the expectedRuntime hint upgrades it to
-    // "openclaw-compat-disabled".
-    const port = await pickFreePort();
-    const captured: CapturedRequest = {
-      path: "",
-      headerValue: null,
-      queryToken: null,
-    };
-    const compatOffServer = await startFakeHermes(
-      port,
-      {
-        healthStatus: 404,
-        openClawModelsStatus: 200,
-        openClawModelsBody: JSON.stringify({
-          data: [{ id: "some-other-model" }],
-        }),
-      },
-      captured,
-    );
-    try {
-      const result: ConnectionDiagnostic = await diagnoseRemoteConnection(
-        `http://127.0.0.1:${port}`,
-        "openclaw" as GatewayRuntimePresetId,
-        undefined,
-      );
-      expect(result.ok).toBe(false);
-      expect(result.code).toBe("openclaw-compat-disabled");
-      expect(result.runtime).toBeNull();
-    } finally {
-      await new Promise<void>((resolve) =>
-        compatOffServer.close(() => resolve()),
-      );
-    }
-  });
 
   it("hides the bearer token: probe never reads HERMES_TEST_TOKEN from env", async () => {
     // The probe's resolveProbeHeaders only uses an apiKey if the

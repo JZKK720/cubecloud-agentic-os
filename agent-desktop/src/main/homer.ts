@@ -245,40 +245,6 @@ export function expectedEnvKeyForModel(
   return null;
 }
 
-const OPENCLAW_DIR_NAMES = [".openclaw", ".clawdbot", ".moldbot"];
-
-// Earlier desktop builds could create ~/.openclaw/claw3d/ scaffolding before
-// a real OpenClaw install existed, so a bare existsSync check would surface
-// that empty stub as a "real" install. Require at least one regular file.
-function dirContainsAnyFile(dir: string, maxDepth = 3): boolean {
-  try {
-    const entries = readdirSync(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isFile()) return true;
-      if (entry.isDirectory() && maxDepth > 0) {
-        if (dirContainsAnyFile(join(dir, entry.name), maxDepth - 1)) {
-          return true;
-        }
-      }
-    }
-  } catch {
-    // unreadable → treat as empty
-  }
-  return false;
-}
-
-export function checkOpenClawExists(home: string = homedir()): {
-  found: boolean;
-  path: string | null;
-} {
-  for (const name of OPENCLAW_DIR_NAMES) {
-    const dir = join(home, name);
-    if (existsSync(dir) && dirContainsAnyFile(dir)) {
-      return { found: true, path: dir };
-    }
-  }
-  return { found: false, path: null };
-}
 
 /** Memory-provider descriptor (pure interface lifted from
  *  installer.ts so ssh-remote — and therefore the kernel's hermes

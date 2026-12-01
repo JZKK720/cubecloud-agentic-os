@@ -37,7 +37,7 @@ export default {
   dockerScanning: "Escaneando Docker Desktop para contêineres de gateway {{runtime}}...",
   dockerEmpty:
     "Nenhum gateway ({{runtimes}}) estava pronto para conectar. Inicie o contêiner, publique sua porta local e faça uma nova varredura.",
-  localGatewayCopy: "Se um gateway localhost já está em execução, o Agent Desktop pode usá-lo diretamente. Esta sonda também verifica a porta loopback padrão do OpenClaw.",
+  localGatewayCopy: "Se um gateway localhost já está em execução, o Agent Desktop pode usá-lo diretamente.",
   localGatewayEmpty: "Nenhum gateway localhost respondeu em {{ports}}. Instale o {{runtime}} local apenas se nenhum outro gateway estiver acessível.",
   designDials: {
     title: "Design Dials",
@@ -62,12 +62,8 @@ export default {
   connectSshPanelTitle: "Conectar via SSH",
   connectSshSubtitleHermes:
     "Encaminhe um gateway {{runtime}} existente via SSH sem expor a porta publicada diretamente.",
-  connectSshSubtitleOpenclaw:
-    "Encaminhe um gateway {{runtime}} existente via SSH. A compatibilidade HTTP deve estar habilitada no gateway remoto.",
   connectRemoteSubtitleHermes:
     "Use uma URL de runtime existente quando o Agent Desktop deve se conectar a um gateway {{runtime}} em execução em vez de instalar localmente.",
-  connectRemoteSubtitleOpenclaw:
-    "Conecte-se a um endpoint de compatibilidade {{runtime}} em execução em vez de instalar localmente. O Agent Desktop espera a superfície de compatibilidade HTTP do OpenClaw habilitada.",
   runtimeLane: "Faixa de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 ou myserver.local",
@@ -80,11 +76,8 @@ export default {
   sshKeyPathNote: "(opcional — padrão ~/.ssh/id_rsa)",
   sshRemotePort: "Porta do Runtime Remoto",
   sshRemotePortNote: "(padrão {{port}})",
-  sshRuntimeOpenclawNote:
-    "{{runtime}} geralmente escuta na porta {{port}} e exige que sua superfície de compatibilidade HTTP esteja habilitada antes que o Agent Desktop possa se conectar.",
   sshRuntimeHermesNote:
     "{{runtime}} geralmente escuta na porta {{port}} para conexão via SSH.",
-  sshSecretOpenclawNote: "(obrigatório quando a autenticação do OpenClaw está ativada)",
   sshSecretHermesNote: "(opcional, a menos que o gateway Hermes remoto exija autenticação)",
   testingSshConnection: "Testando conexão SSH…",
   connectViaSsh: "Conectar via SSH",

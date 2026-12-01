@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "A importação do OpenClaw ainda não está disponível.",
   errorHostAndUsernameRequired: "O host e o nome de utilizador são obrigatórios",
   errorPleaseEnterUrl: "Introduza um URL",
   quickLanguageSwitch: "Mudança rápida de idioma",
@@ -125,10 +124,6 @@ export default {
   runDiagnosis: "Executar Diagnóstico",
   running: "A executar...",
   debugDump: "Dump de Depuração",
-  migrationDetected: "Instalação do OpenClaw Detectada",
-  migrationDesc:
-    "Encontrámos o OpenClaw em <code>{{path}}</code>. Pode migrar a sua configuração, chaves de API, sessões e competências para o Hermes.",
-  migrationDismiss: "Não mostrar novamente",
   migrationComplete: "Migração concluída.",
   migrationFailed: "A migração falhou.",
   runtimeLane: {

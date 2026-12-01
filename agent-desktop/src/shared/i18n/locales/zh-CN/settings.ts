@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "OpenClaw 导入功能尚不可用。",
   errorHostAndUsernameRequired: "请填写主机和用户名",
   errorPleaseEnterUrl: "请输入 URL",
   quickLanguageSwitch: "快速语言切换",
@@ -116,10 +115,6 @@ export default {
   runDiagnosis: "运行诊断",
   running: "运行中...",
   debugDump: "调试转储",
-  migrationDetected: "检测到 OpenClaw 安装",
-  migrationDesc:
-    "在 <code>{{path}}</code> 发现 OpenClaw。你可以将配置、API Key、会话和技能迁移到 Hermes。",
-  migrationDismiss: "不再显示",
   migrationComplete: "迁移完成。",
   migrationFailed: "迁移失败。",
   runtimeLane: {

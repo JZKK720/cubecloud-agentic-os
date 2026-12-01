@@ -78,10 +78,7 @@ function App(): React.JSX.Element {
         } catch (tunnelErr) {
           const runtimeName =
             GATEWAY_RUNTIME_PRESETS[conn.gatewayRuntimePreset].displayName;
-          error =
-            conn.gatewayRuntimePreset === "openclaw"
-              ? `SSH tunnel failed before Agent Desktop could reach the remote ${runtimeName} compatibility gateway: ${(tunnelErr as Error).message}`
-              : `SSH tunnel failed before Agent Desktop could reach the remote ${runtimeName} gateway: ${(tunnelErr as Error).message}`;
+          error = `SSH tunnel failed before Agent Desktop could reach the remote ${runtimeName} gateway: ${(tunnelErr as Error).message}`;
           next = "welcome";
         }
       } else if (conn.mode === "remote" && conn.remoteUrl) {
@@ -118,9 +115,6 @@ function App(): React.JSX.Element {
               ) ??
               scan.discovered.find(
                 (d) => d.healthy && d.runtime === "raven",
-              ) ??
-              scan.discovered.find(
-                (d) => d.healthy && d.runtime === "openclaw",
               ) ??
               scan.discovered.find((d) => d.healthy);
             if (found) {

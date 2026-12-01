@@ -35,6 +35,6 @@ export default {
   enterConsole: "Enter the console",
   fallbackWizard: "Legacy gateway setup",
   fallbackWizardHint:
-    "Direct gateway attach (Hermes / OpenClaw) without an AI Workspace. Most users never need this.",
+    "Direct gateway attach (Hermes) without an AI Workspace. Most users never need this.",
   back: "Back",
 } as const;

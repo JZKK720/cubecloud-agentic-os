@@ -97,7 +97,7 @@ vi.mock("../../shared/connection-diagnostics", () => ({
 
 vi.mock("../../shared/gateway-runtime-presets", () => ({
   GATEWAY_RUNTIME_PRESETS: {
-    hermes: { displayName: "Hermes" },    openclaw: { displayName: "OpenClaw" },
+    hermes: { displayName: "Hermes" },
   },
 }));
 

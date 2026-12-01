@@ -37,7 +37,7 @@ export default {
   dockerScanning: "Docker Desktop で {{runtime}} ゲートウェイコンテナをスキャン中...",
   dockerEmpty:
     "接続可能な {{runtimes}} コンテナゲートウェイがありません。コンテナを起動しローカルポートを公開してから再スキャンしてください。",
-  localGatewayCopy: "localhost ゲートウェイが既に動作している場合は、Agent Desktop が直接利用できます。OpenClaw のループバックポートも確認します。",
+  localGatewayCopy: "localhost ゲートウェイが既に動作している場合は、Agent Desktop が直接利用できます。",
   localGatewayEmpty: "{{ports}} で localhost ゲートウェイが応答しませんでした。到達可能な他のゲートウェイがない場合にのみ {{runtime}} をインストールしてください。",
   designDials: {
     title: "Design Dials",
@@ -59,14 +59,10 @@ export default {
   connectRemotePanelTitle: "リモートゲートウェイに接続",
   connectRemoteSubtitleHermes:
     "Agent Desktop をローカルにインストールする代わりに、稼働中の {{runtime}} ゲートウェイに接続する場合は、既存のランタイム URL を使用してください。",
-  connectRemoteSubtitleOpenclaw:
-    "ローカルにインストールする代わりに、稼働中の {{runtime}} 互換エンドポイントに接続します。Agent Desktop は OpenClaw の HTTP 互換サーフェスが有効になっている必要があります。",
   // V2.10.77 — SSH パネルのタイトルとサブタイトル
   connectSshPanelTitle: "SSHで接続",
   connectSshSubtitleHermes:
     "公開ポートを直接公開せずに、既存の{{runtime}}ゲートウェイをSSH経由で転送します。",
-  connectSshSubtitleOpenclaw:
-    "既存の{{runtime}}ゲートウェイをSSH経由で転送します。HTTP互換機能がリモートゲートウェイで有効になっている必要があります。",
   runtimeLane: "ランタイムレーン",
   sshHost: "SSH ホスト",
   sshHostPlaceholder: "192.168.1.100 または myserver.local",
@@ -79,11 +75,8 @@ export default {
   sshKeyPathNote: "（任意 — デフォルトは ~/.ssh/id_rsa）",
   sshRemotePort: "リモートランタイムポート",
   sshRemotePortNote: "（デフォルト {{port}}）",
-  sshRuntimeOpenclawNote:
-    "{{runtime}} は通常 {{port}} で待ち受けます。Agent Desktop が接続するには、HTTP 互換サーフェスを有効にする必要があります。",
   sshRuntimeHermesNote:
     "{{runtime}} は通常、SSH 接続用に {{port}} で待ち受けます。",
-  sshSecretOpenclawNote: "（OpenClaw の認証が有効な場合は必須）",
   sshSecretHermesNote: "（リモートの Hermes ゲートウェイが認証を強制する場合のみ必須）",
   testingSshConnection: "SSH 接続をテスト中…",
   connectViaSsh: "SSH で接続",

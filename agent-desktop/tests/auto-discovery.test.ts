@@ -63,7 +63,7 @@ describe("scanLocalhostRuntimes host resolution", () => {
     expect(urls.length).toBeGreaterThan(0);
     // The fix: the host from the override, on each scan target's own port.
     expect(urls).toContain("http://host.docker.internal:8642");
-    expect(urls).toContain("http://host.docker.internal:18789");
+    expect(urls).toContain("http://host.docker.internal:8644");
     expect(urls.some((u) => u.startsWith("http://host.docker.internal:"))).toBe(true);
   });
 

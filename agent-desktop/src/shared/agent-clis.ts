@@ -20,9 +20,7 @@ export type AgentCliId =
   | "deepseek-tui"
   | "aider"
   | "antigravity"
-  | "deepseek-reasonix"
-  | "openclaw"
-  | "markitdown"
+  | "deepseek-reasonix"  | "markitdown"
   | "raven"
   | "officecli"
   | "graphify";
@@ -104,14 +102,6 @@ export const AGENT_CLI_CATALOG: readonly AgentCliCatalogEntry[] = [
     installUrl: "https://github.com/NousResearch/hermes-agent",
     commands: ["hermes"],
     logoProvider: "nous",
-  },
-  {
-    id: "openclaw",
-    name: "OpenClaw",
-    description: "OpenClaw assistant CLI and gateway",
-    docsUrl: "https://docs.openclaw.ai/start/getting-started",
-    installUrl: "https://docs.openclaw.ai/start/getting-started",
-    commands: ["openclaw"],
   },
   {
     id: "markitdown",

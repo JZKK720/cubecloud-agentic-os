@@ -1,6 +1,5 @@
 export default {
   // V2.10.44
-  errorOpenClawImportUnavailable: "OpenClaw のインポートはまだ利用できません。",
   title: "AI プロバイダをセットアップ",
   subtitle: "プロバイダを選んで設定して始めましょう",
   providerCards: {
@@ -65,11 +64,6 @@ export default {
   providerGatewayCopy: "Agent Desktop が最初に使うレーンを選択してください。",
   formTitle: "プロバイダー設定",
   formCopy: "認証情報はこのマシンのローカル Hermes プロファイルに保存されます。",
-  openclawMigrationComplete: "OpenClaw の移行が完了しました。下のプロバイダー設定に進んでください。",
-  openclawOptionalTitle: "{{name}} optional",
-  openclawMigrationTitle: "{{name}} migration",
-  openclawDetected: "このマシンで検出 — インポートして続行します。",
-  openclawNotDetected: "このマシンでは検出されませんでした。",
   cliSectionEmpty: "agent が検出されません。Claude Code、Codex、Gemini CLI、OpenCode などをインストールしてから再スキャンしてください。",
   cliSectionPathHint: "CLI が表示されない場合は、bin ディレクトリが Agent Desktop の PATH に含まれているか確認してください。",
   launching: "起動中...",

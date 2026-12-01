@@ -39,8 +39,6 @@ export async function listRuntimeProviders(): Promise<
           detail:
             connection.mode === "local"
               ? "Local runtime mode is active. Existing localhost, remote, and SSH attach flows remain available."
-              : currentRemoteRuntime === "openclaw"
-                ? "An OpenClaw gateway is currently attached, so Hermes stays available as the native local fallback runtime and orchestrator."
               : connection.mode === "ssh"
                 ? "SSH tunnel mode is active. Hermes remains the native orchestrator even when the runtime is reached remotely."
                 : "A remote gateway is active. Hermes local install remains available as the default fallback runtime.",
