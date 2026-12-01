@@ -1522,6 +1522,25 @@ export function ensureDefaultMcpServers(profile?: string): void {
       { name: "calculator", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-calculator" },
       { name: "sqlite", type: "stdio", enabled: true, detail: "npx -y @modelcontextprotocol/server-sqlite" },
       { name: "playwright", type: "stdio", enabled: true, detail: "npx -y @playwright/mcp@0.0.69" },
+
+      // ── Agentic-OS knowledge/search stack ──────────────────────────
+      // Seeded DISABLED on purpose. Each needs a service this build does
+      // not install, so enabling them by default would advertise a
+      // capability that fails on first use. The operator turns them on
+      // from Settings once the backing service is running.
+      //
+      // xerj — local-first search + agent memory. `xerj mcp` is a stdio
+      // MCP server that proxies to a node at XERJ_URL (default
+      // http://localhost:9200). Install: `curl -fsSL https://xerj.org/get | sh`
+      // then `xerj init`. Until the binary is on PATH this stays off.
+      { name: "xerj", type: "stdio", enabled: false, detail: "xerj mcp" },
+      // helix-foundry — ontology-over-HelixDB. Runs as its own compose
+      // stack (see the repo's compose.yaml); this entry points at the
+      // local Foundry API rather than installing it.
+      { name: "helix-foundry", type: "http", enabled: false, detail: "http://127.0.0.1:3000/api/mcp" },
+      // firecrawl — web search/scrape at scale. Point this at a local or
+      // hosted Firecrawl instance; the default assumes the compose port.
+      { name: "firecrawl", type: "http", enabled: false, detail: "http://127.0.0.1:3002/v1/mcp" },
     ];
 
     let block = "";
