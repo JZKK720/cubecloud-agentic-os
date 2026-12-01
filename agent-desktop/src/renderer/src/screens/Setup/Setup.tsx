@@ -9,9 +9,6 @@ import OAuthLoginModal from "../../components/OAuthLoginModal";
 import { AGENT_CLI_CATALOG } from "../../../../shared/agent-clis";
 import { useDiscoveredModels } from "../../hooks/useDiscoveredModels";
 
-type RuntimeProviderSnapshot = Awaited<
-  ReturnType<typeof window.hermesAPI.listRuntimeProviders>
->[number];
 type TaskOrchestratorSnapshot = Awaited<
   ReturnType<typeof window.hermesAPI.listTaskOrchestrators>
 >[number];
@@ -37,17 +34,9 @@ function Setup({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const [openclawStatus, setOpenclawStatus] = useState<string | null>(null);
-  const [migratingOpenclaw, setMigratingOpenclaw] = useState(false);
-  const [runtimeProviders, setRuntimeProviders] = useState<
-    RuntimeProviderSnapshot[]
-  >([]);
   const [taskOrchestrators, setTaskOrchestrators] = useState<
     TaskOrchestratorSnapshot[]
   >([]);
-  const [openclawImported, setOpenclawImported] = useState(false);
-  const [installingOpenclawWsl, setInstallingOpenclawWsl] = useState(false);
-  const [openingOpenclawGuide, setOpeningOpenclawGuide] = useState(false);
   const [agentCliDiscovery, setAgentCliDiscovery] = useState<Awaited<
     ReturnType<typeof window.hermesAPI.discoverAgentClis>
   > | null>(null);
@@ -77,45 +66,12 @@ function Setup({
     refreshToken: setupDiscoveryRefresh,
   });
   const discoveryListId = "setup-provider-model-discovery";
-  const openclawProvider =
-    runtimeProviders.find(
-      (providerEntry) => providerEntry.definition.id === "openclaw",
-    ) ?? null;
-  const hermesOrchestrator =
-    taskOrchestrators.find(
-      (orchestrator) => orchestrator.definition.id === "hermes",
-    ) ?? null;
-  const openclawImportAction =
-    openclawProvider?.actions.find(
-      (action) => action.id === "import-existing-state",
-    ) ?? null;
-  const openclawWslInstallAction =
-    openclawProvider?.actions.find((action) => action.id === "install-via-wsl") ??
-    null;
-  const openclawInstallGuideAction =
-    openclawProvider?.actions.find(
-      (action) => action.id === "open-install-guide",
-    ) ?? null;
-  const openclawFound = Boolean(openclawProvider?.detected) && !openclawImported;
-  const openclawCliDetected = Boolean(openclawProvider?.detectedCommand);
-
-  async function refreshRuntimeProviders(): Promise<void> {
-    const result = await window.hermesAPI.listRuntimeProviders();
-    setRuntimeProviders(result);
-  }
 
   useEffect(() => {
     let active = true;
 
     void refreshAgentClis();
 
-    void window.hermesAPI.listRuntimeProviders().then((result) => {
-      if (!active) {
-        return;
-      }
-
-      setRuntimeProviders(result);
-    });
 
     void window.hermesAPI.listTaskOrchestrators().then((result) => {
       if (!active) {
@@ -203,96 +159,6 @@ function Setup({
     }
   }
 
-  async function handleOpenClawMigration(): Promise<void> {
-    if (!openclawImportAction) {
-      setOpenclawStatus(t("setup.errorOpenClawImportUnavailable"));
-      return;
-    }
-
-    setMigratingOpenclaw(true);
-    setOpenclawStatus(null);
-
-    try {
-      const result = await window.hermesAPI.runRuntimeProviderAction(
-        "openclaw",
-        openclawImportAction.id,
-      );
-
-      if (!result.success) {
-        setOpenclawStatus(result.error || "OpenClaw migration failed.");
-        return;
-      }
-
-      setOpenclawStatus(
-        result.message || t("setup.openclawMigrationComplete"),
-      );
-      setOpenclawImported(true);
-      await refreshRuntimeProviders();
-    } catch (migrationError) {
-      setOpenclawStatus(
-        (migrationError as Error).message || "OpenClaw migration failed.",
-      );
-    } finally {
-      setMigratingOpenclaw(false);
-    }
-  }
-
-  async function handleOpenClawInstallGuide(): Promise<void> {
-    if (!openclawInstallGuideAction) {
-      return;
-    }
-
-    setOpeningOpenclawGuide(true);
-    setOpenclawStatus(null);
-
-    try {
-      const result = await window.hermesAPI.runRuntimeProviderAction(
-        "openclaw",
-        openclawInstallGuideAction.id,
-      );
-      setOpenclawStatus(
-        result.success
-          ? result.message || "OpenClaw install guide opened."
-          : result.error || "Could not open the OpenClaw install guide.",
-      );
-    } catch (guideError) {
-      setOpenclawStatus(
-        (guideError as Error).message ||
-          "Could not open the OpenClaw install guide.",
-      );
-    } finally {
-      setOpeningOpenclawGuide(false);
-    }
-  }
-
-  async function handleOpenClawWslInstall(): Promise<void> {
-    if (!openclawWslInstallAction) {
-      return;
-    }
-
-    setInstallingOpenclawWsl(true);
-    setOpenclawStatus(null);
-
-    try {
-      const result = await window.hermesAPI.runRuntimeProviderAction(
-        "openclaw",
-        openclawWslInstallAction.id,
-      );
-      setOpenclawStatus(
-        result.success
-          ? result.message ||
-              "Opened a WSL shell for OpenClaw onboarding. Finish the flow there, then return here to attach or import it."
-          : result.error || "Could not launch the OpenClaw WSL handoff.",
-      );
-    } catch (installError) {
-      setOpenclawStatus(
-        (installError as Error).message ||
-          "Could not launch the OpenClaw WSL handoff.",
-      );
-    } finally {
-      setInstallingOpenclawWsl(false);
-    }
-  }
 
   function handleUseAgentCli(agentCliId: string, providerId: string): void {
     setSelectedAgentCliId(agentCliId);
@@ -362,72 +228,6 @@ function Setup({
         </li>
       </ol>
 
-      {!openclawFound && (openclawWslInstallAction || openclawInstallGuideAction) && (
-        <div className="setup-runtime-banner setup-runtime-banner--compact">
-          <div>
-            <div className="setup-runtime-title">
-              {t("setup.openclawOptionalTitle", {
-                name: openclawProvider?.definition.displayName ?? "OpenClaw",
-              })}
-            </div>
-            <div className="setup-runtime-copy">
-              {openclawProvider?.summary ?? t("setup.openclawNotDetected")}
-            </div>
-          </div>
-          <div className="setup-cli-card-actions">
-            {openclawWslInstallAction && (
-              <button
-                className="btn btn-primary"
-                onClick={() => void handleOpenClawWslInstall()}
-                disabled={installingOpenclawWsl}
-              >
-                {installingOpenclawWsl
-                  ? t("setup.launching")
-                  : openclawWslInstallAction.label}
-              </button>
-            )}
-            {openclawInstallGuideAction && (
-              <button
-                className="btn btn-secondary"
-                onClick={() => void handleOpenClawInstallGuide()}
-                disabled={openingOpenclawGuide}
-              >
-                {openingOpenclawGuide
-                  ? t("setup.opening")
-                  : openclawInstallGuideAction.label}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {openclawFound && (
-        <div className="setup-runtime-banner setup-runtime-banner--compact">
-          <div>
-            <div className="setup-runtime-title">
-              {t("setup.openclawMigrationTitle", {
-                name: openclawProvider?.definition.displayName ?? "OpenClaw",
-              })}
-            </div>
-            <div className="setup-runtime-copy">
-              {t("setup.openclawDetected")}
-            </div>
-          </div>
-          <button
-            className="btn btn-secondary"
-            onClick={() => void handleOpenClawMigration()}
-            disabled={migratingOpenclaw}
-          >
-            {migratingOpenclaw
-              ? "Migrating..."
-              : openclawImportAction?.label ?? "Import OpenClaw"}
-          </button>
-        </div>
-      )}
-
-      {openclawStatus && (
-        <div className="setup-runtime-status">{openclawStatus}</div>
-      )}
 
       <div className="setup-cli-section">
         <div className="setup-cli-header">
@@ -450,13 +250,6 @@ function Setup({
 
         <div className="setup-cli-summary">
           <strong>Your CLIs ({agentCliDiscovery?.installedCount ?? 0})</strong>
-          <span>
-            {openclawFound
-              ? `${openclawProvider?.definition.displayName ?? "OpenClaw"} was detected and can be imported above.`
-              : openclawCliDetected
-                ? `${openclawProvider?.definition.displayName ?? "OpenClaw"} CLI is installed. Finish OpenClaw onboarding or attach to its gateway once the HTTP compatibility surface is enabled.`
-                : `${openclawProvider?.definition.displayName ?? "OpenClaw"} was not detected on this machine yet.`}
-          </span>
         </div>
 
         {(agentCliDiscovery?.installedCount ?? 0) === 0 && (
@@ -554,7 +347,7 @@ function Setup({
       <div className="setup-provider-heading">
         <h2 className="setup-section-title">{t("setup.taskOrchestratorTitle")}</h2>
         <p className="setup-section-copy">
-          {hermesOrchestrator?.summary ?? t("setup.taskOrchestratorCopy")}
+          {taskOrchestrators.find((o) => o.definition.id === "hermes")?.summary ?? t("setup.taskOrchestratorCopy")}
         </p>
       </div>
 

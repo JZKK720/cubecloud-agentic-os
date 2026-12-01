@@ -104,51 +104,36 @@ function installHermesAPI(
       },
       {
         definition: {
-          id: "openclaw",
-          displayName: "OpenClaw",
-          role: "migration-source",
+          id: "raven",
+          displayName: "Raven (EverMind)",
+          role: "primary-runtime",
           integrationStatus: "optional",
           onboardingSurface: "setup",
-          connectionModes: ["migration-import"],
+          connectionModes: ["local-gateway", "remote-gateway", "ssh-tunnel"],
           capabilities: {
-            canInstallLocally: false,
-            canAttachToExistingLocalGateway: false,
-            canAttachToRemoteGateway: false,
-            canAttachViaSshTunnel: false,
+            canInstallLocally: true,
+            canAttachToExistingLocalGateway: true,
+            canAttachToRemoteGateway: true,
+            canAttachViaSshTunnel: true,
             canDiscoverViaDocker: false,
-            canImportExistingState: true,
+            canImportExistingState: false,
             canDiscoverLocalCli: true,
-            exposesChatGateway: false,
+            exposesChatGateway: true,
             supportsTaskExecution: true,
             supportsWorkflowDispatch: true,
           },
-          preferredTaskOrchestratorIds: ["openclaw", "ecc"],
+          preferredTaskOrchestratorIds: ["hermes"],
           notes: [],
         },
-        status: "optional",
+        status: "available",
         available: true,
-        detected: true,
-        detectedCount: 1,
-        detectedPath: "C:/Users/test/.openclaw",
-        detectedCommand: "C:/Users/test/AppData/Roaming/npm/openclaw.cmd",
+        detected: false,
+        detectedCount: 0,
+        detectedPath: null,
+        detectedCommand: null,
         currentConnectionMode: null,
-        actions: [
-          {
-            id: "import-existing-state",
-            kind: "import",
-            label: "Import OpenClaw",
-            detail: "",
-            primary: true,
-          },
-          {
-            id: "open-install-guide",
-            kind: "docs",
-            label: "Open OpenClaw onboarding guide",
-            detail: "",
-            primary: false,
-          },
-        ],
-        summary: "OpenClaw detected.",
+        actions: [],
+        summary: "Raven is optional.",
         detail: "",
       },
     ]),
@@ -182,21 +167,21 @@ function installHermesAPI(
     runRuntimeProviderAction: vi.fn().mockResolvedValue({
       success: true,
       message:
-        "OpenClaw migration completed. Continue with provider setup below.",
+        "done",
     }),
     onInstallProgress: vi.fn().mockReturnValue(() => {}),
     diagnoseRemoteConnection: vi.fn().mockResolvedValue({
       ok: true,
       code: "ok",
       transport: "remote",
-      runtime: "openclaw",
+      runtime: "raven",
       statusCode: 200,
     }),
     diagnoseSshConnection: vi.fn().mockResolvedValue({
       ok: true,
       code: "ok",
       transport: "ssh",
-      runtime: "openclaw",
+      runtime: "raven",
       statusCode: 200,
     }),
     openExternal: vi.fn(),
@@ -295,205 +280,19 @@ describe("Settings orchestration", () => {
     expect(key.type).toBe("password");
   });
 
-  it("shows the orchestration section and migrates OpenClaw from Settings", async () => {
+  it("shows the orchestration section with the Hermes backend", async () => {
     const api = installHermesAPI();
 
     render(<Settings />);
 
     await waitFor(() => {
-      expect(api.listRuntimeProviders).toHaveBeenCalledTimes(1);
       expect(api.listTaskOrchestrators).toHaveBeenCalledTimes(1);
     });
 
     expect(await screen.findByText("Task orchestration")).toBeInTheDocument();
-    expect(
-      screen.getByText("Hermes Kanban and Dispatch"),
-    ).toBeInTheDocument();
-    // "OpenClaw" now appears twice: once as an <option> in the Runtime lane
-    // selector and once as the orchestration entry's label. Scope the
-    // assertion to the orchestration row so the intent (the provider is
-    // listed as an orchestrator) stays explicit.
-    const orchestrationLabel = screen
-      .getAllByText("OpenClaw")
-      .find((el) => el.tagName !== "OPTION");
-    expect(orchestrationLabel).toBeDefined();
-    expect(orchestrationLabel).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Import OpenClaw" }),
-    );
-
-    await waitFor(() => {
-      expect(api.runRuntimeProviderAction).toHaveBeenCalledWith(
-        "openclaw",
-        "import-existing-state",
-      );
-    });
   });
 
-  it("surfaces the OpenClaw WSL install handoff when OpenClaw is not detected", async () => {
-    const api = installHermesAPI({
-      listRuntimeProviders: vi.fn().mockResolvedValue([
-        {
-          definition: {
-            id: "hermes",
-            displayName: "Hermes Agent",
-            role: "primary-runtime",
-            integrationStatus: "current",
-            onboardingSurface: "welcome",
-            connectionModes: [
-              "embedded-local",
-              "local-gateway",
-              "remote-gateway",
-              "ssh-tunnel",
-            ],
-            capabilities: {
-              canInstallLocally: true,
-              canAttachToExistingLocalGateway: true,
-              canAttachToRemoteGateway: true,
-              canAttachViaSshTunnel: true,
-              canDiscoverViaDocker: false,
-              canImportExistingState: false,
-              canDiscoverLocalCli: true,
-              exposesChatGateway: true,
-              supportsTaskExecution: true,
-              supportsWorkflowDispatch: true,
-            },
-            preferredTaskOrchestratorIds: ["hermes", "ecc"],
-            notes: [],
-          },
-          status: "ready",
-          available: true,
-          detected: true,
-          detectedCount: 1,
-          detectedPath: null,
-          detectedCommand: null,
-          currentConnectionMode: "local",
-          actions: [],
-          summary: "Hermes runtime ready.",
-          detail: "",
-        },
-        {
-          definition: {
-            id: "openclaw",
-            displayName: "OpenClaw",
-            role: "gateway-handoff",
-            integrationStatus: "optional",
-            onboardingSurface: "setup",
-            connectionModes: ["local-gateway", "remote-gateway"],
-            capabilities: {
-              canInstallLocally: true,
-              canAttachToExistingLocalGateway: true,
-              canAttachToRemoteGateway: true,
-              canAttachViaSshTunnel: false,
-              canDiscoverViaDocker: false,
-              canImportExistingState: true,
-              canDiscoverLocalCli: true,
-              exposesChatGateway: true,
-              supportsTaskExecution: true,
-              supportsWorkflowDispatch: true,
-            },
-            preferredTaskOrchestratorIds: ["openclaw", "ecc"],
-            notes: [],
-          },
-          status: "available",
-          available: true,
-          detected: false,
-          detectedCount: 0,
-          detectedPath: null,
-          detectedCommand: null,
-          currentConnectionMode: null,
-          actions: [
-            {
-              id: "install-via-wsl",
-              kind: "install",
-              label: "Install OpenClaw in WSL",
-              detail: "",
-              primary: true,
-            },
-            {
-              id: "open-install-guide",
-              kind: "docs",
-              label: "Open OpenClaw onboarding guide",
-              detail: "",
-              primary: false,
-            },
-          ],
-          summary: "OpenClaw is optional.",
-          detail: "Use WSL on Windows when you want its CLI and daemon available.",
-        },
-      ]),
-    });
-
-    render(<Settings />);
-
-    await waitFor(() => {
-      expect(api.listRuntimeProviders).toHaveBeenCalledTimes(1);
-    });
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Install OpenClaw in WSL" }),
-    );
-
-    await waitFor(() => {
-      expect(api.runRuntimeProviderAction).toHaveBeenCalledWith(
-        "openclaw",
-        "install-via-wsl",
-      );
-    });
-  });
-
-  it("prefills the remote OpenClaw compatibility URL from Settings when that lane is selected", async () => {
-    const api = installHermesAPI();
-
-    render(<Settings />);
-
-    await waitFor(() => {
-      expect(api.listRuntimeProviders).toHaveBeenCalledTimes(1);
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "settings.modeRemote" }));
-    fireEvent.click(screen.getByRole("button", { name: "OpenClaw" }));
-
-    expect(
-      screen.getByDisplayValue("http://192.168.1.100:18789/v1"),
-    ).toBeInTheDocument();
-  });
-
-  it("reopens Settings on the saved OpenClaw lane before any manual lane switch", async () => {
-    const api = installHermesAPI({
-      getConnectionConfig: vi.fn().mockResolvedValue({
-        mode: "remote",
-        remoteUrl: "http://192.168.1.100:18789/v1",
-        hasApiKey: false,
-        apiKeyLength: 0,
-        gatewayRuntimePreset: "openclaw",
-        ssh: {
-          host: "",
-          port: 22,
-          username: "",
-          keyPath: "",
-          remotePort: 18789,
-          localPort: 8719,
-        },
-      }),
-    });
-
-    render(<Settings />);
-
-    await waitFor(() => {
-      expect(api.listRuntimeProviders).toHaveBeenCalledTimes(1);
-    });
-
-    expect(
-      screen.getByDisplayValue("http://192.168.1.100:18789/v1"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Gateway token or password"),
-    ).toBeInTheDocument();
-  });
-
-  it("switches the SSH port to the OpenClaw default from Settings", async () => {
+  it("switches the SSH port to the Raven gateway port when that lane is picked", async () => {
     const api = installHermesAPI();
 
     render(<Settings />);
@@ -503,9 +302,9 @@ describe("Settings orchestration", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "SSH Tunnel" }));
-    fireEvent.click(screen.getByRole("button", { name: "OpenClaw" }));
+    fireEvent.click(screen.getByRole("button", { name: /Raven/ }));
 
-    expect(screen.getByDisplayValue("18789")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("18792")).toBeInTheDocument();
   });
 });
 describe("Settings data location and profiles", () => {

@@ -164,7 +164,7 @@ function installHermesAPI(
       ok: true,
       code: "ok",
       transport: "ssh",
-      runtime: "openclaw",
+      runtime: "raven",
       statusCode: 200,
     }),
     testRemoteConnection: vi.fn().mockResolvedValue(false),
@@ -341,7 +341,7 @@ describe("Welcome handoffs", () => {
     });
 
     fireEvent.click(screen.getAllByRole("button", { name: "Connect via SSH" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "OpenClaw" }));
+    fireEvent.click(screen.getByRole("button", { name: "Raven" }));
 
     fireEvent.change(
       screen.getByPlaceholderText("192.168.1.100 or myserver.local"),
@@ -351,8 +351,8 @@ describe("Welcome handoffs", () => {
       target: { value: "agent" },
     });
     fireEvent.change(
-      screen.getByPlaceholderText("Paste the OpenClaw gateway token or password"),
-      { target: { value: "openclaw-secret" } },
+      screen.getByPlaceholderText("Paste the Raven gateway token if auth is enabled"),
+      { target: { value: "raven-secret" } },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Connect via SSH" }));
@@ -363,33 +363,33 @@ describe("Welcome handoffs", () => {
         22,
         "agent",
         "",
-        18789,
-        "openclaw",
-        "openclaw-secret",
+        18792,
+        "raven",
+        "raven-secret",
       );
       expect(api.setSshConfig).toHaveBeenCalledWith(
         "myserver.local",
         22,
         "agent",
         "",
-        18789,
+        18792,
         18642,
-        "openclaw-secret",
-        "openclaw",
+        "raven-secret",
+        "raven",
       );
     });
 
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
-  it("shows a runtime-aware retry banner for saved remote OpenClaw failures", async () => {
+  it("shows a runtime-aware retry banner for saved remote Raven failures", async () => {
     const api = installHermesAPI();
 
     render(
       <Welcome
-        error="OpenClaw compatibility endpoint not ready."
+        error="Raven gateway not ready."
         connectionMode="remote"
-        initialGatewayRuntimePreset="openclaw"
+        initialGatewayRuntimePreset="raven"
         onInstallLocal={() => {}}
         onRecheck={() => {}}
         onSwitchToLocal={() => {}}
@@ -406,7 +406,7 @@ describe("Welcome handoffs", () => {
     // and explicitly check that no Docker scan was kicked off.
     expect(
       screen.getByRole("heading", {
-        name: "Remote OpenClaw connection needs attention",
+        name: "Remote Raven connection needs attention",
       }),
     ).toBeInTheDocument();
     expect(
@@ -418,7 +418,7 @@ describe("Welcome handoffs", () => {
     expect(api.runRuntimeProviderAction).not.toHaveBeenCalled();
   });
 
-  it("prefills the remote OpenClaw compatibility URL when that runtime lane is selected", async () => {
+  it("prefills the remote Raven gateway URL when that runtime lane is selected", async () => {
     const api = installHermesAPI();
 
     render(
@@ -438,14 +438,14 @@ describe("Welcome handoffs", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Connect to remote gateway" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "OpenClaw" }));
+    fireEvent.click(screen.getByRole("button", { name: "Raven" }));
 
     expect(
-      screen.getByDisplayValue("http://192.168.1.100:18789/v1"),
+      screen.getByDisplayValue("http://192.168.1.100:18792"),
     ).toBeInTheDocument();
   });
 
-  it("switches the SSH port when the OpenClaw runtime lane is selected", async () => {
+  it("switches the SSH port when the Raven runtime lane is selected", async () => {
     const api = installHermesAPI();
 
     render(
@@ -463,9 +463,9 @@ describe("Welcome handoffs", () => {
     });
 
     fireEvent.click(screen.getAllByRole("button", { name: "Connect via SSH" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "OpenClaw" }));
+    fireEvent.click(screen.getByRole("button", { name: "Raven" }));
 
-    expect(screen.getByDisplayValue("18789")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("18792")).toBeInTheDocument();
   });
 
 });

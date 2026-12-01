@@ -15,8 +15,7 @@ import {
 import {
   DEFAULT_SSH_LOCAL_PORT,
   DEFAULT_SSH_REMOTE_PORT,
-  DEFAULT_LOCAL_GATEWAY_URL,  OPENCLAW_LOCAL_GATEWAY_PORT,
-  RAVEN_DEFAULT_PORT,
+  DEFAULT_LOCAL_GATEWAY_URL,  RAVEN_DEFAULT_PORT,
 } from "../../../../shared/runtime-defaults";
 import {
   formatConnectionDiagnosticDetail,
@@ -143,11 +142,6 @@ function Welcome({
     runtimeProviders.find((provider) => provider.definition.id === "hermes") ??
     null;
   const hermesRuntimeName = hermesProvider?.definition.displayName ?? "Hermes Agent";
-  const openclawProvider =
-    runtimeProviders.find((provider) => provider.definition.id === "openclaw") ??
-    null;
-  const openclawRuntimeName =
-    openclawProvider?.definition.displayName ?? GATEWAY_RUNTIME_PRESETS.openclaw.displayName;
   const ravenProvider =
     runtimeProviders.find((provider) => provider.definition.id === "raven") ??
     null;
@@ -167,8 +161,8 @@ function Welcome({
       };
     }
     return {
-      ...GATEWAY_RUNTIME_PRESETS.openclaw,
-      displayName: openclawRuntimeName,
+      ...GATEWAY_RUNTIME_PRESETS.raven,
+      displayName: ravenRuntimeName,
     };
   })();
 
@@ -182,11 +176,9 @@ function Welcome({
     setRemoteError(null);
     setRemoteApiKey("");
     setRemoteUrl(
-      presetId === "openclaw"
-        ? `http://127.0.0.1:${OPENCLAW_LOCAL_GATEWAY_PORT}/v1`
-        : presetId === "raven"
-          ? `http://127.0.0.1:${RAVEN_DEFAULT_PORT}`
-          : DEFAULT_LOCAL_GATEWAY_URL,
+      presetId === "raven"
+        ? `http://127.0.0.1:${RAVEN_DEFAULT_PORT}`
+        : DEFAULT_LOCAL_GATEWAY_URL,
     );
     setPanel("remote");
   }
@@ -204,7 +196,6 @@ function Welcome({
   function runtimeDisplayNameFor(
     presetId: GatewayRuntimePresetId,
   ): string {
-    if (presetId === "openclaw") return openclawRuntimeName;
     if (presetId === "raven") return ravenRuntimeName;
     return hermesRuntimeName;
   }
@@ -382,13 +373,9 @@ function Welcome({
         {renderLocaleSwitch()}
         {renderBrandHeader(
           t("welcome.connectRemotePanelTitle"),
-          gatewayRuntimePreset === "openclaw"
-            ? t("welcome.connectRemoteSubtitleOpenclaw", {
-                runtime: openclawRuntimeName,
-              })
-            : gatewayRuntimePreset === "raven"
-              ? t("welcome.connectRemoteSubtitleHermes", {
-                  runtime: ravenRuntimeName,
+          gatewayRuntimePreset === "raven"
+            ? t("welcome.connectRemoteSubtitleHermes", {
+                runtime: ravenRuntimeName,
                   defaultValue: "Connect to a running {{runtime}} gateway.",
                 })
               : t("welcome.connectRemoteSubtitleHermes", {
@@ -407,13 +394,6 @@ function Welcome({
             >
               {hermesRuntimeName}
             </button>
-            <button
-              className={`btn ${gatewayRuntimePreset === "openclaw" ? "btn-primary" : "btn-secondary"}`}
-              type="button"
-              onClick={() => applyGatewayRuntimePreset("openclaw")}
-            >
-              {openclawRuntimeName}
-            </button>
             {/* V2.10.76 — Raven (EverMind) remote-gateway lane.
                 Raven is EverMind's self-improving agent harness with
                 EverOS memory, SkillForge skills, and Sentinel proactivity. */}
@@ -426,9 +406,7 @@ function Welcome({
             </button>
           </div>
           <p className="welcome-remote-hint welcome-lane-hint">
-            {t("welcome.lanePickerHint", {
-              openclaw: openclawRuntimeName,
-            })}
+            {t("welcome.lanePickerHint")}
           </p>
 
           <label className="welcome-remote-label">
@@ -500,13 +478,9 @@ function Welcome({
         {renderLocaleSwitch()}
         {renderBrandHeader(
           t("welcome.connectSshPanelTitle"),
-          gatewayRuntimePreset === "openclaw"
-            ? t("welcome.connectSshSubtitleOpenclaw", {
-                runtime: openclawRuntimeName,
-              })
-            : gatewayRuntimePreset === "raven"
-              ? t("welcome.connectSshSubtitleHermes", {
-                  runtime: ravenRuntimeName,
+          gatewayRuntimePreset === "raven"
+            ? t("welcome.connectSshSubtitleHermes", {
+                runtime: ravenRuntimeName,
                   defaultValue: "Forward an existing {{runtime}} gateway over SSH.",
                 })
               : t("welcome.connectSshSubtitleHermes", {
@@ -526,13 +500,6 @@ function Welcome({
               {hermesRuntimeName}
             </button>
             <button
-              className={`btn ${gatewayRuntimePreset === "openclaw" ? "btn-primary" : "btn-secondary"}`}
-              type="button"
-              onClick={() => applyGatewayRuntimePreset("openclaw")}
-            >
-              {openclawRuntimeName}
-            </button>
-            <button
               className={`btn ${gatewayRuntimePreset === "raven" ? "btn-primary" : "btn-secondary"}`}
               type="button"
               onClick={() => applyGatewayRuntimePreset("raven")}
@@ -541,9 +508,7 @@ function Welcome({
             </button>
           </div>
           <p className="welcome-remote-hint welcome-lane-hint">
-            {t("welcome.lanePickerHint", {
-              openclaw: openclawRuntimeName,
-            })}
+            {t("welcome.lanePickerHint")}
           </p>
 
           <div className="welcome-ssh-grid">
@@ -611,23 +576,16 @@ function Welcome({
             onChange={(e) => setSshRemotePort(e.target.value)}
           />
           <p className="welcome-remote-hint">
-            {gatewayRuntimePreset === "openclaw"
-              ? t("welcome.sshRuntimeOpenclawNote", {
-                  runtime: openclawRuntimeName,
-                  port: OPENCLAW_LOCAL_GATEWAY_PORT,
-                })
-              : t("welcome.sshRuntimeHermesNote", {
-                  runtime: hermesRuntimeName,
-                  port: DEFAULT_SSH_REMOTE_PORT,
-                })}
+            {t("welcome.sshRuntimeHermesNote", {
+              runtime: hermesRuntimeName,
+              port: DEFAULT_SSH_REMOTE_PORT,
+            })}
           </p>
 
           <label className="welcome-remote-label welcome-remote-label--spaced">
             {selectedGatewayRuntime.sshSecretLabel}
             <span className="welcome-field-note">
-              {gatewayRuntimePreset === "openclaw"
-                ? t("welcome.sshSecretOpenclawNote")
-                : t("welcome.sshSecretHermesNote")}
+              {t("welcome.sshSecretHermesNote")}
             </span>
           </label>
           <input

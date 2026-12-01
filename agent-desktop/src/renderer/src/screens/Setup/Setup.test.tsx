@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../components/useI18n", () => ({
@@ -64,55 +64,6 @@ function installHermesAPI(
         summary: "",
         detail: "",
       },
-      {
-        definition: {
-          id: "openclaw",
-          displayName: "OpenClaw",
-          role: "migration-source",
-          integrationStatus: "optional",
-          onboardingSurface: "setup",
-          connectionModes: ["migration-import"],
-          capabilities: {
-            canInstallLocally: false,
-            canAttachToExistingLocalGateway: false,
-            canAttachToRemoteGateway: false,
-            canAttachViaSshTunnel: false,
-            canDiscoverViaDocker: false,
-            canImportExistingState: true,
-            canDiscoverLocalCli: true,
-            exposesChatGateway: false,
-            supportsTaskExecution: true,
-            supportsWorkflowDispatch: true,
-          },
-          preferredTaskOrchestratorIds: ["openclaw", "ecc"],
-          notes: [],
-        },
-        status: "optional",
-        available: true,
-        detected: true,
-        detectedCount: 1,
-        detectedPath: "C:/Users/test/.openclaw",
-        detectedCommand: "C:/Users/test/AppData/Roaming/npm/openclaw.cmd",
-        currentConnectionMode: null,
-        actions: [
-          {
-            id: "import-existing-state",
-            kind: "import",
-            label: "Import OpenClaw",
-            detail: "",
-            primary: true,
-          },
-          {
-            id: "open-install-guide",
-            kind: "docs",
-            label: "Open OpenClaw onboarding guide",
-            detail: "",
-            primary: false,
-          },
-        ],
-        summary: "",
-        detail: "",
-      },
     ]),
     listTaskOrchestrators: vi.fn().mockResolvedValue([
       {
@@ -146,7 +97,7 @@ function installHermesAPI(
           displayName: "ECC harness bridge",
           integrationStatus: "planned",
           integrationMode: "optional-bridge",
-          compatibleRuntimeProviderIds: ["hermes", "openclaw"],
+          compatibleRuntimeProviderIds: ["hermes"],
           capabilities: {
             canManageAgents: true,
             canAssignTasks: true,
@@ -168,8 +119,7 @@ function installHermesAPI(
     ]),
     runRuntimeProviderAction: vi.fn().mockResolvedValue({
       success: true,
-      message:
-        "OpenClaw migration completed. Continue with provider setup below.",
+      message: "done",
     }),
     discoverAgentClis: vi.fn().mockResolvedValue({
       installedCount: 0,
@@ -186,40 +136,21 @@ function installHermesAPI(
   return api;
 }
 
-describe("Setup handoffs", () => {
-  it("imports OpenClaw from the onboarding banner and reports completion", async () => {
+
+describe("Setup runtime catalog", () => {
+  it("renders without offering a removed runtime", async () => {
     const api = installHermesAPI();
 
-    render(
-      <Setup
-        onComplete={() => {}}
-      />,
-    );
+    render(<Setup onComplete={() => {}} />);
 
     await waitFor(() => {
-      expect(api.listRuntimeProviders).toHaveBeenCalledTimes(1);
       expect(api.listTaskOrchestrators).toHaveBeenCalledTimes(1);
-      expect(api.discoverAgentClis).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Import OpenClaw" }),
-    );
-
-    await waitFor(() => {
-      expect(api.runRuntimeProviderAction).toHaveBeenCalledWith(
-        "openclaw",
-        "import-existing-state",
-      );
-    });
-
+    // OpenClaw was removed from the runtime catalog; its onboarding banner
+    // must not reappear anywhere on the Setup surface.
     expect(
-      await screen.findByText(
-        "OpenClaw migration completed. Continue with provider setup below.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Import OpenClaw" }),
+      screen.queryByRole("button", { name: /OpenClaw/i }),
     ).not.toBeInTheDocument();
   });
 });

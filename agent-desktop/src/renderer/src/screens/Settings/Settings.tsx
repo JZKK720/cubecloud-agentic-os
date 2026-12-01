@@ -9,9 +9,7 @@ import {
 } from "../../../../shared/runtime-defaults";
 import {
   DEFAULT_SSH_LOCAL_PORT,
-  DEFAULT_SSH_REMOTE_PORT,
-  OPENCLAW_LOCAL_GATEWAY_PORT,
-} from "../../../../shared/runtime-defaults";
+  DEFAULT_SSH_REMOTE_PORT,} from "../../../../shared/runtime-defaults";
 import {
   formatConnectionDiagnosticDetail,
   formatConnectionDiagnosticStatus,
@@ -90,15 +88,6 @@ function asText(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function getCachedOpenClaw(): { found: boolean; path: string | null } | null {
-  try {
-    const raw = localStorage.getItem("hermes-openclaw-cache");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
 function Settings({ profile }: { profile?: string }): React.JSX.Element {
   const { t, locale, setLocale } = useI18n();
   const [hermesHome, setHermesHome] = useState("");
@@ -119,25 +108,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   const [updateResultType, setUpdateResultType] = useState<
     "success" | "error" | null
   >(null);
-
-  // OpenClaw migration — initialize from localStorage cache
-  const cachedClaw = getCachedOpenClaw();
-  const [openclawFound, setOpenclawFound] = useState(
-    cachedClaw?.found ?? false,
-  );
-  const [openclawPath, setOpenclawPath] = useState<string | null>(
-    cachedClaw?.path ?? null,
-  );
-  const [migrationDismissed, setMigrationDismissed] = useState(
-    () => localStorage.getItem("hermes-openclaw-dismissed") === "true",
-  );
-  const [migrating, setMigrating] = useState(false);
-  const [migrationLog, setMigrationLog] = useState("");
-  const [migrationResult, setMigrationResult] = useState<string | null>(null);
-  const [migrationResultType, setMigrationResultType] = useState<
-    "success" | "error" | null
-  >(null);
-  const migrationLogRef = useRef<HTMLPreElement>(null);
   const [runtimeProviders, setRuntimeProviders] = useState<
     RuntimeProviderSnapshot[]
   >([]);
@@ -236,24 +206,8 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   const [newProfileClone, setNewProfileClone] = useState(true);
   const [newProfileError, setNewProfileError] = useState<string | null>(null);
   const [newProfileBusy, setNewProfileBusy] = useState(false);
-  const openclawProvider =
-    runtimeProviders.find(
-      (provider) => provider.definition.id === "openclaw",
-    ) ?? null;
-  // Provider snapshots drive lane labels on the connection panels.
-  const openclawImportAction =
-    openclawProvider?.actions.find(
-      (action) => action.id === "import-existing-state",
-    ) ?? null;
-  const openclawWslInstallAction =
-    openclawProvider?.actions.find((action) => action.id === "install-via-wsl") ??
-    null;
-  const openclawInstallGuideAction =
-    openclawProvider?.actions.find((action) => action.id === "open-install-guide") ??
-    null;
-  // V2.10.61 — widened to handle the ironclaw preset. The
-  // selectedGatewayRuntime drives the URL placeholder, the secret
-  // label, and the connection-mode hint copy in the remote panel.
+  // V2.10.61 — the selectedGatewayRuntime drives the URL placeholder, the
+  // secret label, and the connection-mode hint copy in the remote panel.
   const selectedGatewayRuntime = (() => {
     if (gatewayRuntimePreset === "hermes") {
       return {
@@ -264,10 +218,10 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       };
     }
     return {
-      ...GATEWAY_RUNTIME_PRESETS.openclaw,
+      ...GATEWAY_RUNTIME_PRESETS.raven,
       displayName:
-        openclawProvider?.definition.displayName ??
-        GATEWAY_RUNTIME_PRESETS.openclaw.displayName,
+        runtimeProviders.find((provider) => provider.definition.id === "raven")
+          ?.definition.displayName ?? GATEWAY_RUNTIME_PRESETS.raven.displayName,
     };
   })();
 
@@ -279,10 +233,10 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   function runtimeDisplayNameFor(
     presetId: GatewayRuntimePresetId,
   ): string {
-    if (presetId === "openclaw") {
+    if (presetId === "raven") {
       return (
-        openclawProvider?.definition.displayName ??
-        GATEWAY_RUNTIME_PRESETS.openclaw.displayName
+        runtimeProviders.find((provider) => provider.definition.id === "raven")
+          ?.definition.displayName ?? GATEWAY_RUNTIME_PRESETS.raven.displayName
       );
     }
     return (
@@ -302,20 +256,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   async function refreshRuntimeRegistry(): Promise<void> {
     const providers = await window.hermesAPI.listRuntimeProviders();
     setRuntimeProviders(providers);
-    const openclaw = providers.find(
-      (provider) => provider.definition.id === "openclaw",
-    );
-    const cached = {
-      found: Boolean(openclaw?.detected),
-      path: openclaw?.detectedPath ?? null,
-    };
-    setOpenclawFound(cached.found);
-    setOpenclawPath(cached.path);
-    try {
-      localStorage.setItem("hermes-openclaw-cache", JSON.stringify(cached));
-    } catch {
-      /* ignore */
-    }
 
     // Read the persisted lane so the selector reflects reality rather than
     // defaulting to Hermes on every mount.
@@ -606,9 +546,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       }
     });
 
-    if (localStorage.getItem("hermes-openclaw-dismissed") !== "true") {
-      void refreshRuntimeRegistry();
-    }
+    void refreshRuntimeRegistry();
     void refreshTaskOrchestrators();
     void refreshProfiles();
   }, [profile]);
@@ -616,106 +554,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
   useEffect(() => {
     void Promise.resolve().then(loadConfig);
   }, [loadConfig]);
-
-  async function handleMigrate(): Promise<void> {
-    if (!openclawImportAction) {
-      setMigrationResult(t("settings.errorOpenClawImportUnavailable"));
-      setMigrationResultType("error");
-      return;
-    }
-
-    setMigrating(true);
-    setMigrationLog("");
-    setMigrationResult(null);
-
-    const cleanup = window.hermesAPI.onInstallProgress((p) => {
-      setMigrationLog(p.log);
-    });
-
-    try {
-      const result = await window.hermesAPI.runRuntimeProviderAction(
-        "openclaw",
-        openclawImportAction.id,
-      );
-      cleanup();
-      if (result.success) {
-        setMigrationResult(result.message || t("settings.migrationComplete"));
-        setMigrationResultType("success");
-        setOpenclawFound(false);
-        void refreshRuntimeRegistry();
-      } else {
-        setMigrationResult(result.error || t("settings.migrationFailed"));
-        setMigrationResultType("error");
-      }
-    } catch (err) {
-      cleanup();
-      setMigrationResult(
-        (err as Error).message || t("settings.migrationFailed"),
-      );
-      setMigrationResultType("error");
-    }
-    setMigrating(false);
-  }
-
-  async function handleOpenClawInstallGuide(): Promise<void> {
-    if (!openclawInstallGuideAction) {
-      return;
-    }
-
-    setMigrationResult(null);
-    setMigrationResultType(null);
-
-    try {
-      const result = await window.hermesAPI.runRuntimeProviderAction(
-        "openclaw",
-        openclawInstallGuideAction.id,
-      );
-      setMigrationResult(
-        result.success
-          ? result.message || "OpenClaw install guide opened."
-          : result.error || "Could not open the OpenClaw install guide.",
-      );
-      setMigrationResultType(result.success ? "success" : "error");
-    } catch (err) {
-      setMigrationResult(
-        (err as Error).message || "Could not open the OpenClaw install guide.",
-      );
-      setMigrationResultType("error");
-    }
-  }
-
-  async function handleOpenClawWslInstall(): Promise<void> {
-    if (!openclawWslInstallAction) {
-      return;
-    }
-
-    setMigrationResult(null);
-    setMigrationResultType(null);
-
-    try {
-      const result = await window.hermesAPI.runRuntimeProviderAction(
-        "openclaw",
-        openclawWslInstallAction.id,
-      );
-      setMigrationResult(
-        result.success
-          ? result.message ||
-              "Opened a WSL shell for OpenClaw onboarding. Finish the flow there, then return here to attach or import it."
-          : result.error || "Could not launch the OpenClaw WSL handoff.",
-      );
-      setMigrationResultType(result.success ? "success" : "error");
-    } catch (err) {
-      setMigrationResult(
-        (err as Error).message || "Could not launch the OpenClaw WSL handoff.",
-      );
-      setMigrationResultType("error");
-    }
-  }
-
-  function handleDismissMigration(): void {
-    localStorage.setItem("hermes-openclaw-dismissed", "true");
-    setMigrationDismissed(true);
-  }
 
   function getConnectionApiKeyForSave(): string | undefined {
     // Mask sentinel in the field means "the secret is still server-side
@@ -879,12 +717,8 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
     connMode === "local"
       ? t("settings.modeLocalHint")
       : connMode === "ssh"
-        ? gatewayRuntimePreset === "openclaw"
-          ? `Tunnel to a remote ${selectedGatewayRuntime.displayName} compatibility gateway over SSH with no exposed ports. OpenClaw HTTP compatibility must be enabled on the remote host.`
-          : `Tunnel to a remote ${selectedGatewayRuntime.displayName} gateway over SSH with no exposed ports. Save its API server key here if auth is enabled.`
-        : gatewayRuntimePreset === "openclaw"
-          ? `Attach directly to a remote ${selectedGatewayRuntime.displayName} compatibility endpoint. Use the URL ending in /v1 and provide the gateway token or password if auth is enabled.`
-          : `Attach directly to a remote ${selectedGatewayRuntime.displayName} gateway over HTTP. Provide the API server key if auth is enabled.`;
+        ? `Tunnel to a remote ${selectedGatewayRuntime.displayName} gateway over SSH with no exposed ports. Save its API server key here if auth is enabled.`
+        : `Attach directly to a remote ${selectedGatewayRuntime.displayName} gateway over HTTP. Provide the API server key if auth is enabled.`;
 
   async function handleBackup(): Promise<void> {
     setBackingUp(true);
@@ -1493,18 +1327,12 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         ) : (
           <div className="settings-api-key-banner settings-api-key-banner--info">
             <div className="settings-api-key-banner-title">
-              {gatewayRuntimePreset === "openclaw"
-                ? "Configure OpenClaw gateway auth on the remote server"
-                : <><code>API_SERVER_KEY</code> on the remote server</>}
+              <><code>API_SERVER_KEY</code> on the remote server</>
             </div>
             <div className="settings-api-key-banner-desc">
-              {gatewayRuntimePreset === "openclaw"
-                ? connMode === "ssh"
-                  ? "SSH mode: enable OpenClaw HTTP compatibility on the remote host, then provide the gateway token or password here if auth is enabled."
-                  : "Remote mode: point Agent Desktop at the OpenClaw compatibility URL, usually ending in /v1, and provide the gateway token or password if auth is enabled."
-                : connMode === "ssh"
-                  ? "SSH mode: add API_SERVER_KEY=<your-key> to ~/.hermes/profiles/<profile>/.env on the remote host, then restart the gateway there."
-                  : "Remote mode: add API_SERVER_KEY=<your-key> to the .env on your remote runtime host, then restart the gateway."}
+              {connMode === "ssh"
+                ? "SSH mode: add API_SERVER_KEY=<your-key> to ~/.hermes/profiles/<profile>/.env on the remote host, then restart the gateway there."
+                : "Remote mode: add API_SERVER_KEY=<your-key> to the .env on your remote runtime host, then restart the gateway."}
             </div>
           </div>
         )}
@@ -1522,12 +1350,12 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                   {GATEWAY_RUNTIME_PRESETS.hermes.displayName}
                 </button>
                 <button
-                  className={`settings-theme-option ${gatewayRuntimePreset === "openclaw" ? "active" : ""}`}
+                  className={`settings-theme-option ${gatewayRuntimePreset === "raven" ? "active" : ""}`}
                   type="button"
-                  onClick={() => applyGatewayRuntimePreset("openclaw")}
+                  onClick={() => applyGatewayRuntimePreset("raven")}
                 >
                   {selectedGatewayRuntime.displayName === GATEWAY_RUNTIME_PRESETS.hermes.displayName
-                    ? GATEWAY_RUNTIME_PRESETS.openclaw.displayName
+                    ? GATEWAY_RUNTIME_PRESETS.raven.displayName
                     : selectedGatewayRuntime.displayName}
                 </button>
               </div>
@@ -1602,12 +1430,12 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                   {GATEWAY_RUNTIME_PRESETS.hermes.displayName}
                 </button>
                 <button
-                  className={`settings-theme-option ${gatewayRuntimePreset === "openclaw" ? "active" : ""}`}
+                  className={`settings-theme-option ${gatewayRuntimePreset === "raven" ? "active" : ""}`}
                   type="button"
-                  onClick={() => applyGatewayRuntimePreset("openclaw")}
+                  onClick={() => applyGatewayRuntimePreset("raven")}
                 >
                   {selectedGatewayRuntime.displayName === GATEWAY_RUNTIME_PRESETS.hermes.displayName
-                    ? GATEWAY_RUNTIME_PRESETS.openclaw.displayName
+                    ? GATEWAY_RUNTIME_PRESETS.raven.displayName
                     : selectedGatewayRuntime.displayName}
                 </button>
               </div>
@@ -1684,9 +1512,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                 ; SSH will fail closed if that key changes later.
               </div>
               <div className="settings-field-hint">
-                {gatewayRuntimePreset === "openclaw"
-                  ? `${selectedGatewayRuntime.displayName} usually listens on ${OPENCLAW_LOCAL_GATEWAY_PORT} and requires its HTTP compatibility surface to be enabled before Agent Desktop can attach.`
-                  : `${selectedGatewayRuntime.displayName} usually listens on ${DEFAULT_SSH_REMOTE_PORT} for SSH attach.`}
+                {`${selectedGatewayRuntime.displayName} usually listens on ${DEFAULT_SSH_REMOTE_PORT} for SSH attach.`}
               </div>
             </div>
             <div className="settings-field">
@@ -1728,107 +1554,6 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         )}
       </div>
 
-      {!openclawFound &&
-        (openclawWslInstallAction || openclawInstallGuideAction) && (
-          <div className="settings-migration-banner">
-            <div className="settings-migration-header">
-              <div>
-                <div className="settings-migration-title">
-                  {openclawProvider?.definition.displayName ?? "OpenClaw"} optional runtime
-                </div>
-                <div className="settings-migration-desc">
-                  {openclawProvider?.summary ??
-                    "OpenClaw stays behind a guided install lane instead of being bundled into Agent Desktop."}
-                </div>
-                <div className="settings-field-hint">
-                  {openclawProvider?.detail ??
-                    "Use the WSL handoff on Windows or open the upstream onboarding guide before you attach or import it here."}
-                </div>
-              </div>
-            </div>
-            {migrationResult && (
-              <div
-                className={`settings-hermes-result ${migrationResultType || "error"}`}
-              >
-                {migrationResult}
-              </div>
-            )}
-            <div className="settings-migration-actions">
-              {openclawWslInstallAction && (
-                <button
-                  className="btn btn-primary"
-                  onClick={() => void handleOpenClawWslInstall()}
-                >
-                  {openclawWslInstallAction.label}
-                </button>
-              )}
-              {openclawInstallGuideAction && (
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => void handleOpenClawInstallGuide()}
-                >
-                  {openclawInstallGuideAction.label}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-      {openclawFound && !migrationDismissed && (
-        <div className="settings-migration-banner">
-          <div className="settings-migration-header">
-            <div>
-              <div className="settings-migration-title">
-                {openclawProvider?.definition.displayName ?? t("settings.migrationDetected")}
-              </div>
-              <div
-                className="settings-migration-desc"
-                dangerouslySetInnerHTML={{
-                  __html: t("settings.migrationDesc", {
-                    path: openclawPath || "",
-                  }),
-                }}
-              />
-            </div>
-            <button
-              className="btn-ghost settings-migration-dismiss"
-              onClick={handleDismissMigration}
-              title={t("settings.migrationDismiss")}
-            >
-              &times;
-            </button>
-          </div>
-          {migrationLog && (
-            <pre className="settings-hermes-doctor" ref={migrationLogRef}>
-              {migrationLog}
-            </pre>
-          )}
-          {migrationResult && (
-            <div
-              className={`settings-hermes-result ${migrationResultType || "error"}`}
-            >
-              {migrationResult}
-            </div>
-          )}
-          <div className="settings-migration-actions">
-            <button
-              className="btn btn-primary "
-              onClick={handleMigrate}
-              disabled={migrating}
-            >
-              {migrating
-                ? t("settings.migrating")
-                : openclawImportAction?.label ?? t("settings.migrateToHermes")}
-            </button>
-            <button
-              className="btn btn-secondary "
-              onClick={handleDismissMigration}
-            >
-              {t("settings.skip")}
-            </button>
-          </div>
-        </div>
-      )}
       </section>
 
       {/* ─── Appearance group ─── */}
