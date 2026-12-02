@@ -60,8 +60,8 @@ export interface ConsoleServerOptions {
   readonly rendererRoot?: string | null;
   /** Live push sinks: channel → SSE response. Managed by the caller. */
   readonly pushSinks?: Map<string, ServerResponse>;
-  /** Shared-secret required on every non-health request. When set, a
-   *  request without a matching `x-console-token` header is refused 401. */
+  /** Shared-secret required on every data request. When set, callers must
+   *  supply it in `x-console-token` or the SameSite console cookie. */
   readonly authToken?: string | null;
   /** Exact browser origin when the kernel is exposed through a reverse
    *  proxy. Added to the fixed loopback origins for the listening port. */
@@ -144,15 +144,25 @@ function allowedRequestOrigins(
   return allowed;
 }
 
+function allowedRequestHosts(
+  req: IncomingMessage,
+  publicOrigin?: string | null,
+): Set<string> {
+  return new Set(
+    [...allowedRequestOrigins(req, publicOrigin)].map((origin) =>
+      new URL(origin).host.toLowerCase(),
+    ),
+  );
+}
+
 function originAllowed(
   req: IncomingMessage,
   publicOrigin?: string | null,
 ): boolean {
   const origin = req.headers.origin;
   if (origin === undefined) {
-    // No Origin header: not a browser cross-site request (curl, the
-    // container HEALTHCHECK, server-side clients). Allowed — the token
-    // is the gate for those callers.
+    // The credential gate below allows server clients and tokenless
+    // kernels, but adds a fixed-host check for ambient cookie auth.
     return true;
   }
   if (typeof origin !== "string") return false;
@@ -160,6 +170,35 @@ function originAllowed(
   if (fetchSite !== undefined && fetchSite !== "same-origin") return false;
   const normalized = normalizeOrigin(origin);
   return normalized !== null && allowedRequestOrigins(req, publicOrigin).has(normalized);
+}
+
+function readConsoleCredential(req: IncomingMessage): {
+  supplied: string | null;
+  explicitHeader: boolean;
+} {
+  const header = req.headers["x-console-token"];
+  if (header !== undefined) {
+    return {
+      supplied: typeof header === "string" ? header : null,
+      explicitHeader: true,
+    };
+  }
+  return {
+    supplied: readCookie(req, CONSOLE_COOKIE),
+    explicitHeader: false,
+  };
+}
+
+function originlessCookieAllowed(
+  req: IncomingMessage,
+  publicOrigin?: string | null,
+): boolean {
+  const host = req.headers.host;
+  return (
+    req.headers["sec-fetch-site"] === "same-origin" &&
+    typeof host === "string" &&
+    allowedRequestHosts(req, publicOrigin).has(host.toLowerCase())
+  );
 }
 
 export function createConsoleServer(
@@ -198,9 +237,20 @@ export function createConsoleServer(
         }
         const expected = options.authToken;
         if (expected) {
-          const header = req.headers["x-console-token"];
-          const supplied =
-            typeof header === "string" ? header : readCookie(req, CONSOLE_COOKIE);
+          const { supplied, explicitHeader } = readConsoleCredential(req);
+          const cookieAuthenticated =
+            !explicitHeader && supplied === expected;
+          if (
+            req.headers.origin === undefined &&
+            cookieAuthenticated &&
+            !originlessCookieAllowed(req, options.publicOrigin)
+          ) {
+            res.statusCode = 403;
+            res.end(
+              JSON.stringify({ success: false, error: "cross-origin request refused" }),
+            );
+            return;
+          }
           if (supplied !== expected) {
             res.statusCode = 401;
             res.end(

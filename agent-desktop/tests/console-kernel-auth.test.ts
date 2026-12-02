@@ -60,6 +60,35 @@ function request(
   });
 }
 
+function openEventSource(
+  url: string,
+  headers: Record<string, string>,
+): Promise<{ status: number; body: string; headers: Record<string, string | string[] | undefined> }> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const req = httpRequest(url, { method: "GET", headers }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        body += chunk;
+        if (settled) return;
+        settled = true;
+        resolve({ status: res.statusCode ?? 0, body, headers: res.headers });
+        req.destroy();
+      });
+      res.on("end", () => {
+        if (settled) return;
+        settled = true;
+        resolve({ status: res.statusCode ?? 0, body, headers: res.headers });
+      });
+    });
+    req.on("error", (err) => {
+      if (!settled) reject(err);
+    });
+    req.end();
+  });
+}
+
 /** Boot a kernel with one harmless capability and run `fn` against it.
  *  `rendererRoot` defaults to a non-existent path so the shell HTML route
  *  answers 404 (no renderer in the test tree) while still exercising the
@@ -81,6 +110,7 @@ async function withKernel(
   const server = createConsoleServer(registry, {
     rendererRoot:
       options.rendererRoot ?? join(tmpdir(), "console-kernel-test-no-renderer"),
+    pushSinks: new Map(),
     authToken: options.authToken ?? null,
     publicOrigin: options.publicOrigin,
   });
@@ -228,6 +258,52 @@ describe("console kernel transport security", () => {
     });
   });
 
+  it("refuses a same-site other-port cookie request with no Origin", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          cookie: `console_token=${TOKEN}`,
+          "sec-fetch-site": "same-site",
+        },
+      });
+      expect(res.status).toBe(403);
+      expect(res.body).not.toContain("/tmp/hermes");
+    });
+  });
+
+  it("refuses an attacker-controlled Host for a cookie request with no Origin", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          host: `attacker.example:${new URL(base).port}`,
+          cookie: `console_token=${TOKEN}`,
+          "sec-fetch-site": "same-origin",
+        },
+      });
+      expect(res.status).toBe(403);
+      expect(res.body).not.toContain("/tmp/hermes");
+    });
+  });
+
+  it("allows an explicit token with no Origin despite an attacker Host", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          host: `attacker.example:${new URL(base).port}`,
+          "x-console-token": TOKEN,
+        },
+      });
+      expect(res.status).toBe(200);
+      expect(JSON.parse(res.body)).toMatchObject({ success: true });
+    });
+  });
+
   it("adds a configured public origin to the fixed local origins", async () => {
     await withKernel(
       {
@@ -251,6 +327,17 @@ describe("console kernel transport security", () => {
           headers: { "x-console-token": TOKEN, origin: base },
         });
         expect(requestDerived.status).toBe(200);
+
+        const configuredCookie = await request(`${base}/api/console/kernelHome`, {
+          method: "POST",
+          body: "[]",
+          headers: {
+            host: "console.example.test",
+            cookie: `console_token=${TOKEN}`,
+            "sec-fetch-site": "same-origin",
+          },
+        });
+        expect(configuredCookie.status).toBe(200);
       },
     );
   });
@@ -353,9 +440,24 @@ describe("console kernel browser-shell bootstrap", () => {
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
-        headers: { cookie: `console_token=${TOKEN}` },
+        headers: {
+          cookie: `console_token=${TOKEN}`,
+          "sec-fetch-site": "same-origin",
+        },
       });
       expect(res.status).toBe(200);
+    });
+  });
+
+  it("accepts a same-origin EventSource cookie request with no Origin", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await openEventSource(`${base}/api/events/chat`, {
+        cookie: `console_token=${TOKEN}`,
+        "sec-fetch-site": "same-origin",
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toBe("text/event-stream");
+      expect(res.body).toContain(": connected");
     });
   });
 
