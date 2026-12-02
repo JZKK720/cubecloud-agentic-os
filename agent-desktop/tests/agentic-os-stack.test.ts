@@ -90,12 +90,20 @@ const stack = requireCjs(
     sleep?: (milliseconds: number) => Promise<void>;
     fetch?: (
       url: string,
-      options?: { signal?: AbortSignal; redirect?: RequestRedirect },
+      options?: {
+        signal?: AbortSignal;
+        redirect?: RequestRedirect;
+        headers?: Record<string, string>;
+      },
     ) => Promise<{ status: number }>;
     write?: (text: string) => void;
     readinessTimeoutMs?: number;
   }) => {
-    waitForHttp: (url: string, timeoutMs: number) => Promise<void>;
+    waitForHttp: (
+      url: string,
+      timeoutMs: number,
+      headers?: Record<string, string>,
+    ) => Promise<void>;
     waitForServices: (
       mode: "core" | "full" | "standaloneFoundry",
       composeFiles: string[],
@@ -424,6 +432,11 @@ function createFakeOperator({
     env?: Record<string, string>;
   }> = [];
   const fetchCalls: string[] = [];
+  const fetchOptions: Array<{
+    signal?: AbortSignal;
+    redirect?: RequestRedirect;
+    headers?: Record<string, string>;
+  }> = [];
   const sleepCalls: number[] = [];
   const writes: string[] = [];
   const events: string[] = [];
@@ -539,8 +552,9 @@ function createFakeOperator({
     async sleep(milliseconds) {
       sleepCalls.push(milliseconds);
     },
-    async fetch(url) {
+    async fetch(url, options) {
       fetchCalls.push(url);
+      fetchOptions.push(options ?? {});
       events.push(`fetch:${url}`);
       return { status: httpStatuses[url] ?? 200 };
     },
@@ -553,6 +567,7 @@ function createFakeOperator({
     calls,
     runOptions,
     fetchCalls,
+    fetchOptions,
     sleepCalls,
     writes,
     events,
@@ -665,7 +680,7 @@ describe("full readiness", () => {
     },
     {
       name: "Foundry site",
-      url: "http://localhost:3000",
+      url: "http://127.0.0.1:3000/ask",
     },
   ];
 
@@ -683,6 +698,22 @@ describe("full readiness", () => {
       expect(fetchCalls.every((calledUrl) => calledUrl === url)).toBe(true);
     },
   );
+
+  it("forwards HTTP headers with manual redirects and a timeout signal", async () => {
+    const headers = { Host: "localhost:3000" };
+    const { fetchOptions, operator } = createFakeOperator();
+
+    await operator.waitForHttp(
+      "http://127.0.0.1:3000/ask",
+      1,
+      headers,
+    );
+
+    expect(fetchOptions).toHaveLength(1);
+    expect(fetchOptions[0]?.headers).toEqual(headers);
+    expect(fetchOptions[0]?.redirect).toBe("manual");
+    expect(fetchOptions[0]?.signal).toBeInstanceOf(AbortSignal);
+  });
 
   it.each(
     FULL_SERVICE_RECORDS.map((record) => record.Service as string),
@@ -816,6 +847,24 @@ describe("full readiness", () => {
     expect(stack.FOUNDRY_PROBE_SCRIPT).toContain("workspaceCount");
   });
 
+  it("emits only the validated Foundry readiness line", async () => {
+    const { writes, operator } = createFakeOperator({
+      probeResult: {
+        status: 0,
+        stdout: '{"ownerCount":1,"workspaceCount":7}\n',
+        stderr: "secret-token-value",
+      },
+    });
+
+    await expect(
+      operator.assertFoundryInsideConsole(),
+    ).resolves.toBeUndefined();
+
+    expect(writes).toEqual([
+      '{"action":"foundry-ready","ownerCount":1,"workspaceCount":7}\n',
+    ]);
+  });
+
   it.each([
     {
       status: 1,
@@ -823,7 +872,8 @@ describe("full readiness", () => {
     },
     {
       status: 0,
-      stdout: "secret-token-value",
+      stdout:
+        '{"ownerCount":1,"workspaceCount":2,"token":"secret-token-value"}\n',
     },
   ])(
     "never exposes probe output containing secrets",
@@ -838,8 +888,8 @@ describe("full readiness", () => {
       }
 
       expect(failure).toBeInstanceOf(Error);
-      expect(String(failure)).not.toContain("secret-token-value");
-      expect(writes.join("")).not.toContain("secret-token-value");
+      expect(String(failure)).toBe("Error: Foundry in-console probe failed");
+      expect(writes).toEqual([]);
       const execCall = calls.find(
         (argv) => argv[0] === "compose" && argv.includes("exec"),
       );
@@ -917,7 +967,7 @@ describe("full readiness", () => {
         "http://127.0.0.1:16770/health",
         "http://127.0.0.1:3100/ready",
         "http://127.0.0.1:9598/health",
-        ...(mode === "full" ? ["http://localhost:3000"] : []),
+        ...(mode === "full" ? ["http://127.0.0.1:3000/ask"] : []),
       ]);
     },
   );
@@ -952,9 +1002,9 @@ describe("full readiness", () => {
       port: "13007",
     },
   ])(
-    "checks the $mode Foundry site at its published localhost origin",
+    "checks the $mode Foundry site over IPv4 with its localhost Host header",
     async ({ mode, project, port }) => {
-      const { calls, fetchCalls, operator } = createFakeOperator({
+      const { calls, fetchCalls, fetchOptions, operator } = createFakeOperator({
         portOutputs: {
           [`${project}:site:3000`]: `127.0.0.1:${port}\n`,
         },
@@ -967,16 +1017,41 @@ describe("full readiness", () => {
       expect(calls.find((argv) => argv.includes("port"))).toEqual(
         stack.composeArgs(mode, "port", ["site", "3000"]),
       );
-      expect(fetchCalls).toEqual([`http://localhost:${port}`]);
+      expect(fetchCalls).toEqual([`http://127.0.0.1:${port}/ask`]);
+      expect(fetchOptions).toHaveLength(1);
+      expect(fetchOptions[0]?.headers).toEqual({
+        Host: `localhost:${port}`,
+      });
+      expect(fetchOptions[0]?.redirect).toBe("manual");
+      expect(fetchOptions[0]?.signal).toBeInstanceOf(AbortSignal);
     },
   );
+
+  it("rejects a Foundry root 307 while accepting /ask 200", async () => {
+    const rootUrl = "http://127.0.0.1:3000";
+    const askUrl = `${rootUrl}/ask`;
+    const { fetchCalls, operator } = createFakeOperator({
+      httpStatuses: {
+        [rootUrl]: 307,
+        [askUrl]: 200,
+      },
+    });
+
+    await expect(operator.waitForHttp(rootUrl, 1)).rejects.toThrow(
+      "HTTP 307",
+    );
+    await expect(
+      operator.assertFoundrySiteReady("full"),
+    ).resolves.toBeUndefined();
+    expect(fetchCalls).toEqual([rootUrl, askUrl]);
+  });
 
   it.each(["full", "standaloneFoundry"] as const)(
     "rejects a non-200 %s Foundry site response",
     async (mode) => {
       const { operator } = createFakeOperator({
         httpStatuses: {
-          "http://localhost:3000": 204,
+          "http://127.0.0.1:3000/ask": 204,
         },
       });
 
@@ -993,7 +1068,7 @@ describe("full readiness", () => {
       operator.assertStandaloneFoundryReady(),
     ).resolves.toBeUndefined();
 
-    expect(fetchCalls).toEqual(["http://localhost:3000"]);
+    expect(fetchCalls).toEqual(["http://127.0.0.1:3000/ask"]);
   });
 
   it("makes same-mode up readiness-only for the running target", async () => {
@@ -1441,11 +1516,11 @@ describe("full readiness", () => {
       "http://127.0.0.1:6770/health",
       "http://127.0.0.1:3100/ready",
       "http://127.0.0.1:9598/health",
-      "http://localhost:3000",
+      "http://127.0.0.1:3000/ask",
         "http://127.0.0.1:6770/health",
         "http://127.0.0.1:3100/ready",
         "http://127.0.0.1:9598/health",
-        "http://localhost:3000",
+        "http://127.0.0.1:3000/ask",
     ]);
   });
 
@@ -1526,11 +1601,11 @@ describe("full readiness", () => {
       `http://127.0.0.1:${consolePort}/health`,
       "http://127.0.0.1:3100/ready",
       "http://127.0.0.1:9598/health",
-      `http://localhost:${foundryPort}`,
+      `http://127.0.0.1:${foundryPort}/ask`,
       `http://127.0.0.1:${consolePort}/health`,
       "http://127.0.0.1:3100/ready",
       "http://127.0.0.1:9598/health",
-      `http://localhost:${foundryPort}`,
+      `http://127.0.0.1:${foundryPort}/ask`,
     ]);
   });
 });
@@ -1747,7 +1822,7 @@ describe("operator Docker I/O", () => {
     expect(calls.indexOf(downs[0])).toBeGreaterThan(targetSiteProbe);
     expect(calls.indexOf(downs[1])).toBeGreaterThan(targetSiteProbe);
     const foundrySiteReady = events.indexOf(
-      "fetch:http://localhost:3000",
+      "fetch:http://127.0.0.1:3000/ask",
     );
     expect(foundrySiteReady).toBeGreaterThanOrEqual(0);
     expect(events.indexOf("cc:down")).toBeGreaterThan(foundrySiteReady);

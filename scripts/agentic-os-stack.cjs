@@ -686,7 +686,7 @@ function createOperator({
     );
   }
 
-  async function waitForHttp(url, timeoutMs) {
+  async function waitForHttp(url, timeoutMs, headers) {
     if (typeof url !== "string" || url === "") {
       throw new Error("readiness URL must be a non-empty string");
     }
@@ -695,6 +695,7 @@ function createOperator({
       try {
         const request = Promise.resolve().then(() =>
           fetch(url, {
+            ...(headers === undefined ? {} : { headers }),
             redirect: "manual",
             signal: controller.signal,
           }),
@@ -787,6 +788,13 @@ function createOperator({
     ) {
       throw new Error("Foundry in-console probe failed");
     }
+    write(
+      `${JSON.stringify({
+        action: "foundry-ready",
+        ownerCount: summary.ownerCount,
+        workspaceCount: summary.workspaceCount,
+      })}\n`,
+    );
   }
 
   function publishedPort(mode, service, containerPort, label) {
@@ -827,8 +835,9 @@ function createOperator({
       `Docker Compose Foundry site port for ${MODES[resolvedMode].project}`,
     );
     await waitForHttp(
-      `http://localhost:${port}`,
+      `http://127.0.0.1:${port}/ask`,
       readinessTimeoutMs,
+      { Host: `localhost:${port}` },
     );
   }
 
