@@ -126,6 +126,53 @@ describe("generated console-backend artifacts are not stale", () => {
 });
 
 describe("compose console origin defaults", () => {
+  it("uses the published GHCR edge image contract in the full stack", () => {
+    const source = readFileSync(
+      join(process.cwd(), "..", "compose.stack.yaml"),
+      "utf8",
+    );
+    expect(source).toContain(
+      "image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-edge}",
+    );
+    expect(source).toContain("pull_policy: ${CONSOLE_PULL:-always}");
+  });
+
+  it("forwards the host runtime and gateway secret in the full stack", () => {
+    const source = readFileSync(
+      join(process.cwd(), "..", "compose.stack.yaml"),
+      "utf8",
+    );
+    expect(source).toContain(
+      "CONSOLE_RUNTIME_BASE_URL: ${CONSOLE_RUNTIME_BASE_URL:-http://host.docker.internal:8642}",
+    );
+    expect(source).toContain(
+      "HERMES_API_SERVER_KEY: ${HERMES_API_SERVER_KEY:-}",
+    );
+  });
+
+  it("copies every standalone Foundry AI provider setting", () => {
+    const standalone = readFileSync(
+      join(
+        process.cwd(),
+        "resources",
+        "foundry",
+        "compose.yaml",
+      ),
+      "utf8",
+    );
+    const fullStack = readFileSync(
+      join(process.cwd(), "..", "compose.stack.yaml"),
+      "utf8",
+    );
+    const providerSettings =
+      standalone.match(/^\s+HELIX_FOUNDRY__AI__.+$/gm) ?? [];
+
+    expect(providerSettings.length).toBeGreaterThan(0);
+    for (const setting of providerSettings) {
+      expect(fullStack).toContain(setting.trim());
+    }
+  });
+
   it("pins full-stack volumes to the canonical existing names", () => {
     const source = readFileSync(
       join(process.cwd(), "..", "compose.stack.yaml"),

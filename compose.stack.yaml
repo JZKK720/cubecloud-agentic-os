@@ -117,8 +117,14 @@ services:
       HELIX_FOUNDRY__AI__DEFAULT__PROVIDER: ${FOUNDRY_AI_PROVIDER:-}
       HELIX_FOUNDRY__AI__DEFAULT__API_KEY: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_API_KEY:-}}
       HELIX_FOUNDRY__AI__DEFAULT__BASE_URL: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_BASE_URL:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__REGION: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_REGION:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__ENDPOINT: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_ENDPOINT:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__API: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_API:-}}
+      HELIX_FOUNDRY__AI__DEFAULT__CONTEXT_TOKENS: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_CONTEXT_TOKENS:-}}
       HELIX_FOUNDRY__AI__DEFAULT__MODELS__DRAFT: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_DRAFT_MODEL:-${FOUNDRY_AI_MODEL:-}}}
       HELIX_FOUNDRY__AI__DEFAULT__MODELS__ASK: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_ASK_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__EXTRACT: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_EXTRACT_MODEL:-${FOUNDRY_AI_MODEL:-}}}
+      HELIX_FOUNDRY__AI__DEFAULT__MODELS__VERIFY: ${FOUNDRY_AI_PROVIDER:+${FOUNDRY_AI_VERIFY_MODEL:-${FOUNDRY_AI_MODEL:-}}}
     volumes: ["work:/work", "secrets:/secrets:ro"]
     stop_grace_period: 2m
     depends_on:
@@ -226,7 +232,8 @@ services:
     build:
       context: ./
       dockerfile: agent-desktop/console-backend/Dockerfile
-    image: ${CONSOLE_IMAGE:-cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-latest}
+    image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-edge}
+    pull_policy: ${CONSOLE_PULL:-always}
     network_mode: service:pod
     environment:
       CONSOLE_KERNEL_PORT: "6770"
@@ -245,6 +252,8 @@ services:
       # as the site's group so it may read the file.
       FOUNDRY_TOKEN_FILE: /secrets-foundry/site-token
       CUBECLOUD_AGENT_URL: ${CONSOLE_WORKSPACE_URL:-http://host.docker.internal:6767}
+      CONSOLE_RUNTIME_BASE_URL: ${CONSOLE_RUNTIME_BASE_URL:-http://host.docker.internal:8642}
+      HERMES_API_SERVER_KEY: ${HERMES_API_SERVER_KEY:-}
       HERMES_HOME: /data/hermes
       # The kernel bridges read-file / read-directory / read-image-file, which
       # must not be able to read arbitrary container paths. Reads are confined
