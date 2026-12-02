@@ -12,7 +12,11 @@
     "typecheck": "npm run typecheck --workspace @cubecloud/platform-core && cd agent-desktop && npm run typecheck",
     "graphify:repo": "node scripts/graphify-repo.cjs run",
     "graphify:update": "node scripts/graphify-repo.cjs update",
-    "graphify:query": "node scripts/graphify-repo.cjs query"
+    "graphify:query": "node scripts/graphify-repo.cjs query",
+    "stack:core": "node scripts/agentic-os-stack.cjs up core",
+    "stack:full": "node scripts/agentic-os-stack.cjs up full",
+    "stack:status": "node scripts/agentic-os-stack.cjs status",
+    "stack:down": "node scripts/agentic-os-stack.cjs down"
   },
   "devDependencies": {
     "electron": "^42.4.1"
