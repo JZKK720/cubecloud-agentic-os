@@ -1,32 +1,28 @@
-# C2 — compose weave (doctrine §3): the kernel joins the AI Workspace
-# fabric. Mirrors cubecloud-agent's deploy/docker compose conventions
-# (healthchecks, .env cascade, host-attach override).
+# C2 — core console Compose definition.
 #
-# Two ways to run:
+# Supported operator commands:
 #
-#   1. Standalone (kernel attaches to a workspace on the HOST):
-#        docker compose -p cubecloud-console -f compose.console.yaml up -d
-#      The kernel probes http://host.docker.internal:6767 (the host's
-#      cubecloud-agent quickstart stack) via extra_hosts.
+#   npm run stack:core
+#   npm run stack:full
+#   npm run stack:status
+#   npm run stack:down
 #
-#   2. Joined to the workspace fabric (kernel + workspace on one network):
-#        docker compose -p cubecloud-agent-full \
-#          -f <workspace>/deploy/docker/docker-compose.quickstart.yaml \
-#          -f compose.console.yaml up -d
-#      Set CONSOLE_WORKSPACE_URL=http://agent-meow-server:6767 in .env —
-#      service DNS replaces the host-gateway hop.
+# Core (`cc`) is the console + Vector + Loki. Full (`cubecloud-stack`) is the
+# console colocated with Helix Foundry + observability. The modes are mutually
+# exclusive. Foundry is optional at the command level: choose core when it is
+# not wanted, or full when it is. The operator owns safe switching, reuses the
+# canonical `cc_console-data` / `cubecloud-foundry_*` volumes, and `stack:down`
+# never uses `down -v`. Raw Compose commands are for low-level troubleshooting
+# only, not normal operation.
 #
-# Either way, `up` pulls the image CI validated and booted from GHCR by
-# default (published by .github/workflows/container-publish.yml). This is
-# what makes a deploy to another machine a pull, not a rebuild:
-#
-#   docker compose -p cc -f compose.console.yaml up -d
+# Both operator modes use the same image/runtime environment documented in
+# `.env.console.example`. The default image is the one CI validated and
+# published from GHCR, so deploying to another machine is a pull, not a rebuild.
 #
 # `edge` tracks main; pin a release with CONSOLE_IMAGE_TAG=2.10.85. To
 # build on the target host instead (e.g. the registry is unreachable, or
-# you are iterating on the Dockerfile), set CONSOLE_PULL=build:
-#
-#   CONSOLE_PULL=build docker compose -p cc -f compose.console.yaml up -d
+# you are iterating on the Dockerfile), set CONSOLE_PULL=build in `.env`, then
+# rerun the supported operator command. CI uses this for source smoke tests.
 #
 # Browser shell: http://127.0.0.1:6770 (serves out/renderer + /shim.js).
 # Direct LAN/WAN exposure is unsupported; use an authenticated TLS proxy and

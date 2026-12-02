@@ -344,20 +344,42 @@ For the desktop-managed standalone deployment:
 2. Select **Start** to start the bundled `cubecloud-foundry` compose
    project on a free loopback port.
 3. Use **Open UI** after discovery reports the site endpoint.
-4. Select **Stop** when finished. Stop uses `docker compose stop`, so the
-   containers, volumes, and stored connector credentials remain intact.
+4. Select **Stop** when finished. The desktop Stop action preserves the
+   containers, volumes, and stored connector credentials.
 
 The workspace, ontology, and connector inventory is read-only.
 
-`compose.stack.yaml` is a separate joined Compose project named
-`cubecloud-stack`; it is not an overlay for, or a component of, the
-existing `cc` project. Do not start it alongside an active `cc` project.
-Stop or replace the active `cc` deployment first, then the joined project can
-be started explicitly by an operator:
+#### Operator-managed stack modes
 
-```bash
-docker compose -f compose.stack.yaml -p cubecloud-stack up -d --wait
+Use the repository's supported npm commands instead of assembling raw Compose
+commands:
+
+```powershell
+npm run stack:core
+npm run stack:full
+npm run stack:status
+npm run stack:down
 ```
+
+Core and full are mutually exclusive. `stack:core` starts the `cc` console,
+Vector, and Loki without Foundry; `stack:full` starts the console, Helix
+Foundry, Vector, and Loki together in `cubecloud-stack`. Foundry is therefore
+optional at the command level: choose core to omit it, or full to enable the
+colocated bundle. The operator stops the other active mode before switching
+and refuses an ambiguous two-mode conflict.
+
+Full mode reuses the canonical operator state instead of starting a parallel
+copy: `cc_console-data` and `cubecloud-foundry_secrets`,
+`cubecloud-foundry_work`, `cubecloud-foundry_storage`,
+`cubecloud-foundry_mysql`, and `cubecloud-foundry_helix`. `stack:down` removes
+the supported projects but never uses `down -v`, so profile, Foundry, and
+connector state remain intact.
+
+Both modes read the root `.env`, whose shared image and runtime variables are
+documented in `.env.console.example`. Full mode also passes the optional
+`FOUNDRY_AI_*` provider settings through to Foundry; the tracked example
+contains no secret values. Raw `docker compose` commands are low-level
+troubleshooting only and are not the operator entry point.
 
 When `cubecloud-stack` is active, **Runtime → Helix Foundry** reports the
 deployment as **Joined / Attach-only**. The desktop-side attach can refresh

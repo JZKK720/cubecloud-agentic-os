@@ -1,6 +1,20 @@
 # The joined Cubecloud stack: the agentic-OS console and Helix Foundry in ONE
 # compose project, wired so each can actually reach the other.
 #
+# Supported operator commands:
+#
+#   npm run stack:core
+#   npm run stack:full
+#   npm run stack:status
+#   npm run stack:down
+#
+# Core and full are mutually exclusive. Foundry is optional at the command
+# level: `stack:core` omits it; `stack:full` enables this colocated project.
+# Full reuses the canonical `cc_console-data` and `cubecloud-foundry_*` named
+# volumes rather than creating a parallel state family. `stack:down` never uses
+# `down -v`, so mode switches and shutdowns preserve application state. Raw
+# Compose commands are low-level troubleshooting only.
+#
 # Why a separate file rather than an include
 # ──────────────────────────────────────────
 # Foundry's services already share a single network namespace via the `pod`
@@ -19,12 +33,13 @@
 #
 # Run it
 # ──────
-#   docker compose -f compose.stack.yaml -p cubecloud-stack up -d --wait
-#   open http://localhost:6770          # the console (browser shell)
-#   open http://localhost:3900          # Foundry's own UI
+#   npm run stack:full
 #
-# Both are loopback-only. `docker compose down -v` deletes the Foundry
-# `secrets` volume and with it every stored connector credential.
+# Console: http://localhost:6770
+# Foundry UI: http://localhost:3900
+#
+# Both are loopback-only. Keep real credentials in the untracked `.env`; the
+# committed `.env.console.example` contains names and blank secret slots only.
 name: cubecloud-stack
 
 # Foundry release images, pinned by multi-arch digest (resolved 2026-11-02).
@@ -112,6 +127,9 @@ services:
     environment:
       HELIX_DB_DSN: helix@tcp(mysql:3306)/helix?parseTime=true&multiStatements=true
       HELIX_LOCAL__SECRETS_DIR: /secrets
+      # Full-mode-only provider pass-through. `FOUNDRY_AI_PROVIDER` is the
+      # gate for the dependent `FOUNDRY_AI_*` settings. Values come from the
+      # operator's untracked `.env`; `.env.console.example` has no secrets.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       HELIX_FOUNDRY__AI__DEFAULT__PROVIDER: ${FOUNDRY_AI_PROVIDER:-}
@@ -290,6 +308,9 @@ services:
     restart: unless-stopped
 
 volumes:
+  # Full mode binds to the existing canonical console + standalone-Foundry
+  # state. The operator creates only missing complete volume families and
+  # never deletes them with `down -v`.
   console-data:
     name: cc_console-data
     external: true
