@@ -86,6 +86,7 @@ const stack = requireCjs(
         env?: Record<string, string>;
       },
     ) => { status: number; stdout?: string; stderr?: string };
+    env?: Record<string, string>;
     sleep?: (milliseconds: number) => Promise<void>;
     fetch?: (
       url: string,
@@ -376,6 +377,7 @@ describe("planSwitch conflicts", () => {
 
 function createFakeOperator({
   projects = [],
+  env = {},
   projectOutput,
   volumes = [],
   failedStarts = [],
@@ -394,6 +396,7 @@ function createFakeOperator({
   },
 }: {
   projects?: string[];
+  env?: Record<string, string>;
   projectOutput?: string;
   volumes?: string[];
   failedStarts?: string[];
@@ -430,6 +433,7 @@ function createFakeOperator({
     ...failedCommands,
   ]);
   const operator = stack.createOperator({
+    env,
     run(argv, options) {
       calls.push([...argv]);
       runOptions.push({ ...options });
@@ -1008,6 +1012,91 @@ describe("full readiness", () => {
       ),
     ).toBe(true);
     expect(calls.filter((argv) => argv[0] === "volume")).toEqual([]);
+  });
+
+  it("keeps active full mode readiness-only by default", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cubecloud-stack"],
+    });
+
+    await expect(operator.up("full")).resolves.toBeUndefined();
+
+    expect(composeProjectCalls(calls, "up")).toEqual([]);
+    expect(composeProjectCalls(calls, "stop")).toEqual([]);
+    expect(composeProjectCalls(calls, "down")).toEqual([]);
+  });
+
+  it("reconciles an active full mode for a locally built console", async () => {
+    const { calls, runOptions, operator } = createFakeOperator({
+      projects: ["cubecloud-stack"],
+      env: { CONSOLE_PULL: "build" },
+    });
+
+    await expect(operator.up("full")).resolves.toBeUndefined();
+
+    expect(composeProjectCalls(calls, "up")).toEqual([
+      stack.composeArgs("full", "up", [
+        "-d",
+        "--wait",
+        "--wait-timeout",
+        String(stack.COMPOSE_WAIT_TIMEOUT_SECONDS),
+        "--no-build",
+      ]),
+    ]);
+    expect(composeProjectCalls(calls, "stop")).toEqual([]);
+    expect(composeProjectCalls(calls, "down")).toEqual([]);
+    const upIndex = calls.findIndex((argv) => argv.includes("up"));
+    expect(
+      composeProjectCalls(calls, "ps").some(
+        (argv) => calls.indexOf(argv) < upIndex,
+      ),
+    ).toBe(true);
+    expect(runOptions[upIndex].env).toEqual({ CONSOLE_PULL: "build" });
+  });
+
+  it("keeps the active full target when reconciliation readiness fails", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cubecloud-stack"],
+      env: { CONSOLE_PULL: "build" },
+      serviceRecordsSequencesByProject: {
+        "cubecloud-stack": [
+          FULL_SERVICE_RECORDS,
+          FULL_SERVICE_RECORDS.filter(
+            (record) => record.Service !== "loki",
+          ),
+        ],
+      },
+    });
+
+    await expect(operator.up("full")).rejects.toThrow("loki");
+
+    expect(composeProjectCalls(calls, "up")).toHaveLength(1);
+    expect(
+      composeProjectCalls(calls, "down").filter(
+        (argv) => argv[2] === "cubecloud-stack",
+      ),
+    ).toEqual([]);
+  });
+
+  it("cleans standalone Foundry around active-full reconciliation", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cubecloud-stack", "cubecloud-foundry"],
+      env: { CONSOLE_PULL: "build" },
+    });
+
+    await expect(operator.up("full")).resolves.toBeUndefined();
+
+    expect(composeProjectCalls(calls, "stop")).toEqual([
+      stack.composeArgs("standaloneFoundry", "stop"),
+    ]);
+    expect(composeProjectCalls(calls, "down")).toEqual([
+      stack.composeArgs("standaloneFoundry", "down"),
+    ]);
+    expect(
+      composeProjectCalls(calls, "up").some(
+        (argv) => argv[2] === "cubecloud-stack",
+      ),
+    ).toBe(true);
   });
 
   it("removes standalone Foundry without mutating an already-running target", async () => {
@@ -1601,6 +1690,7 @@ describe("operator Docker I/O", () => {
         String(stack.COMPOSE_WAIT_TIMEOUT_SECONDS),
       ]),
     );
+    expect(fullUp).not.toContain("--no-build");
     expect(calls.indexOf(stops[0])).toBeLessThan(calls.indexOf(fullUp!));
     expect(calls.indexOf(stops[1])).toBeLessThan(calls.indexOf(fullUp!));
     const targetSiteProbe = calls.findIndex(

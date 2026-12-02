@@ -32,7 +32,7 @@
  *   node agent-desktop/scripts/deploy-console.cjs --skip-build # deploy current image
  */
 
-const { execFileSync, spawnSync } = require("child_process");
+const { spawnSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
@@ -41,6 +41,7 @@ const IMAGE = process.env.CONSOLE_IMAGE || "cubecloud-console-backend";
 const TAG = process.env.CONSOLE_IMAGE_TAG || "latest";
 const REF = `${IMAGE}:${TAG}`;
 const COMPOSE = path.join(REPO_ROOT, "compose.stack.yaml");
+const PROJECT = "cubecloud-stack";
 const SERVICE = "console-backend";
 const CONSOLE_PORT = process.env.CONSOLE_PORT || "6770";
 
@@ -51,10 +52,11 @@ const passthrough = args.filter((a) => !["--no-deploy", "--skip-build", "--help"
 
 function sh(cmd, cmdArgs, opts = {}) {
   return spawnSync(cmd, cmdArgs, {
-    cwd: REPO_ROOT,
+    cwd: opts.cwd ?? REPO_ROOT,
     encoding: "utf8",
-    stdio: opts.stdio || "pipe",
-    env: { ...process.env },
+    stdio: opts.stdio ?? "pipe",
+    shell: opts.shell ?? false,
+    env: opts.env ?? { ...process.env },
   });
 }
 
@@ -77,6 +79,108 @@ function imageId(ref) {
   return (r.stdout || "").trim() || null;
 }
 
+function runningConsoleContainerImageId() {
+  const listed = sh("docker", [
+    "ps",
+    "--filter",
+    `label=com.docker.compose.project=${PROJECT}`,
+    "--filter",
+    `label=com.docker.compose.service=${SERVICE}`,
+    "--filter",
+    "status=running",
+    "--quiet",
+  ]);
+  if ((listed.status ?? 1) !== 0) {
+    const detail = (listed.stderr || listed.stdout || "").trim();
+    throw new Error(
+      `could not find the running ${PROJECT} ${SERVICE} container` +
+        (detail ? `: ${detail}` : ""),
+    );
+  }
+
+  const containerIds = (listed.stdout || "")
+    .split(/\r?\n/)
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (containerIds.length === 0) {
+    throw new Error(`running ${PROJECT} ${SERVICE} container is missing`);
+  }
+  if (containerIds.length !== 1) {
+    throw new Error(
+      `expected one running ${PROJECT} ${SERVICE} container, found ${containerIds.length}`,
+    );
+  }
+
+  const containerId = containerIds[0];
+  if (!/^[0-9a-f]{12,64}$/.test(containerId)) {
+    throw new Error(
+      `Docker returned an invalid container ID for ${PROJECT} ${SERVICE}`,
+    );
+  }
+
+  const inspected = sh("docker", [
+    "inspect",
+    "--type",
+    "container",
+    "--format",
+    "{{.Image}}",
+    containerId,
+  ]);
+  if ((inspected.status ?? 1) !== 0) {
+    const detail = (inspected.stderr || inspected.stdout || "").trim();
+    throw new Error(
+      `could not inspect the running ${PROJECT} ${SERVICE} container` +
+        (detail ? `: ${detail}` : ""),
+    );
+  }
+  const id = (inspected.stdout || "").trim();
+  if (!id) {
+    throw new Error(
+      `running ${PROJECT} ${SERVICE} container image ID is missing`,
+    );
+  }
+  return id;
+}
+
+function assertImageTagStillMatches({
+  expectedImageId,
+  taggedImageId,
+  ref,
+}) {
+  if (!expectedImageId) {
+    throw new Error("pre-up image ID is missing");
+  }
+  if (!taggedImageId) {
+    throw new Error(`local image tag ${ref} is missing after operator up`);
+  }
+  if (taggedImageId !== expectedImageId) {
+    throw new Error(
+      `local image tag ${ref} changed after operator up; ` +
+        `expected ${expectedImageId}, found ${taggedImageId}`,
+    );
+  }
+}
+
+function assertConsoleContainerImageMatches({
+  expectedImageId,
+  containerImageId,
+  project = PROJECT,
+  service = SERVICE,
+}) {
+  if (!expectedImageId) {
+    throw new Error("pre-up image ID is missing");
+  }
+  if (!containerImageId) {
+    throw new Error(`running ${project} ${service} container is missing`);
+  }
+  if (containerImageId !== expectedImageId) {
+    throw new Error(
+      `running ${project} ${service} container uses image ` +
+        `${containerImageId}; expected ${expectedImageId}`,
+    );
+  }
+}
+
 /** The bundle a running console actually serves. */
 async function servedBundle() {
   try {
@@ -95,6 +199,53 @@ function hostBundle() {
   if (!fs.existsSync(p)) return null;
   const m = fs.readFileSync(p, "utf8").match(/index-[A-Za-z0-9_-]+\.js/);
   return m ? m[0] : null;
+}
+
+function planConsoleEnvironment({ env, image, tag }) {
+  return {
+    ...env,
+    CONSOLE_IMAGE: image,
+    CONSOLE_IMAGE_TAG: tag,
+    CONSOLE_PULL: "build",
+  };
+}
+
+function planConsoleBuild({
+  repoRoot,
+  compose,
+  service,
+  passthrough = [],
+  image,
+  tag,
+  env,
+}) {
+  return {
+    command: "docker",
+    args: ["compose", "-f", compose, "build", service, ...passthrough],
+    options: {
+      cwd: repoRoot,
+      stdio: "inherit",
+      shell: false,
+      env: planConsoleEnvironment({ env, image, tag }),
+    },
+  };
+}
+
+function planOperatorDeploy({ nodePath, repoRoot, image, tag, env }) {
+  return {
+    command: nodePath,
+    args: [
+      path.join(repoRoot, "scripts", "agentic-os-stack.cjs"),
+      "up",
+      "full",
+    ],
+    options: {
+      cwd: repoRoot,
+      stdio: "inherit",
+      shell: false,
+      env: planConsoleEnvironment({ env, image, tag }),
+    },
+  };
 }
 
 async function main() {
@@ -130,10 +281,19 @@ async function main() {
   let buildStatus = 0;
   if (!has("--skip-build")) {
     console.log(`\n[deploy] building ${SERVICE} (full output follows)\n`);
+    const buildPlan = planConsoleBuild({
+      repoRoot: REPO_ROOT,
+      compose: COMPOSE,
+      service: SERVICE,
+      passthrough,
+      image: IMAGE,
+      tag: TAG,
+      env: process.env,
+    });
     const build = sh(
-      "docker",
-      ["compose", "-f", COMPOSE, "build", SERVICE, ...passthrough],
-      { stdio: "inherit" },
+      buildPlan.command,
+      buildPlan.args,
+      buildPlan.options,
     );
     buildStatus = build.status ?? 1;
     if (buildStatus !== 0) {
@@ -150,6 +310,10 @@ async function main() {
     return 1;
   }
   const after = { id: imageId(REF), bundle: bundleInImage(REF) };
+  if (!after.id) {
+    console.error(`[deploy] could not resolve the image ID for ${REF}`);
+    return 1;
+  }
   console.log(`[deploy]   after : id=${after.id.slice(7, 19)} bundle=${after.bundle}`);
 
   if (!after.bundle) {
@@ -187,16 +351,43 @@ async function main() {
     return 0;
   }
 
-  // ── 3. Deploy. --force-recreate so a same-id image still restarts. ──
-  console.log(`\n[deploy] recreating ${SERVICE}`);
-  const up = sh(
-    "docker",
-    ["compose", "-f", COMPOSE, "up", "-d", "--no-deps", "--force-recreate", SERVICE, ...passthrough],
-    { stdio: "inherit" },
-  );
+  // ── 3. Deploy through the operator so the console joins the full stack. ──
+  console.log(`\n[deploy] starting the full Agentic OS stack`);
+  const operator = planOperatorDeploy({
+    nodePath: process.execPath,
+    repoRoot: REPO_ROOT,
+    image: IMAGE,
+    tag: TAG,
+    env: process.env,
+  });
+  const up = spawnSync(operator.command, operator.args, operator.options);
   if ((up.status ?? 1) !== 0) {
     console.error(`[deploy] up failed (exit ${up.status})`);
     return up.status ?? 1;
+  }
+
+  try {
+    const taggedImageId = imageId(REF);
+    assertImageTagStillMatches({
+      expectedImageId: after.id,
+      taggedImageId,
+      ref: REF,
+    });
+    const containerImageId = runningConsoleContainerImageId();
+    assertConsoleContainerImageMatches({
+      expectedImageId: after.id,
+      containerImageId,
+    });
+    console.log(
+      `[deploy] verified ${REF} and the running ${PROJECT} ${SERVICE} ` +
+        `both use ${after.id}`,
+    );
+  } catch (error) {
+    console.error(`\n[deploy] DEPLOYED IMAGE VERIFICATION FAILED`);
+    console.error(
+      `[deploy] ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return 1;
   }
 
   // ── 4. Prove what is actually served, not what we hoped. ──
@@ -223,9 +414,19 @@ async function main() {
   return 0;
 }
 
-main()
-  .then((code) => process.exit(code))
-  .catch((err) => {
-    console.error("[deploy] fatal:", err);
-    process.exit(2);
-  });
+module.exports = {
+  assertConsoleContainerImageMatches,
+  assertImageTagStillMatches,
+  planConsoleBuild,
+  planConsoleEnvironment,
+  planOperatorDeploy,
+  sh,
+};
+if (require.main === module) {
+  main()
+    .then((code) => process.exit(code))
+    .catch((err) => {
+      console.error("[deploy] fatal:", err);
+      process.exit(2);
+    });
+}

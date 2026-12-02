@@ -506,12 +506,14 @@ function parseComposeProjectInventory(stdout) {
 
 function createOperator({
   run = dockerRun,
+  env,
   sleep = (milliseconds) =>
     new Promise((resolve) => setTimeout(resolve, milliseconds)),
   fetch = globalThis.fetch,
   write = (text) => process.stdout.write(text),
   readinessTimeoutMs = READINESS_TIMEOUT_MS,
 } = {}) {
+  const operatorEnv = env ?? process.env;
   if (typeof run !== "function") throw new Error("run must be a function");
   if (typeof sleep !== "function") throw new Error("sleep must be a function");
   if (typeof fetch !== "function") {
@@ -668,13 +670,18 @@ function createOperator({
       label: `Docker Compose start for ${MODES[resolvedMode].project}`,
       timeoutMs: COMPOSE_PROCESS_TIMEOUT_MS,
     };
+    if (env !== undefined) runOptions.env = env;
+    const upArgs = [
+      "-d",
+      "--wait",
+      "--wait-timeout",
+      String(COMPOSE_WAIT_TIMEOUT_SECONDS),
+    ];
+    if (operatorEnv.CONSOLE_PULL === "build") {
+      upArgs.push("--no-build");
+    }
     runChecked(
-      composeArgs(resolvedMode, "up", [
-        "-d",
-        "--wait",
-        "--wait-timeout",
-        String(COMPOSE_WAIT_TIMEOUT_SECONDS),
-      ]),
+      composeArgs(resolvedMode, "up", upArgs),
       runOptions,
     );
   }
@@ -1010,6 +1017,10 @@ function createOperator({
     await assertProjectsReady(runningProjects);
 
     const sameMode = switchPlan.previousMode === mode;
+    const reconcileActiveFull =
+      sameMode &&
+      mode === "full" &&
+      operatorEnv.CONSOLE_PULL === "build";
     if (!sameMode && mode === "full") {
       ensureVolumes(planVolumes(listVolumeNames()));
     }
@@ -1017,13 +1028,19 @@ function createOperator({
     const previousProjects = switchPlan.stopProjects.filter((project) =>
       runningProjects.includes(project),
     );
-    if (sameMode && previousProjects.length === 0) return;
+    if (
+      sameMode &&
+      !reconcileActiveFull &&
+      previousProjects.length === 0
+    ) {
+      return;
+    }
 
     await withRollback(
       previousProjects,
       mode,
       async () => {
-        if (!sameMode) startMode(mode);
+        if (!sameMode || reconcileActiveFull) startMode(mode);
         await assertReady(mode);
       },
       !sameMode,
