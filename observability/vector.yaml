@@ -1,17 +1,19 @@
-# Vector: docker stdout -> Loki, for the console project only.
+# Vector: docker stdout -> Loki, for the supported console stack modes.
 #
-# This deliberately filters to the `cc` project (the console kernel) so the
-# pipeline does not silently become a company-wide log firehose. Widen
-# `include_containers` if you want more projects; do not drop the filter and
-# leave it unbounded.
+# This deliberately filters to the core `cc` and full `cubecloud-stack`
+# console backends so the pipeline does not silently become a company-wide
+# log firehose. Widen `include_containers` if you want more projects; do not
+# drop the filter and leave it unbounded.
 data_dir: /var/lib/vector
 
 sources:
   docker_logs:
     type: docker_logs
     docker_host: "unix:///var/run/docker.sock"
-    # Only the console compose project; compose labels carry project/service.
-    include_containers: ["cc-console-backend-1"]
+    # Only the two supported console compose projects.
+    include_containers:
+      - "cc-console-backend-1"
+      - "cubecloud-stack-console-backend-1"
     auto_partial_merge: true
 
 transforms:

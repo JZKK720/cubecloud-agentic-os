@@ -1,12 +1,19 @@
-# Observability overlay for the console kernel.
+# Observability overlay for both console stack modes: core and full.
 #
-# Adds a real log path for `cc-console-backend-1`: Docker's stdout -> Vector ->
-# Loki. The filter is intentionally narrow; widen
-# `observability/vector.yaml` only when you want more containers in the same
-# stream. Nothing is wired up by default; bring it up alongside the console:
+# Adds a real log path for `cc-console-backend-1` and
+# `cubecloud-stack-console-backend-1`: Docker's stdout -> Vector -> Loki. The
+# filter is intentionally narrow; widen `observability/vector.yaml` only when
+# you want more containers in the same stream. Bring it up alongside either
+# supported console mode:
 #
+#   # Core
 #   docker compose -p cc \
 #     -f compose.console.yaml \
+#     -f compose.observability.yaml up -d
+#
+#   # Full
+#   docker compose -p cubecloud-stack \
+#     -f compose.stack.yaml \
 #     -f compose.observability.yaml up -d
 #
 # Loki:     http://localhost:3100   (loopback only)

@@ -192,6 +192,29 @@ describe("compose console origin defaults", () => {
     }
   });
 
+  it("bounds Vector to the two supported console containers", () => {
+    const source = readFileSync(
+      join(process.cwd(), "..", "observability", "vector.yaml"),
+      "utf8",
+    ).replace(/\r\n/g, "\n");
+    const dockerLogs = source.slice(
+      source.indexOf("  docker_logs:"),
+      source.indexOf("\n\ntransforms:"),
+    );
+
+    expect(dockerLogs).toContain(
+      '    include_containers:\n      - "cc-console-backend-1"\n      - "cubecloud-stack-console-backend-1"',
+    );
+    const containerNames = [...dockerLogs.matchAll(/^\s+- "([^"]+)"$/gm)].map(
+      (match) => match[1],
+    );
+    // An omitted or empty filter would make this source unbounded.
+    expect(containerNames).toEqual([
+      "cc-console-backend-1",
+      "cubecloud-stack-console-backend-1",
+    ]);
+  });
+
   it.each(["compose.console.yaml", "compose.stack.yaml"])(
     "%s follows the published loopback port",
     (composeFile) => {
