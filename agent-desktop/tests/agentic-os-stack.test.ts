@@ -39,6 +39,15 @@ const stack = requireCjs(
         stopProjects: string[];
       }
     | { ok: false; error: string };
+  createOperator: (dependencies: {
+    run: (
+      argv: string[],
+      options?: { capture?: boolean },
+    ) => { status: number; stdout?: string; stderr?: string };
+  }) => {
+    up: (mode: "core" | "full") => Promise<void>;
+    down: (mode?: "core" | "full" | "all" | null) => Promise<void>;
+  };
 };
 
 it("exposes the supported operator commands", () => {
@@ -52,6 +61,14 @@ it("exposes the supported operator commands", () => {
   });
   expect(stack.parseCli(["status"])).toEqual({
     action: "status",
+    mode: null,
+  });
+  expect(stack.parseCli(["down", "all"])).toEqual({
+    action: "down",
+    mode: "all",
+  });
+  expect(stack.parseCli(["down"])).toEqual({
+    action: "down",
     mode: null,
   });
 });
@@ -246,14 +263,255 @@ describe("planVolumes", () => {
   });
 });
 
-describe("planSwitch", () => {
+describe("planSwitch conflicts", () => {
   it("refuses simultaneous core and full projects", () => {
     expect(stack.planSwitch(["cc", "cubecloud-stack"], "core")).toEqual({
       ok: false,
       error: "core and full modes are both running",
     });
   });
+});
 
+function createFakeOperator({
+  projects = [],
+  volumes = [],
+  failedStarts = [],
+}: {
+  projects?: string[];
+  volumes?: string[];
+  failedStarts?: string[];
+} = {}) {
+  const calls: string[][] = [];
+  const failures = new Set(failedStarts);
+  const operator = stack.createOperator({
+    run(argv) {
+      calls.push([...argv]);
+      if (
+        argv[0] === "compose" &&
+        argv[1] === "ls" &&
+        argv[2] === "--format" &&
+        argv[3] === "json"
+      ) {
+        return {
+          status: 0,
+          stdout: JSON.stringify(
+            projects.map((Name) => ({ Name, Status: "running(1)" })),
+          ),
+        };
+      }
+      if (
+        argv[0] === "volume" &&
+        argv[1] === "ls" &&
+        argv[2] === "--format"
+      ) {
+        return { status: 0, stdout: `${volumes.join("\n")}\n` };
+      }
+      if (argv.includes("up") && failures.delete(argv[2])) {
+        return {
+          status: 1,
+          stderr: `failed to start ${argv[2]}`,
+        };
+      }
+      return { status: 0 };
+    },
+  });
+  return { calls, operator };
+}
+
+function composeProjectCalls(calls: string[][], action: string) {
+  return calls.filter(
+    (argv) =>
+      argv[0] === "compose" &&
+      argv[1] === "-p" &&
+      argv.includes(action),
+  );
+}
+
+describe("operator Docker I/O", () => {
+  const canonicalVolumes = [
+    stack.CANONICAL_CONSOLE_VOLUME,
+    ...stack.CANONICAL_FOUNDRY_VOLUMES,
+  ];
+
+  it.each([
+    {
+      existing: [] as string[],
+      create: canonicalVolumes,
+    },
+    {
+      existing: [stack.CANONICAL_CONSOLE_VOLUME],
+      create: stack.CANONICAL_FOUNDRY_VOLUMES,
+    },
+  ])("creates only planner-required full-mode volumes", async ({
+    existing,
+    create,
+  }) => {
+    const { calls, operator } = createFakeOperator({ volumes: existing });
+
+    await operator.up("full");
+
+    expect(calls.filter((argv) => argv[0] === "volume")).toEqual([
+      ["volume", "ls", "--format", "{{.Name}}"],
+      ...create.map((volume) => ["volume", "create", volume]),
+    ]);
+  });
+
+  it("does not create Foundry volumes for core mode", async () => {
+    const { calls, operator } = createFakeOperator();
+
+    await operator.up("core");
+
+    expect(calls.filter((argv) => argv[0] === "volume").length).toBe(0);
+  });
+
+  it("stops core and standalone Foundry before starting full", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cc", "cubecloud-foundry"],
+      volumes: canonicalVolumes,
+    });
+
+    await operator.up("full");
+
+    const downs = composeProjectCalls(calls, "down");
+    const fullUp = calls.find(
+      (argv) =>
+        argv[1] === "-p" &&
+        argv[2] === "cubecloud-stack" &&
+        argv.includes("up"),
+    );
+    expect(downs.map((argv) => argv[2])).toEqual([
+      "cc",
+      "cubecloud-foundry",
+    ]);
+    expect(fullUp).toEqual(stack.composeArgs("full", "up", ["-d", "--wait"]));
+    expect(calls.indexOf(downs[0])).toBeLessThan(calls.indexOf(fullUp!));
+    expect(calls.indexOf(downs[1])).toBeLessThan(calls.indexOf(fullUp!));
+  });
+
+  it.each([
+    {
+      label: "core",
+      projects: ["cc"],
+      requestedMode: "full",
+      stopped: ["cc"],
+    },
+    {
+      label: "full",
+      projects: ["cubecloud-stack"],
+      requestedMode: "core",
+      stopped: ["cubecloud-stack"],
+    },
+    {
+      label: "standalone Foundry",
+      projects: ["cubecloud-foundry"],
+      requestedMode: "core",
+      stopped: ["cubecloud-foundry"],
+    },
+    {
+      label: "no",
+      projects: [] as string[],
+      requestedMode: "core",
+      stopped: [] as string[],
+    },
+  ] as const)(
+    "only stops the active $label project before up",
+    async ({ projects, requestedMode, stopped }) => {
+      const { calls, operator } = createFakeOperator({
+        projects: [...projects],
+        volumes: canonicalVolumes,
+      });
+
+      await operator.up(requestedMode);
+
+      expect(composeProjectCalls(calls, "down").map((argv) => argv[2])).toEqual(
+        stopped,
+      );
+    },
+  );
+
+  it("refuses a target-mode conflict before changing Docker state", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cc", "cubecloud-stack"],
+      volumes: canonicalVolumes,
+    });
+
+    await expect(operator.up("full")).rejects.toThrow(
+      "core and full modes are both running",
+    );
+
+    expect(composeProjectCalls(calls, "down")).toEqual([]);
+    expect(composeProjectCalls(calls, "up")).toEqual([]);
+  });
+
+  it("rolls back once to the previously active project set", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cc", "cubecloud-foundry"],
+      volumes: canonicalVolumes,
+      failedStarts: ["cubecloud-stack"],
+    });
+
+    await expect(operator.up("full")).rejects.toThrow(
+      "failed to start cubecloud-stack",
+    );
+
+    expect(composeProjectCalls(calls, "up").map((argv) => argv[2])).toEqual([
+      "cubecloud-stack",
+      "cc",
+      "cubecloud-foundry",
+    ]);
+    expect(composeProjectCalls(calls, "down").map((argv) => argv[2])).toEqual([
+      "cc",
+      "cubecloud-foundry",
+      "cubecloud-stack",
+    ]);
+  });
+
+  it("down all skips inactive projects", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cc", "cubecloud-foundry"],
+    });
+
+    await operator.down("all");
+
+    expect(composeProjectCalls(calls, "down").map((argv) => argv[2])).toEqual([
+      "cc",
+      "cubecloud-foundry",
+    ]);
+  });
+
+  it.each([
+    ["core", "cubecloud-stack"],
+    ["full", "cc"],
+  ] as const)(
+    "targeted down skips an inactive %s project",
+    async (requestedMode, activeProject) => {
+      const { calls, operator } = createFakeOperator({
+        projects: [activeProject],
+      });
+
+      await operator.down(requestedMode);
+
+      expect(composeProjectCalls(calls, "down")).toEqual([]);
+    },
+  );
+
+  it("never removes volumes from active down commands", async () => {
+    const { calls, operator } = createFakeOperator({
+      projects: ["cc", "cubecloud-stack", "cubecloud-foundry"],
+    });
+
+    await operator.down("all");
+
+    const downCalls = composeProjectCalls(calls, "down");
+    expect(downCalls).toHaveLength(3);
+    for (const argv of downCalls) {
+      expect(argv).not.toContain("-v");
+      expect(argv).not.toContain("--volumes");
+    }
+  });
+});
+
+describe("planSwitch transitions", () => {
   it("uses one active mode as the previous mode", () => {
     expect(stack.planSwitch(["cc"], "full")).toEqual({
       ok: true,
