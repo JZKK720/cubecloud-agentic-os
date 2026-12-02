@@ -281,9 +281,21 @@ services:
     restart: unless-stopped
 
 volumes:
-  secrets:
-  work:
-  storage:
-  mysql:
-  helix:
   console-data:
+    name: cc_console-data
+    external: true
+  secrets:
+    name: cubecloud-foundry_secrets
+    external: true
+  work:
+    name: cubecloud-foundry_work
+    external: true
+  storage:
+    name: cubecloud-foundry_storage
+    external: true
+  mysql:
+    name: cubecloud-foundry_mysql
+    external: true
+  helix:
+    name: cubecloud-foundry_helix
+    external: true

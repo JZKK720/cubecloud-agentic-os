@@ -126,6 +126,25 @@ describe("generated console-backend artifacts are not stale", () => {
 });
 
 describe("compose console origin defaults", () => {
+  it("pins full-stack volumes to the canonical existing names", () => {
+    const source = readFileSync(
+      join(process.cwd(), "..", "compose.stack.yaml"),
+      "utf8",
+    ).replace(/\r\n/g, "\n");
+    for (const [key, name] of [
+      ["console-data", "cc_console-data"],
+      ["secrets", "cubecloud-foundry_secrets"],
+      ["work", "cubecloud-foundry_work"],
+      ["storage", "cubecloud-foundry_storage"],
+      ["mysql", "cubecloud-foundry_mysql"],
+      ["helix", "cubecloud-foundry_helix"],
+    ] as const) {
+      expect(source).toContain(
+        `  ${key}:\n    name: ${name}\n    external: true`,
+      );
+    }
+  });
+
   it.each(["compose.console.yaml", "compose.stack.yaml"])(
     "%s follows the published loopback port",
     (composeFile) => {
