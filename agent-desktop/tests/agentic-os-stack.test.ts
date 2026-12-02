@@ -1026,10 +1026,45 @@ describe("full readiness", () => {
     expect(composeProjectCalls(calls, "down")).toEqual([]);
   });
 
-  it("reconciles an active full mode for a locally built console", async () => {
-    const { calls, runOptions, operator } = createFakeOperator({
+  it("does not reconcile active full for public CONSOLE_PULL=build", async () => {
+    const { calls, operator } = createFakeOperator({
       projects: ["cubecloud-stack"],
       env: { CONSOLE_PULL: "build" },
+    });
+
+    await expect(operator.up("full")).resolves.toBeUndefined();
+
+    expect(composeProjectCalls(calls, "up")).toEqual([]);
+    expect(composeProjectCalls(calls, "stop")).toEqual([]);
+    expect(composeProjectCalls(calls, "down")).toEqual([]);
+  });
+
+  it("does not add --no-build when starting with public CONSOLE_PULL=build", async () => {
+    const { calls, runOptions, operator } = createFakeOperator({
+      env: { CONSOLE_PULL: "build" },
+    });
+
+    await expect(operator.up("full")).resolves.toBeUndefined();
+
+    expect(composeProjectCalls(calls, "up")).toEqual([
+      stack.composeArgs("full", "up", [
+        "-d",
+        "--wait",
+        "--wait-timeout",
+        String(stack.COMPOSE_WAIT_TIMEOUT_SECONDS),
+      ]),
+    ]);
+    const upIndex = calls.findIndex((argv) => argv.includes("up"));
+    expect(runOptions[upIndex].env).toEqual({ CONSOLE_PULL: "build" });
+  });
+
+  it("reconciles an active full mode for a local deploy marker", async () => {
+    const { calls, runOptions, operator } = createFakeOperator({
+      projects: ["cubecloud-stack"],
+      env: {
+        CONSOLE_PULL: "build",
+        CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
+      },
     });
 
     await expect(operator.up("full")).resolves.toBeUndefined();
@@ -1051,13 +1086,19 @@ describe("full readiness", () => {
         (argv) => calls.indexOf(argv) < upIndex,
       ),
     ).toBe(true);
-    expect(runOptions[upIndex].env).toEqual({ CONSOLE_PULL: "build" });
+    expect(runOptions[upIndex].env).toEqual({
+      CONSOLE_PULL: "build",
+      CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
+    });
   });
 
   it("keeps the active full target when reconciliation readiness fails", async () => {
     const { calls, operator } = createFakeOperator({
       projects: ["cubecloud-stack"],
-      env: { CONSOLE_PULL: "build" },
+      env: {
+        CONSOLE_PULL: "build",
+        CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
+      },
       serviceRecordsSequencesByProject: {
         "cubecloud-stack": [
           FULL_SERVICE_RECORDS,
@@ -1081,7 +1122,10 @@ describe("full readiness", () => {
   it("cleans standalone Foundry around active-full reconciliation", async () => {
     const { calls, operator } = createFakeOperator({
       projects: ["cubecloud-stack", "cubecloud-foundry"],
-      env: { CONSOLE_PULL: "build" },
+      env: {
+        CONSOLE_PULL: "build",
+        CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
+      },
     });
 
     await expect(operator.up("full")).resolves.toBeUndefined();

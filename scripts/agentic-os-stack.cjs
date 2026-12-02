@@ -677,7 +677,7 @@ function createOperator({
       "--wait-timeout",
       String(COMPOSE_WAIT_TIMEOUT_SECONDS),
     ];
-    if (operatorEnv.CONSOLE_PULL === "build") {
+    if (operatorEnv.CUBECLOUD_STACK_LOCAL_DEPLOY === "1") {
       upArgs.push("--no-build");
     }
     runChecked(
@@ -1020,7 +1020,7 @@ function createOperator({
     const reconcileActiveFull =
       sameMode &&
       mode === "full" &&
-      operatorEnv.CONSOLE_PULL === "build";
+      operatorEnv.CUBECLOUD_STACK_LOCAL_DEPLOY === "1";
     if (!sameMode && mode === "full") {
       ensureVolumes(planVolumes(listVolumeNames()));
     }

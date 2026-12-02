@@ -243,7 +243,10 @@ function planOperatorDeploy({ nodePath, repoRoot, image, tag, env }) {
       cwd: repoRoot,
       stdio: "inherit",
       shell: false,
-      env: planConsoleEnvironment({ env, image, tag }),
+      env: {
+        ...planConsoleEnvironment({ env, image, tag }),
+        CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
+      },
     },
   };
 }

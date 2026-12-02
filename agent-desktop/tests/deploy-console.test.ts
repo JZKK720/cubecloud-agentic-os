@@ -85,7 +85,7 @@ describe("deploy-console operator deployment", () => {
     );
   });
 
-  it("plans the build and operator with the same local-latest environment", () => {
+  it("plans the build and operator with local-latest pins and an operator marker", () => {
     const env = {
       PATH: "existing-path",
       KEEP_ME: "inherited",
@@ -94,12 +94,16 @@ describe("deploy-console operator deployment", () => {
       CONSOLE_PULL: "always",
     };
 
-    const expectedEnv = {
+    const expectedConsoleEnv = {
       PATH: "existing-path",
       KEEP_ME: "inherited",
       CONSOLE_IMAGE: "cubecloud-console-backend",
       CONSOLE_IMAGE_TAG: "latest",
       CONSOLE_PULL: "build",
+    };
+    const expectedOperatorEnv = {
+      ...expectedConsoleEnv,
+      CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
     };
     const compose = join(ROOT, "compose.stack.yaml");
     const buildPlan = deploy.planConsoleBuild({
@@ -123,7 +127,7 @@ describe("deploy-console operator deployment", () => {
       image: "cubecloud-console-backend",
       tag: "latest",
       env,
-    })).toEqual(expectedEnv);
+    })).toEqual(expectedConsoleEnv);
     expect(buildPlan).toEqual({
       command: "docker",
       args: [
@@ -138,7 +142,7 @@ describe("deploy-console operator deployment", () => {
         cwd: ROOT,
         stdio: "inherit",
         shell: false,
-        env: expectedEnv,
+        env: expectedConsoleEnv,
       },
     });
     expect(operatorPlan).toEqual({
@@ -148,10 +152,18 @@ describe("deploy-console operator deployment", () => {
         cwd: ROOT,
         stdio: "inherit",
         shell: false,
-        env: expectedEnv,
+        env: expectedOperatorEnv,
       },
     });
-    expect(buildPlan.options.env).toEqual(operatorPlan.options.env);
+    expect(buildPlan.options.env).not.toHaveProperty(
+      "CUBECLOUD_STACK_LOCAL_DEPLOY",
+    );
+    expect(operatorPlan.options.env).toMatchObject({
+      CONSOLE_IMAGE: "cubecloud-console-backend",
+      CONSOLE_IMAGE_TAG: "latest",
+      CONSOLE_PULL: "build",
+      CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
+    });
     expect(existsSync(operatorPlan.args[0])).toBe(true);
 
     const composeSource = readFileSync(compose, "utf8");
