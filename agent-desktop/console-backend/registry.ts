@@ -125,6 +125,23 @@ function normalizeOrigin(value: string): string | null {
   }
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
+  if (
+    normalized === "localhost" ||
+    normalized === "::1" ||
+    normalized === "[::1]"
+  ) {
+    return true;
+  }
+  const octets = normalized.split(".");
+  return (
+    octets.length === 4 &&
+    octets[0] === "127" &&
+    octets.every((octet) => /^\d+$/.test(octet) && Number(octet) <= 255)
+  );
+}
+
 function allowedRequestOrigins(
   req: IncomingMessage,
   publicOrigin?: string | null,
@@ -139,7 +156,20 @@ function allowedRequestOrigins(
   }
   if (typeof publicOrigin === "string" && publicOrigin.trim()) {
     const origin = normalizeOrigin(publicOrigin);
-    if (origin) allowed.add(origin);
+    if (origin) {
+      allowed.add(origin);
+      const publicUrl = new URL(origin);
+      const publicHost = publicUrl.hostname;
+      if (isLoopbackHostname(publicHost)) {
+        const publicPort = publicUrl.port ? `:${publicUrl.port}` : "";
+        for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+          const alias = normalizeOrigin(
+            `${publicUrl.protocol}//${host}${publicPort}`,
+          );
+          if (alias) allowed.add(alias);
+        }
+      }
+    }
   }
   return allowed;
 }

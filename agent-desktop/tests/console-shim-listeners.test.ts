@@ -17,13 +17,19 @@
 // and DOM, then assert the CONTRACT the call sites rely on, rather than
 // pattern-matching the source text.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runInNewContext } from "node:vm";
 import { ConsoleRouteRegistry } from "../console-backend/registry";
 import { renderShimJs } from "../console-backend/shell";
 
 /** Execute the generated shim and hand back the hermesAPI it installed. */
-function loadShim() {
+function loadShim(
+  open: (url: string, target: string, features: string) => { opener: unknown } | null = () => null,
+  fetchShim: (...args: unknown[]) => Promise<unknown> = async () => ({
+    ok: true,
+    json: async () => ({ success: true }),
+  }),
+) {
   const registry = new ConsoleRouteRegistry();
   // One seeded capability, so both the seeded and unseeded paths are exercised.
   registry.register({
@@ -31,11 +37,20 @@ function loadShim() {
     ipcChannel: "kernel-home",
     handler: async () => ({ success: true }),
   });
+  registry.register({
+    name: "openExternal",
+    ipcChannel: "open-external",
+    handler: async () => ({
+      success: false,
+      desktopOnly: true,
+      error: "External URLs are opened by the browser shell",
+    }),
+  });
 
   const code = renderShimJs(registry);
   const sandbox: Record<string, unknown> = {
-    window: {},
-    fetch: async () => ({ ok: true, json: async () => ({ success: true }) }),
+    window: { open },
+    fetch: fetchShim,
     EventSource: class {
       onmessage: ((e: { data: string }) => void) | null = null;
       constructor(public url: string) {}
@@ -45,6 +60,7 @@ function loadShim() {
     JSON,
     Promise,
     Error,
+    URL,
     encodeURIComponent,
     console,
   };
@@ -116,5 +132,51 @@ describe("browser shell shim", () => {
     expect(typeof result).toBe("function");
     // It is the ordinary degraded data method: returns a Promise, not cleanup.
     return expect(result()).resolves.toMatchObject({ degraded: true });
+  });
+
+  it("opens valid external URLs synchronously with noopener", async () => {
+    const handle = { opener: { reachable: true } };
+    const open = vi.fn(() => handle);
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ success: true }),
+    }));
+    const api = loadShim(open, fetchShim);
+
+    const pending = (
+      api.openExternal as (url: string) => Promise<{ success: boolean; opened?: string }>
+    )("https://example.com/docs");
+
+    expect(open).toHaveBeenCalledWith(
+      "https://example.com/docs",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(handle.opener).toBeNull();
+    await expect(pending).resolves.toEqual({
+      success: true,
+      opened: "https://example.com/docs",
+    });
+    expect(fetchShim).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "file:///C:/Windows/System32/calc.exe",
+  ])("blocks unsafe external URL %s without touching the kernel", async (url) => {
+    const open = vi.fn(() => ({ opener: {} }));
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ success: true }),
+    }));
+    const api = loadShim(open, fetchShim);
+
+    const result = await (
+      api.openExternal as (value: string) => Promise<unknown>
+    )(url);
+
+    expect(result).toEqual({ success: false, error: "unsafe URL blocked" });
+    expect(open).not.toHaveBeenCalled();
+    expect(fetchShim).not.toHaveBeenCalled();
   });
 });

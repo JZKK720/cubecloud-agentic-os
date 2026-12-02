@@ -466,25 +466,11 @@ function manualHandler(
         }
       };
     case "open-external":
-      // The browser shell cannot call shell.openExternal, but the CONTRACT is
-      // "open this URL for the user", and window.open does that. It must apply
-      // the same allowlist the Electron path uses (https/http/mailto only) —
-      // an unvalidated window.open is a script-injection primitive. Reuses the
-      // Electron-free isAllowedExternalUrl so both shells agree on policy.
-      return async (args: unknown[]) => {
-        const raw = String(args[0] ?? "");
-        const { isAllowedExternalUrl } = await importMain("./security");
-        if (!(isAllowedExternalUrl as (u: unknown) => boolean)(raw)) {
-          console.warn("[kernel] blocked unsafe external URL");
-          return { success: false, error: "unsafe URL blocked" };
-        }
-        // `noopener,noreferrer` so the opened page cannot reach back through
-        // window.opener. The kernel only reports that it opened the URL; the
-        // browser decides how.
-        const win = globalThis.open?.(raw, "_blank", "noopener,noreferrer");
-        if (win) win.opener = null;
-        return { success: true, opened: raw };
-      };
+      return async () => ({
+        success: false,
+        desktopOnly: true,
+        error: "External URLs are opened by the browser shell",
+      });
     // ── Filesystem family ──
     // The Electron originals read any path the renderer hands them, with no
     // confinement at all: readFile(filePath) and readdir(dirPath) go straight

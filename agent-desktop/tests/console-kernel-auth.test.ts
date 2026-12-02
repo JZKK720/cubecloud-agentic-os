@@ -321,12 +321,34 @@ describe("console kernel transport security", () => {
         });
         expect(configured.status).toBe(200);
 
-        const requestDerived = await request(`${base}/api/console/kernelHome`, {
-          method: "POST",
-          body: "[]",
-          headers: { "x-console-token": TOKEN, origin: base },
-        });
-        expect(requestDerived.status).toBe(200);
+        const internalPort = new URL(base).port;
+        for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+          const requestDerived = await request(
+            `${base}/api/console/kernelHome`,
+            {
+              method: "POST",
+              body: "[]",
+              headers: {
+                "x-console-token": TOKEN,
+                origin: `http://${host}:${internalPort}`,
+              },
+            },
+          );
+          expect(requestDerived.status).toBe(200);
+        }
+
+        const expandedNonLoopback = await request(
+          `${base}/api/console/kernelHome`,
+          {
+            method: "POST",
+            body: "[]",
+            headers: {
+              "x-console-token": TOKEN,
+              origin: "https://localhost",
+            },
+          },
+        );
+        expect(expandedNonLoopback.status).toBe(403);
 
         const configuredCookie = await request(`${base}/api/console/kernelHome`, {
           method: "POST",
@@ -338,6 +360,81 @@ describe("console kernel transport security", () => {
           },
         });
         expect(configuredCookie.status).toBe(200);
+      },
+    );
+  });
+
+  it("expands loopback public origins on the external port only", async () => {
+    await withKernel(
+      {
+        authToken: TOKEN,
+        publicOrigin: "http://127.0.0.1:7001",
+      },
+      async (base) => {
+        for (const origin of [
+          "http://127.0.0.1:7001",
+          "http://localhost:7001",
+          "http://[::1]:7001",
+        ]) {
+          const external = await request(`${base}/api/console/kernelHome`, {
+            method: "POST",
+            body: "[]",
+            headers: { "x-console-token": TOKEN, origin },
+          });
+          expect(external.status).toBe(200);
+        }
+
+        const internalPortAlias = await request(
+          `${base}/api/console/kernelHome`,
+          {
+            method: "POST",
+            body: "[]",
+            headers: {
+              "x-console-token": TOKEN,
+              origin: "http://localhost:6770",
+            },
+          },
+        );
+        expect(internalPortAlias.status).toBe(403);
+      },
+    );
+  });
+
+  it("keeps a loopback-prefixed public origin exact only", async () => {
+    await withKernel(
+      {
+        authToken: TOKEN,
+        publicOrigin: "http://127.evil.example:7001",
+      },
+      async (base) => {
+        const configured = await request(
+          `${base}/api/console/kernelHome`,
+          {
+            method: "POST",
+            body: "[]",
+            headers: {
+              "x-console-token": TOKEN,
+              origin: "http://127.evil.example:7001",
+            },
+          },
+        );
+        expect(configured.status).toBe(200);
+
+        for (const origin of [
+          "http://127.0.0.1:7001",
+          "http://localhost:7001",
+          "http://[::1]:7001",
+        ]) {
+          const alias = await request(
+            `${base}/api/console/kernelHome`,
+            {
+              method: "POST",
+              body: "[]",
+              headers: { "x-console-token": TOKEN, origin },
+            },
+          );
+          expect(alias.status).toBe(403);
+        }
       },
     );
   });

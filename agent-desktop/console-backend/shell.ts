@@ -117,7 +117,9 @@ export function renderShimJs(
     .filter((r) => !isSubscription(r.name))
     .map(
       (r) =>
-        `  ${r.name}: (...args) => kernelInvoke("${r.name}", args),`,
+        r.name === "openExternal"
+          ? "  openExternal: (url) => kernelOpenExternal(url),"
+          : `  ${r.name}: (...args) => kernelInvoke("${r.name}", args),`,
     )
     .join("\n");
   const subscriptions = all
@@ -153,6 +155,23 @@ function kernelSubscribe(channel, listener) {
     try { listener(JSON.parse(e.data)); } catch { listener(e.data); }
   };
   return () => source.close();
+}
+function kernelOpenExternal(rawUrl) {
+  if (typeof rawUrl !== "string") {
+    return Promise.resolve({ success: false, error: "invalid URL" });
+  }
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return Promise.resolve({ success: false, error: "invalid URL" });
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:" && url.protocol !== "mailto:") {
+    return Promise.resolve({ success: false, error: "unsafe URL blocked" });
+  }
+  const opened = window.open(url.href, "_blank", "noopener,noreferrer");
+  if (opened) opened.opener = null;
+  return Promise.resolve({ success: true, opened: url.href });
 }
 async function kernelInvoke(name, args) {
   const response = await fetch(KERNEL_BASE + "/api/console/" + encodeURIComponent(name), {

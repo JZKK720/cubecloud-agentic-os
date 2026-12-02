@@ -18,7 +18,13 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import os from "node:os";
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const configBlocks = vi.hoisted(() => ({
@@ -89,7 +95,7 @@ function runningDiscovery(
 ): FoundryDiscovery {
   return {
     deployment: "standalone",
-    siteUrl: "http://127.0.0.1:3000",
+    siteUrl: "http://localhost:3000",
     apiUrl: "http://127.0.0.1:18081",
     canStart: false,
     canStop: true,
@@ -176,7 +182,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
 
     const found = await inspectFoundry(runner);
 
-    expect(found.siteUrl).toBe("http://127.0.0.1:3900");
+    expect(found.siteUrl).toBe("http://localhost:3900");
     expect(found.apiUrl).toBe("http://127.0.0.1:18082");
     expect(found.canOpen).toBe(true);
     expect(configBlocks.writeAppBlock).not.toHaveBeenCalled();
@@ -216,7 +222,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
 
     const found = await inspectFoundry(runner);
 
-    expect(found.siteUrl).toBe("http://127.0.0.1:3902");
+    expect(found.siteUrl).toBe("http://localhost:3902");
     expect(configBlocks.writeAppBlock).not.toHaveBeenCalled();
   });
 
@@ -352,7 +358,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
       expect(found.deployment).toBe("joined");
       expect(found.project).toBe(JOINED_PROJECT);
       expect(found.state).toBe("running");
-      expect(found.siteUrl).toBe("http://127.0.0.1:3900");
+      expect(found.siteUrl).toBe("http://localhost:3900");
       expect(found.canStart).toBe(false);
       expect(found.canStop).toBe(false);
       expect(found.canOpen).toBe(true);
@@ -575,6 +581,55 @@ describe("compose lifecycle — operator-driven, never destructive", () => {
     expect(configBlocks.writeAppBlock).toHaveBeenCalledWith("helixFoundry", {
       sitePort: 3001,
     });
+  });
+
+  it("starts from the packaged app.asar.unpacked compose path without an override", async () => {
+    const resourcesRoot = mkdtempSync(
+      join(os.tmpdir(), "cubecloud-foundry-resources-"),
+    );
+    const composeFile = join(
+      resourcesRoot,
+      "app.asar.unpacked",
+      "resources",
+      "foundry",
+      "compose.yaml",
+    );
+    mkdirSync(join(resourcesRoot, "app.asar.unpacked", "resources", "foundry"), {
+      recursive: true,
+    });
+    writeFileSync(composeFile, "name: cubecloud-foundry\n");
+
+    const savedCwd = process.cwd();
+    const savedEnv = process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+    const savedResources = process.resourcesPath;
+    const calls: string[][] = [];
+    const runner: DockerRunner = async (args) => {
+      calls.push(args);
+      return "";
+    };
+    process.chdir(resourcesRoot);
+    delete process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+    Object.defineProperty(process, "resourcesPath", {
+      value: resourcesRoot,
+      configurable: true,
+    });
+
+    try {
+      const outcome = await startFoundry({ runner, port: 3001 });
+
+      expect(outcome.ok).toBe(true);
+      const args = calls[0]!;
+      expect(args[args.indexOf("-f") + 1]).toBe(composeFile);
+    } finally {
+      process.chdir(savedCwd);
+      if (savedEnv === undefined) delete process.env.CUBECLOUD_FOUNDRY_COMPOSE;
+      else process.env.CUBECLOUD_FOUNDRY_COMPOSE = savedEnv;
+      Object.defineProperty(process, "resourcesPath", {
+        value: savedResources,
+        configurable: true,
+      });
+      rmSync(resourcesRoot, { recursive: true, force: true });
+    }
   });
 
   it("stops with `compose stop`, which keeps volumes and credentials", async () => {

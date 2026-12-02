@@ -282,6 +282,20 @@ function loopbackUrl(port: number | null): string | null {
   return safePort === null ? null : `http://127.0.0.1:${safePort}`;
 }
 
+function siteUrl(port: number | null): string | null {
+  const safePort = validPort(port);
+  return safePort === null ? null : `http://localhost:${safePort}`;
+}
+
+function configuredSiteUrl(value: string | undefined): string | null {
+  const configured = value?.trim();
+  if (!configured) return null;
+  const match =
+    /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(\d+)\/?$/.exec(configured);
+  if (!match) return configured;
+  return siteUrl(Number(match[1]));
+}
+
 export interface HelixFoundryStoredConfig extends Record<string, unknown> {
   sitePort?: number;
 }
@@ -411,13 +425,16 @@ export async function inspectFoundry(
     // its store and graph are up.
     const probe = await probeApiReadiness();
     if (probe !== null) {
+      const configuredSiteOrigin = configuredSiteUrl(
+        process.env.FOUNDRY_SITE_URL,
+      );
       return {
         deployment: "joined",
-        siteUrl: process.env.FOUNDRY_SITE_URL || null,
+        siteUrl: configuredSiteOrigin,
         apiUrl: loopbackUrl(FOUNDRY_API_PORT),
         canStart: false,
         canStop: false,
-        canOpen: Boolean(process.env.FOUNDRY_SITE_URL),
+        canOpen: Boolean(configuredSiteOrigin),
         knownProjects: [FOUNDRY_JOINED_COMPOSE_PROJECT],
         state: probe ? "running" : "stopped",
         project: FOUNDRY_JOINED_COMPOSE_PROJECT,
@@ -515,25 +532,25 @@ export async function inspectFoundry(
   const deployment: FoundryDeployment =
     active.project === FOUNDRY_JOINED_COMPOSE_PROJECT ? "joined" : "standalone";
   const healthy = active.siteRunning && active.imagePinned;
-  const siteUrl =
-    loopbackUrl(
+  const discoveredSiteUrl =
+    siteUrl(
       active.sitePort ??
         (deployment === "standalone"
           ? readStoredStandaloneSitePort()
           : null),
     ) ??
     (deployment === "joined"
-      ? process.env.FOUNDRY_SITE_URL || null
+      ? configuredSiteUrl(process.env.FOUNDRY_SITE_URL)
       : null);
   const apiUrl = loopbackUrl(active.apiPort);
 
   return {
     deployment,
-    siteUrl,
+    siteUrl: discoveredSiteUrl,
     apiUrl,
     canStart: false,
     canStop: deployment === "standalone",
-    canOpen: Boolean(siteUrl),
+    canOpen: Boolean(discoveredSiteUrl),
     knownProjects,
     state: "running",
     project: active.project,
@@ -601,6 +618,15 @@ function resolveComposeFile(explicit?: string): string | null {
   const candidates = [
     process.env.CUBECLOUD_FOUNDRY_COMPOSE,
     process.resourcesPath ? join(process.resourcesPath, "foundry", "compose.yaml") : null,
+    process.resourcesPath
+      ? join(
+          process.resourcesPath,
+          "app.asar.unpacked",
+          "resources",
+          "foundry",
+          "compose.yaml",
+        )
+      : null,
     join(process.cwd(), "resources", "foundry", "compose.yaml"),
     join(process.cwd(), "agent-desktop", "resources", "foundry", "compose.yaml"),
   ];

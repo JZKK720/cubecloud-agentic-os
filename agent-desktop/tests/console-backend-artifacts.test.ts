@@ -125,6 +125,21 @@ describe("generated console-backend artifacts are not stale", () => {
   });
 });
 
+describe("compose console origin defaults", () => {
+  it.each(["compose.console.yaml", "compose.stack.yaml"])(
+    "%s follows the published loopback port",
+    (composeFile) => {
+      const source = readFileSync(
+        join(process.cwd(), "..", composeFile),
+        "utf8",
+      );
+      expect(source).toContain(
+        "CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}",
+      );
+    },
+  );
+});
+
 // Keep the unused helper referenced only for documentation purposes; it
 // is deliberately not invoked because the generators mutate files on disk
 // and this suite asserts on committed state, matching CI.

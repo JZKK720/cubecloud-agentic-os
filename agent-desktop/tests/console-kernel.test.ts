@@ -417,43 +417,41 @@ describe("dispatch table delegate targets", () => {
   });
 });
 
-// `open-external` was the most-called unbridged capability in the app (11
-// renderer call sites) and every one returned notBridged, so every "open in
-// browser" / docs / issue link was dead in the container shell. The bridge now
-// honours it with window.open, gated by the SAME Electron-free allowlist the
-// desktop path uses - an unvalidated window.open is a script-injection
-// primitive, so this pins the block list as hard as the allow list.
-describe("open-external bridging", () => {
-  const src = readFileSync(
+// `open-external` must stay registered, but it cannot be executed kernel-side:
+// browsers only grant popup activation during the renderer's synchronous click
+// path. The kernel advertises the desktop-only result while the generated shim
+// opens allowed URLs locally.
+describe("open-external browser-local contract", () => {
+  const bridgeSrc = readFileSync(
     join(__dirname, "..", "console-backend", "generic-bridge.ts"),
     "utf8",
   );
+  const handlerStart = bridgeSrc.indexOf('case "open-external":');
+  const handlerEnd = bridgeSrc.indexOf("// ── Filesystem family", handlerStart);
+  const handlerSrc = bridgeSrc.slice(handlerStart, handlerEnd);
 
-  it("has a manual handler", () => {
-    expect(src).toMatch(/case "open-external":/);
+  it("keeps the channel as an explicit desktop-only kernel response", () => {
+    expect(handlerStart).toBeGreaterThanOrEqual(0);
+    expect(handlerSrc).toContain("success: false");
+    expect(handlerSrc).toContain("desktopOnly: true");
+    expect(handlerSrc).toContain(
+      'error: "External URLs are opened by the browser shell"',
+    );
+    expect(handlerSrc).not.toContain("globalThis.open");
   });
 
-  it("validates through the shared allowlist before opening", () => {
-    expect(src).toMatch(/case "open-external":[\s\S]{0,900}isAllowedExternalUrl/);
-    expect(src).toMatch(/case "open-external":[\s\S]{0,900}unsafe URL blocked/);
-  });
-
-  it("opens with noopener so the target cannot reach window.opener", () => {
-    expect(src).toMatch(/noopener,noreferrer/);
-    expect(src).toMatch(/win\.opener = null/);
-  });
-
-  it("keeps shell-metacharacter protocols out of the allowlist", async () => {
-    // The policy itself lives in security.ts; assert it directly so a loosened
-    // allowlist fails here rather than in production.
-    const { isAllowedExternalUrl } = await import("../src/main/security");
-    expect(isAllowedExternalUrl("https://example.com")).toBe(true);
-    expect(isAllowedExternalUrl("http://example.com")).toBe(true);
-    expect(isAllowedExternalUrl("mailto:a@b.com")).toBe(true);
-    expect(isAllowedExternalUrl("javascript:alert(1)")).toBe(false);
-    expect(isAllowedExternalUrl("file:///C:/Windows/System32/calc.exe")).toBe(false);
-    expect(isAllowedExternalUrl("vbscript:msgbox")).toBe(false);
-    expect(isAllowedExternalUrl("")).toBe(false);
-    expect(isAllowedExternalUrl(null)).toBe(false);
+  it("generates openExternal as a browser-local shim method", () => {
+    const shim = renderShimJs({
+      list: () => [{ name: "openExternal", ipcChannel: "open-external" }],
+    });
+    expect(shim).toMatch(/function kernelOpenExternal\(rawUrl\)/);
+    expect(shim).toMatch(/openExternal: \(url\) => kernelOpenExternal\(url\)/);
+    expect(shim).not.toMatch(
+      /openExternal: \(\.\.\.args\) => kernelInvoke/,
+    );
+    expect(shim).toContain(
+      'window.open(url.href, "_blank", "noopener,noreferrer")',
+    );
+    expect(shim).toContain("if (opened) opened.opener = null");
   });
 });

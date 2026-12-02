@@ -235,9 +235,11 @@ services:
       # browser shell uses via its SameSite cookie). Set it for a single-user
       # local stack you also want to drive from scripts.
       CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
+      # Exact external browser origin, using the host port published by pod.
+      CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}
       # Loopback inside the shared netns — the port the pod used to publish.
       FOUNDRY_API_PORT: "8081"
-      FOUNDRY_SITE_URL: http://127.0.0.1:${FOUNDRY_PORT:-3900}
+      FOUNDRY_SITE_URL: http://localhost:${FOUNDRY_PORT:-3900}
       # The console cannot `docker exec` (no docker CLI in this image), so the
       # token comes straight off the mounted secrets volume. The console runs
       # as the site's group so it may read the file.
