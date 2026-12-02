@@ -237,18 +237,22 @@ export function createConsoleServer(
 ) {
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("content-type", "application/json");
-    // Bootstrap the shell's credential: the SameSite=Strict cookie is
-    // delivered here, on the same-origin HTML load, and never in
-    // /shim.js. A cross-origin page cannot read or send it.
-    if (options.authToken && (req.method === "GET" || req.method === "HEAD")) {
-      res.setHeader(
-        "set-cookie",
-        `${CONSOLE_COOKIE}=${encodeURIComponent(options.authToken)}; ` +
-          "HttpOnly; SameSite=Strict; Path=/",
-      );
-    }
     try {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      // Bootstrap the shell's credential only on the same-origin HTML load,
+      // never on /health, /shim.js, assets, or arbitrary GET routes. A
+      // cross-origin page cannot read or send this SameSite=Strict cookie.
+      if (
+        options.authToken &&
+        (req.method === "GET" || req.method === "HEAD") &&
+        (url.pathname === "/" || url.pathname === "/index.html")
+      ) {
+        res.setHeader(
+          "set-cookie",
+          `${CONSOLE_COOKIE}=${encodeURIComponent(options.authToken)}; ` +
+            "HttpOnly; SameSite=Strict; Path=/",
+        );
+      }
       // ── Transport security gate ──────────────────────────────────
       // Applies to the DATA routes only, i.e. /api/*. The static shell
       // (/, /shim.js, assets) must stay open: the SPA load is what

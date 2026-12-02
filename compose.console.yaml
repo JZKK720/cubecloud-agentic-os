@@ -28,7 +28,9 @@
 #
 #   CONSOLE_PULL=build docker compose -p cc -f compose.console.yaml up -d
 #
-# Browser shell: http://localhost:6770 (serves out/renderer + /shim.js).
+# Browser shell: http://127.0.0.1:6770 (serves out/renderer + /shim.js).
+# Direct LAN/WAN exposure is unsupported; use an authenticated TLS proxy and
+# set CONSOLE_PUBLIC_ORIGIN explicitly to the browser-facing origin.
 #
 # Runtime gateway. Two different hops are involved and they are easy to
 # confuse:
@@ -81,8 +83,8 @@ services:
     restart: unless-stopped
     environment:
       CONSOLE_KERNEL_PORT: "6770"
-      # Bind 0.0.0.0 so the published :6770 reaches the kernel — a
-      # loopback bind is unreachable through a container port mapping.
+      # Listen on all container interfaces so the loopback-only host mapping
+      # can reach the kernel; 0.0.0.0 here does not publish it on the host.
       CONSOLE_KERNEL_HOST: "0.0.0.0"
       # Row-A probe target. Standalone default: the host's workspace via
       # host-gateway. Fabric-joined deployments override with service DNS.
@@ -129,7 +131,9 @@ services:
       #   CONSOLE_HERMES_HOME=/opt/hermes/data                              # Linux
       - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
     ports:
-      - "${CONSOLE_PORT:-6770}:6770"
+      # Direct LAN/WAN exposure is unsupported; use an authenticated TLS proxy
+      # and an explicit CONSOLE_PUBLIC_ORIGIN instead.
+      - "127.0.0.1:${CONSOLE_PORT:-6770}:6770"
     healthcheck:
       test:
         [

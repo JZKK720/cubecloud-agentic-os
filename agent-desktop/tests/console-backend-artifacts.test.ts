@@ -138,6 +138,16 @@ describe("compose console origin defaults", () => {
       );
     },
   );
+
+  it("publishes the console port on loopback only", () => {
+    const source = readFileSync(
+      join(process.cwd(), "..", "compose.console.yaml"),
+      "utf8",
+    );
+    expect(source).toContain(
+      '- "127.0.0.1:${CONSOLE_PORT:-6770}:6770"',
+    );
+  });
 });
 
 // Keep the unused helper referenced only for documentation purposes; it

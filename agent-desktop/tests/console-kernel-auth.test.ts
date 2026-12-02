@@ -444,6 +444,7 @@ describe("console kernel transport security", () => {
       const res = await request(`${base}/health`);
       expect(res.status).toBe(200);
       expect(JSON.parse(res.body)).toMatchObject({ status: "ok" });
+      expect(res.headers["set-cookie"]).toBeUndefined();
     });
   });
 
@@ -466,7 +467,8 @@ describe("console kernel transport security", () => {
       const res = await request(`${base}/`);
       const setCookie = res.headers["set-cookie"];
       const cookie = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
-      expect(cookie).toContain("console_token=");
+      expect(cookie).toContain(`console_token=${TOKEN}`);
+      expect(cookie).toMatch(/samesite=strict/i);
     });
   });
 
@@ -514,6 +516,7 @@ describe("console kernel browser-shell bootstrap", () => {
       const res = await request(`${base}/shim.js`);
       expect(res.status).toBe(200);
       expect(res.body).not.toContain(TOKEN);
+      expect(res.headers["set-cookie"]).toBeUndefined();
     });
   });
 
@@ -527,6 +530,18 @@ describe("console kernel browser-shell bootstrap", () => {
       expect(cookie).toBeDefined();
       expect(cookie).toContain("console_token=");
       expect(cookie).toMatch(/samesite=strict/i);
+    });
+  });
+
+  it("sets the bootstrap cookie on /index.html GET and HEAD requests", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      for (const method of ["GET", "HEAD"]) {
+        const res = await request(`${base}/index.html`, { method });
+        const setCookie = res.headers["set-cookie"];
+        const cookie = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
+        expect(cookie).toContain(`console_token=${TOKEN}`);
+        expect(cookie).toMatch(/samesite=strict/i);
+      }
     });
   });
 
