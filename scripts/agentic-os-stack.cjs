@@ -18,6 +18,35 @@ const LEGACY_FULL_APP_VOLUMES = [
   "cubecloud-stack_mysql",
   "cubecloud-stack_helix",
 ];
+const MODES = {
+  core: {
+    project: "cc",
+    files: [
+      path.join(REPO_ROOT, "compose.console.yaml"),
+      path.join(REPO_ROOT, "compose.observability.yaml"),
+    ],
+  },
+  full: {
+    project: "cubecloud-stack",
+    files: [
+      path.join(REPO_ROOT, "compose.stack.yaml"),
+      path.join(REPO_ROOT, "compose.observability.yaml"),
+    ],
+  },
+  standaloneFoundry: {
+    project: "cubecloud-foundry",
+    files: [
+      path.join(
+        REPO_ROOT,
+        "agent-desktop",
+        "resources",
+        "foundry",
+        "compose.yaml",
+      ),
+    ],
+  },
+};
+const COMPOSE_ACTIONS = new Set(["up", "down", "ps", "exec"]);
 
 function usage() {
   return [
@@ -105,6 +134,37 @@ function planSwitch(runningProjects, requestedMode) {
   return { ok: true, previousMode, stopProjects };
 }
 
+function composeArgs(project, action, extra = []) {
+  if (!Object.prototype.hasOwnProperty.call(MODES, project)) {
+    throw new Error(`unknown Compose project: ${String(project)}`);
+  }
+  if (!COMPOSE_ACTIONS.has(action)) {
+    throw new Error(`unsupported Compose action: ${String(action)}`);
+  }
+  if (!Array.isArray(extra) || !extra.every((part) => typeof part === "string")) {
+    throw new Error("Compose extra arguments must be a string array");
+  }
+  if (
+    extra.some(
+      (part) =>
+        part === "-v" ||
+        part.startsWith("-v=") ||
+        part === "--volumes" ||
+        part.startsWith("--volumes="),
+    )
+  ) {
+    throw new Error("Compose volume deletion is not supported");
+  }
+
+  const descriptor = MODES[project];
+  const args = ["compose", "-p", descriptor.project];
+  for (const file of descriptor.files) {
+    args.push("-f", file);
+  }
+  args.push(action, ...extra);
+  return args;
+}
+
 async function main() {
   const parsed = parseCli(process.argv.slice(2));
   console.log(JSON.stringify(parsed));
@@ -118,8 +178,10 @@ module.exports = {
   CANONICAL_CONSOLE_VOLUME,
   CANONICAL_FOUNDRY_VOLUMES,
   LEGACY_FULL_APP_VOLUMES,
+  MODES,
   planVolumes,
   planSwitch,
+  composeArgs,
 };
 if (require.main === module) {
   main()
