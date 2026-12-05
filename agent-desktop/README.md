@@ -16,7 +16,7 @@ choice**, **skills**, **memory**, **schedules**, and **optional code
 intelligence** — without coupling the workflow to a hosted wrapper or
 a single-vendor CLI.
 
-**Latest release: [v2.10.86](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)** —
+**Latest release: [v2.10.87](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.87)** —
 Runtime consolidation (IronClaw and OpenClaw removed), the console kernel and
 joined compose stack, Helix Foundry, Vector → Loki observability, and the CI
 repairs that make the container image and Windows release artifacts publish.
@@ -168,15 +168,15 @@ The full per-skill breakdown is in the monorepo README under
 
 ## Install
 
-The latest stable installer is **v2.10.86**, published at
-<https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86>.
+The latest stable installer is **v2.10.87**, published at
+<https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.87>.
 Releases are **Windows-only**: the macOS and Linux build jobs were removed in
 v2.10.82 rather than left failing, because they need notarization and signing
 credentials the project does not have.
 Older releases are listed on the
 [Releases page](https://github.com/JZKK720/cubecloud-agentic-os/releases).
 v0.6.0 and v0.6.1 are marked pre-release because they were built
-from the now-retired `apps/desktop-shell/` wrapper tree; **use v2.10.86
+from the now-retired `apps/desktop-shell/` wrapper tree; **use v2.10.87
 or later**.
 
 ### Prerequisites
@@ -201,8 +201,8 @@ access — the desktop prompts for the admin password upfront.
 ### Windows
 
 Download
-`cubecloud-agent-desktop-2.10.86-setup.exe` from the
-[v2.10.86 release](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)
+`cubecloud-agent-desktop-2.10.87-setup.exe` from the
+[v2.10.87 release](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.87)
 and run it. The NSIS installer is one-click per-user and registers
 `cubecloud-agent-desktop` in Windows Programs and Features.
 
@@ -213,7 +213,7 @@ and run it. The NSIS installer is one-click per-user and registers
 > for the OEM-build path that includes a corporate certificate.
 
 For an installer-free option, download
-`cubecloud-agent-desktop-2.10.86-portable.exe` instead — single-file
+`cubecloud-agent-desktop-2.10.87-portable.exe` instead — single-file
 portable that runs without an install step.
 
 ### macOS / Linux
