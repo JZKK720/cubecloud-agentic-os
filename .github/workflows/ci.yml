@@ -160,6 +160,21 @@ jobs:
             exit 1
           fi
 
+      # Static check: every className used in the renderer must have a rule in
+      # main.css. This is the gate that would have caught 7792272, where a
+      # merge resolved main.css onto the upstream side and silently dropped
+      # 183 selectors and 56 design tokens — nine screens shipped rendering as
+      # unstyled native HTML while typecheck, the full suite, and the container
+      # smoke all stayed green. No test could see it: the markup was correct,
+      # only the stylesheet was gone.
+      #
+      # Deliberately the STATIC audit, not `audit-classes-in-dom.cjs`. The DOM
+      # one measures the truth but needs a live console on 6770 plus Playwright.
+      # This one is fs+path only, so it runs in the same cheap job.
+      - name: Verify every renderer class has a stylesheet rule
+        working-directory: agent-desktop
+        run: node scripts/audit-stylesheet-coverage.cjs
+
   # NOTE: The desktop-shell-electron-smoke job was removed in V2.10.73.
   # It referenced `npm run test:electron-smoke`, which was never defined
   # in agent-desktop/package.json. The real CDP smoke suite
