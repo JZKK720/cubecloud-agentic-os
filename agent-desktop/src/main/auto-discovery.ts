@@ -63,13 +63,13 @@ const SCAN_TARGETS: Array<{
  * own port, so a value like `http://host.docker.internal:8642` must
  * contribute `host.docker.internal`, not `host.docker.internal:8642`.
  *
- * Local mode only — a remote/ssh connection is explicit operator intent
- * and must win over an environment default.
+ * SSH mode remains explicit; remote HTTP follows the same process override
+ * precedence as the turn path.
  */
 function getScanHostOverride(): string | null {
   const override = (process.env.CONSOLE_RUNTIME_BASE_URL || "").trim();
   if (!override || !/^https?:\/\//i.test(override)) return null;
-  if (getConnectionConfig().mode !== "local") return null;
+  if (getConnectionConfig().mode === "ssh") return null;
   try {
     const url = new URL(override);
     if (!url.hostname) return null;

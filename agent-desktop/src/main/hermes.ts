@@ -151,38 +151,39 @@ export function getApiUrl(): string {
  * kernel, so persisting it would break the desktop.
  */
 export function getApiUrlWithEnvOverride(): string {
-  const override = (process.env.CONSOLE_RUNTIME_BASE_URL || "").trim();
-  // Only applies to the local path. A remote/ssh connection is explicit
-  // operator intent and must win over an environment default.
-  const conn = getConnectionConfig();
-  if (conn.mode === "local" && override && /^https?:\/\//i.test(override)) {
-    return normaliseRemoteUrl(override);
-  }
-  return getApiUrl();
+  return resolveRuntimeTarget().baseUrl;
 }
 
-/**
- * The bearer for the local gateway, with a process-env fallback.
- *
- * `getApiServerKey()` resolves from the desktop's config file and the
- * per-profile `.env` — both of which the console kernel has none of. A
- * containerised kernel therefore sent no Authorization header, Hermes
- * answered 401 `gateway_auth_failed`, and the AG-UI endpoint returned an
- * empty turn instead of surfacing the failure.
- *
- * `HERMES_API_SERVER_KEY` is how the container is told the shared secret.
- * It comes from the process environment, so it is never written into a
- * config file that could be committed.
- */
-export function getApiServerKeyWithEnvFallback(profile?: string): string {
-  const fromConfig = getApiServerKey(profile);
-  if (fromConfig) return fromConfig;
-  return (process.env.HERMES_API_SERVER_KEY || "").trim();
+function runtimeBaseUrlEnvOverride(): string | null {
+  const override = (process.env.CONSOLE_RUNTIME_BASE_URL || "").trim();
+  if (!override || !/^https?:\/\//i.test(override)) return null;
+  try {
+    const normalized = normaliseRemoteUrl(override);
+    const parsed = new URL(normalized);
+    if (
+      !["http:", "https:"].includes(parsed.protocol) ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      parsed.pathname !== "/"
+    ) {
+      return null;
+    }
+    return normalized;
+  } catch {
+    return null;
+  }
 }
 
 export function isRemoteMode(): boolean {
   const mode = getConnectionConfig().mode;
-  return mode === "remote" || mode === "ssh";
+  return (
+    mode === "remote" ||
+    mode === "ssh" ||
+    (mode === "local" && runtimeBaseUrlEnvOverride() !== null)
+  );
 }
 
 /** True only for pure remote HTTP — SSH tunnel has full local access via SSH exec */
@@ -211,21 +212,35 @@ function isLoopbackRemoteUrl(rawUrl: string): boolean {
 }
 
 // Cached gateway auth secret read from the remote environment when an SSH
-// tunnel starts and the user did not supply one explicitly.
+// tunnel starts and the user did not supply one explicitly. The target ID
+// prevents host A's key from surviving a connection switch to host B.
 let _sshRemoteApiKey = "";
+let _sshRemoteApiKeyTarget: string | null = null;
+
+function sshTargetId(): string {
+  const ssh = getConnectionConfig().ssh;
+  return JSON.stringify([
+    ssh.host,
+    ssh.port,
+    ssh.username,
+    ssh.remotePort,
+    ssh.localPort,
+  ]);
+}
 
 export function setSshRemoteApiKey(key: string): void {
   _sshRemoteApiKey = key;
+  _sshRemoteApiKeyTarget = sshTargetId();
 }
 
-export function getRemoteAuthHeader(): Record<string, string> {
+function resolveProfileAuthHeader(profile?: string): Record<string, string> {
   const conn = getConnectionConfig();
   if (conn.mode === "ssh") {
-    if (_sshRemoteApiKey)
-      return { Authorization: `Bearer ${_sshRemoteApiKey}` };
     if (conn.apiKey) {
       return { Authorization: `Bearer ${conn.apiKey}` };
     }
+    if (_sshRemoteApiKeyTarget === sshTargetId() && _sshRemoteApiKey)
+      return { Authorization: `Bearer ${_sshRemoteApiKey}` };
     return {};
   }
   if (conn.mode === "remote") {
@@ -233,9 +248,10 @@ export function getRemoteAuthHeader(): Record<string, string> {
       return { Authorization: `Bearer ${conn.apiKey}` };
     }
     if (conn.remoteUrl && isLoopbackRemoteUrl(conn.remoteUrl)) {
-      const localKey = getApiServerKey();
+      const localKey = getApiServerKey(profile);
       return localKey ? { Authorization: `Bearer ${localKey}` } : {};
     }
+    return {};
   }
   // Local mode reaches the gateway on this machine's loopback, which still
   // requires the shared secret. Falling through to `{}` here meant the
@@ -243,26 +259,54 @@ export function getRemoteAuthHeader(): Record<string, string> {
   // in-process gateway tolerates a missing key when one is not configured.
   // The containerised kernel has no config file, so it needs the
   // environment fallback to authenticate at all.
-  const localKey = getApiServerKeyWithEnvFallback();
+  const localKey = getApiServerKey(profile) ||
+    (process.env.HERMES_API_SERVER_KEY || "").trim();
   return localKey ? { Authorization: `Bearer ${localKey}` } : {};
 }
 
-function resolveRemoteApiKey(url: string, apiKey?: string): string {
-  if (apiKey !== undefined) return apiKey;
+export interface RuntimeTarget {
+  baseUrl: string;
+  authHeaders: Record<string, string>;
+}
 
+/** Resolve the request URL and credential as one target-affine pair. */
+export function resolveRuntimeTarget(profile?: string): RuntimeTarget {
   const conn = getConnectionConfig();
-  if (conn.mode !== "remote") return "";
-  if (conn.apiKey) {
-    if (!conn.remoteUrl) return conn.apiKey;
-    if (normaliseRemoteUrl(conn.remoteUrl) !== normaliseRemoteUrl(url)) {
-      return "";
+  const override = runtimeBaseUrlEnvOverride();
+  if (override && conn.mode !== "ssh") {
+    const envKey = (process.env.HERMES_API_SERVER_KEY || "").trim();
+    if (envKey) {
+      return {
+        baseUrl: override,
+        authHeaders: { Authorization: `Bearer ${envKey}` },
+      };
     }
-    return conn.apiKey;
+
+    let profileUrl: string | null = null;
+    try {
+      profileUrl = normaliseRemoteUrl(getApiUrl());
+    } catch {
+      // An inactive SSH tunnel has no credential-safe profile target.
+    }
+    return {
+      baseUrl: override,
+      authHeaders:
+        profileUrl === override ? resolveProfileAuthHeader(profile) : {},
+    };
   }
-  if (conn.remoteUrl && isLoopbackRemoteUrl(conn.remoteUrl)) {
-    return getApiServerKey();
-  }
-  return "";
+
+  return {
+    baseUrl: getApiUrl(),
+    authHeaders: resolveProfileAuthHeader(profile),
+  };
+}
+
+export function getRemoteAuthHeader(profile?: string): Record<string, string> {
+  return resolveRuntimeTarget(profile).authHeaders;
+}
+
+export function getProfileAuthHeader(profile?: string): Record<string, string> {
+  return resolveProfileAuthHeader(profile);
 }
 
 type GatewayRuntimeKind = GatewayRuntimePresetId;
@@ -289,14 +333,16 @@ function resolveProbeHeaders(
     return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
   }
 
-  const conn = getConnectionConfig();
-  if (conn.mode === "ssh") {
-    const sshApiKey = _sshRemoteApiKey || conn.apiKey;
-    return sshApiKey ? { Authorization: `Bearer ${sshApiKey}` } : {};
+  try {
+    const target = resolveRuntimeTarget();
+    if (normaliseRemoteUrl(url) === target.baseUrl) {
+      return target.authHeaders;
+    }
+  } catch {
+    return {};
   }
 
-  const resolved = resolveRemoteApiKey(url);
-  return resolved ? { Authorization: `Bearer ${resolved}` } : {};
+  return {};
 }
 
 function isAuthStatusCode(statusCode: number): boolean {
@@ -544,7 +590,7 @@ interface ChatHandle {
 //  API Server health check
 // ────────────────────────────────────────────────────
 
-function isApiServerReady(): Promise<boolean> {
+function isApiServerReady(profile?: string): Promise<boolean> {
   return new Promise((resolve) => {
     // Use the env-aware URL: inside the console kernel the runtime lives on
     // host.docker.internal, not the container's own loopback. Reading
@@ -552,9 +598,9 @@ function isApiServerReady(): Promise<boolean> {
     // and fell through to the CLI spawn path — which then failed with
     // `spawn … ENOENT` because the container has no Hermes binary. The
     // turn failed at the transport-selection gate, not in the runtime.
-    let url: string;
+    let target: RuntimeTarget;
     try {
-      url = `${getApiUrlWithEnvOverride()}/health`;
+      target = resolveRuntimeTarget(profile);
     } catch {
       // getApiUrlWithEnvOverride throws when the connection is pinned to SSH
       // but no tunnel is live (the config says "ssh" with an empty host, for
@@ -563,19 +609,11 @@ function isApiServerReady(): Promise<boolean> {
       resolve(false);
       return;
     }
+    const url = `${target.baseUrl}/health`;
     const mod = url.startsWith("https") ? https : http;
-    // In local mode, getRemoteAuthHeader() returned {} — but the gateway may
-    // gate /health behind the same API_SERVER_KEY it requires on
-    // /v1/chat/completions. Merge the local key in (now env-aware) so the
-    // health probe survives an auth-gated /health endpoint.
-    const localKey = getApiServerKeyWithEnvFallback();
-    const probeHeaders = {
-      ...getRemoteAuthHeader(),
-      ...(localKey ? { Authorization: `Bearer ${localKey}` } : {}),
-    };
     const req = mod.request(
       url,
-      { method: "GET", timeout: 1500, headers: probeHeaders },
+      { method: "GET", timeout: 1500, headers: target.authHeaders },
       (res) => {
         resolve(res.statusCode === 200);
         res.resume();
@@ -594,10 +632,13 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitForApiServerReady(timeoutMs = 8000): Promise<boolean> {
+async function waitForApiServerReady(
+  profile?: string,
+  timeoutMs = 8000,
+): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await isApiServerReady()) return true;
+    if (await isApiServerReady(profile)) return true;
     await delay(250);
   }
   return false;
@@ -840,7 +881,8 @@ function sendMessageViaApi(
 ): ChatHandle {
   const mc = getModelConfig(profile);
   const controller = new AbortController();
-  const apiUrl = getApiUrlWithEnvOverride();
+  const runtimeTarget = resolveRuntimeTarget(profile);
+  const apiUrl = runtimeTarget.baseUrl;
 
   // Build full conversation from history + current message (standard OpenAI format).
   // History items are kept text-only — attachments from prior turns live in
@@ -1014,23 +1056,8 @@ function sendMessageViaApi(
 
     headers = {
       "Content-Type": "application/json",
-      ...getRemoteAuthHeader(),
+      ...runtimeTarget.authHeaders,
     };
-
-    // Local API server key (API_SERVER_KEY in the profile's .env /
-    // config.yaml) only applies in local mode — in remote/SSH mode the
-    // remote endpoint's own auth header (set above) is authoritative and
-    // must not be overwritten.
-    if (!isRemoteMode()) {
-      const apiServerKey = getApiServerKey(profile);
-      console.log(
-        "[hermes] apiServerKey=",
-        apiServerKey ? apiServerKey.slice(0, 12) + "…" : "(none)",
-      );
-      if (apiServerKey) {
-        headers.Authorization = `Bearer ${apiServerKey}`;
-      }
-    }
 
     // A generated session id is needed whenever the request carries auth:
     // Hermes uses the X-Hermes-Session-Id header rather than a body field.
@@ -1998,14 +2025,18 @@ export async function sendMessage(
   // can still be in its startup window (or the cached ready state can be stale
   // after an external stop/start), so verify health before taking the API path.
   const localGatewayRunning = !isRemoteMode() && isGatewayRunning();
+  const profileSpecificReadiness =
+    Boolean(profile) && profile !== "default";
   if (
+    profileSpecificReadiness ||
     apiServerAvailable === null ||
     apiServerAvailable === false ||
     localGatewayRunning
   ) {
-    apiServerAvailable = await isApiServerReady();
+    const ready = await isApiServerReady(profile);
+    apiServerAvailable = ready;
     if (!apiServerAvailable && localGatewayRunning) {
-      apiServerAvailable = await waitForApiServerReady();
+      apiServerAvailable = await waitForApiServerReady(profile);
     }
   }
 

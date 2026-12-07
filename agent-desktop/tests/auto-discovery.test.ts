@@ -106,7 +106,7 @@ describe("scanLocalhostRuntimes host resolution", () => {
     );
   });
 
-  it("ignores the override in remote mode (operator intent wins)", async () => {
+  it("honours the process override in remote mode", async () => {
     process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
     vi.spyOn(configModule, "getConnectionConfig").mockReturnValueOnce({
       mode: "remote",
@@ -116,6 +116,34 @@ describe("scanLocalhostRuntimes host resolution", () => {
       apiKeyLength: 0,
       gatewayRuntimePreset: "hermes",
       ssh: null,
+    });
+
+    await scanLocalhostRuntimes();
+
+    expect(
+      dialledUrls().some((u) =>
+        u.startsWith("http://host.docker.internal:"),
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores the override in SSH mode", async () => {
+    process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
+    vi.spyOn(configModule, "getConnectionConfig").mockReturnValueOnce({
+      mode: "ssh",
+      remoteUrl: "",
+      apiKey: "",
+      hasApiKey: false,
+      apiKeyLength: 0,
+      gatewayRuntimePreset: "hermes",
+      ssh: {
+        host: "ssh.example",
+        port: 22,
+        username: "operator",
+        keyPath: "",
+        remotePort: 8642,
+        localPort: 18642,
+      },
     });
 
     await scanLocalhostRuntimes();

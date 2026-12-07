@@ -271,7 +271,7 @@ import {
   restartGateway,
   ensureSshTunnelIfNeeded,
   setSshRemoteApiKey,
-  getRemoteAuthHeader,
+  getProfileAuthHeader,
 } from "./hermes";
 import type { GatewayRuntimePresetId } from "../shared/gateway-runtime-presets";
 import {
@@ -1381,7 +1381,7 @@ function setupIPC(): void {
           await startSshTunnel(conn.ssh);
         }
 
-        if (!getRemoteAuthHeader().Authorization) {
+        if (!getProfileAuthHeader().Authorization) {
           const key = conn.apiKey || (await sshReadRemoteGatewayAuth(conn.ssh));
           setSshRemoteApiKey(key);
         }
@@ -1391,7 +1391,7 @@ function setupIPC(): void {
           if (!gatewayRunning) {
             await sshStartGateway(conn.ssh);
             const tunnelUrl = getSshTunnelUrl();
-            const authHeader = getRemoteAuthHeader().Authorization || "";
+            const authHeader = getProfileAuthHeader().Authorization || "";
             const apiKey = authHeader.startsWith("Bearer ")
               ? authHeader.slice("Bearer ".length)
               : "";

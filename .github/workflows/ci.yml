@@ -368,10 +368,10 @@ jobs:
           docker compose -p ci-smoke -f compose.console.yaml exec -T console-backend \
             printenv CONSOLE_RUNTIME_BASE_URL | grep -q 'host.docker.internal:8642' \
             || { echo "::error::kernel is not pointed at the host runtime"; docker compose -p ci-smoke -f compose.console.yaml exec -T console-backend printenv CONSOLE_RUNTIME_BASE_URL || true; exit 1; }
-          # And the resolution helper must honour it rather than returning the
-          # hard-coded loopback default.
+          # And the resolution helper must return the URL and credential as one
+          # target-affine pair rather than returning the hard-coded loopback.
           docker compose -p ci-smoke -f compose.console.yaml exec -T console-backend sh -c \
-            'grep -q "getApiUrlWithEnvOverride()}/health" /app/src/main/hermes.ts' \
+            'grep -q "target = resolveRuntimeTarget" /app/src/main/hermes.ts' \
             || { echo "::error::the API-server health gate does not use the env-aware URL"; exit 1; }
           echo "ok: runtime targeting is configuration-driven"
 

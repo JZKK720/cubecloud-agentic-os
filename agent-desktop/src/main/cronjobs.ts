@@ -4,7 +4,7 @@ import { join } from "path";
 import { execFile } from "child_process";
 import { HERMES_HOME, HERMES_PYTHON, hermesCliArgs } from "./homer";
 import { profileHome } from "./utils";
-import { isRemoteMode, getApiUrl, getRemoteAuthHeader } from "./hermes";
+import { isRemoteMode, resolveRuntimeTarget } from "./hermes";
 import { HIDDEN_SUBPROCESS_OPTIONS } from "./process-options";
 
 export interface CronJob {
@@ -64,12 +64,14 @@ function normalizeJob(job: Record<string, unknown>): CronJob | null {
 async function remoteFetch(
   path: string,
   init: RequestInit = {},
+  profile?: string,
 ): Promise<Response> {
+  const target = resolveRuntimeTarget(profile);
   const headers: Record<string, string> = {
-    ...getRemoteAuthHeader(),
+    ...target.authHeaders,
     ...((init.headers as Record<string, string>) || {}),
   };
-  return fetch(`${getApiUrl()}${path}`, { ...init, headers });
+  return fetch(`${target.baseUrl}${path}`, { ...init, headers });
 }
 
 async function remoteJsonError(res: Response): Promise<string> {
@@ -92,7 +94,7 @@ export async function listCronJobs(
   if (isRemoteMode()) {
     try {
       const qs = includeDisabled ? "?include_disabled=true" : "";
-      const res = await remoteFetch(`/api/jobs${qs}`);
+      const res = await remoteFetch(`/api/jobs${qs}`, {}, profile);
       if (!res.ok) {
         console.error("[CRON] remote list failed:", await remoteJsonError(res));
         return [];
@@ -182,16 +184,20 @@ export async function createCronJob(
 ): Promise<{ success: boolean; error?: string }> {
   if (isRemoteMode()) {
     try {
-      const res = await remoteFetch("/api/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name || "",
-          schedule,
-          prompt: prompt || "",
-          deliver: deliver || "local",
-        }),
-      });
+      const res = await remoteFetch(
+        "/api/jobs",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name || "",
+            schedule,
+            prompt: prompt || "",
+            deliver: deliver || "local",
+          }),
+        },
+        profile,
+      );
       if (!res.ok) {
         return { success: false, error: await remoteJsonError(res) };
       }
@@ -217,9 +223,11 @@ export async function removeCronJob(
   if (!jobId) return { success: false, error: "Missing job ID" };
   if (isRemoteMode()) {
     try {
-      const res = await remoteFetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-        method: "DELETE",
-      });
+      const res = await remoteFetch(
+        `/api/jobs/${encodeURIComponent(jobId)}`,
+        { method: "DELETE" },
+        profile,
+      );
       if (!res.ok) {
         return { success: false, error: await remoteJsonError(res) };
       }
@@ -235,11 +243,13 @@ export async function removeCronJob(
 async function remoteJobAction(
   jobId: string,
   action: "pause" | "resume" | "run",
+  profile?: string,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const res = await remoteFetch(
       `/api/jobs/${encodeURIComponent(jobId)}/${action}`,
       { method: "POST" },
+      profile,
     );
     if (!res.ok) {
       return { success: false, error: await remoteJsonError(res) };
@@ -255,7 +265,7 @@ export async function pauseCronJob(
   profile?: string,
 ): Promise<{ success: boolean; error?: string }> {
   if (!jobId) return { success: false, error: "Missing job ID" };
-  if (isRemoteMode()) return remoteJobAction(jobId, "pause");
+  if (isRemoteMode()) return remoteJobAction(jobId, "pause", profile);
   const result = await runCronCommand(["pause", jobId], profile);
   return { success: result.success, error: result.error };
 }
@@ -265,7 +275,7 @@ export async function resumeCronJob(
   profile?: string,
 ): Promise<{ success: boolean; error?: string }> {
   if (!jobId) return { success: false, error: "Missing job ID" };
-  if (isRemoteMode()) return remoteJobAction(jobId, "resume");
+  if (isRemoteMode()) return remoteJobAction(jobId, "resume", profile);
   const result = await runCronCommand(["resume", jobId], profile);
   return { success: result.success, error: result.error };
 }
@@ -275,7 +285,7 @@ export async function triggerCronJob(
   profile?: string,
 ): Promise<{ success: boolean; error?: string }> {
   if (!jobId) return { success: false, error: "Missing job ID" };
-  if (isRemoteMode()) return remoteJobAction(jobId, "run");
+  if (isRemoteMode()) return remoteJobAction(jobId, "run", profile);
   const result = await runCronCommand(["run", jobId], profile);
   return { success: result.success, error: result.error };
 }

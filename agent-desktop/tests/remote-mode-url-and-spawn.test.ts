@@ -42,6 +42,7 @@ vi.mock("../src/main/config", () => ({
   // documented default.
   getConfigValue: (): string | undefined => undefined,
   getModelConfig: () => ({ model: "test-model", provider: "openrouter" }),
+  getApiServerKey: () => "",
   readEnv: () => ({}),
   readDesktopConfig: () => ({}),
   writeDesktopConfig: () => {},

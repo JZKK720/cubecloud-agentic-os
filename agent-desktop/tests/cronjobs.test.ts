@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { execFileSpy } = vi.hoisted(() => ({
+const { execFileSpy, remoteRef } = vi.hoisted(() => ({
   execFileSpy: vi.fn(
     (
       _file: string,
@@ -9,6 +9,10 @@ const { execFileSpy } = vi.hoisted(() => ({
       callback: (err: Error | null, stdout: string, stderr: string) => void,
     ) => callback(null, "ok", ""),
   ),
+  remoteRef: {
+    enabled: false,
+    profile: null as string | null,
+  },
 }));
 
 vi.mock("child_process", () => ({
@@ -21,9 +25,14 @@ vi.mock("../src/main/utils", () => ({
 }));
 
 vi.mock("../src/main/hermes", () => ({
-  isRemoteMode: () => false,
-  getApiUrl: () => "http://127.0.0.1:8642",
-  getRemoteAuthHeader: () => ({}),
+  isRemoteMode: () => remoteRef.enabled,
+  resolveRuntimeTarget: (profile?: string) => {
+    remoteRef.profile = profile ?? null;
+    return {
+      baseUrl: "http://127.0.0.1:8642",
+      authHeaders: { Authorization: "Bearer process-runtime-key" },
+    };
+  },
 }));
 
 // cronjobs.ts imports these from "./homer" (the module was renamed from
@@ -40,6 +49,12 @@ vi.mock("../src/main/homer", () => ({
 describe("createCronJob", () => {
   beforeEach(() => {
     execFileSpy.mockClear();
+    remoteRef.enabled = false;
+    remoteRef.profile = null;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("passes the prompt as the cron create positional argument before flags", async () => {
@@ -66,5 +81,29 @@ describe("createCronJob", () => {
       "telegram",
     ]);
     expect(execFileSpy.mock.calls[0][1]).not.toContain("--");
+  });
+
+  it("uses the resolved runtime URL, credential, and profile remotely", async () => {
+    remoteRef.enabled = true;
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ jobs: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { listCronJobs } = await import("../src/main/cronjobs");
+    await listCronJobs(true, "audit-profile");
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "http://127.0.0.1:8642/api/jobs?include_disabled=true",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer process-runtime-key",
+        }),
+      }),
+    );
+    expect(remoteRef.profile).toBe("audit-profile");
   });
 });

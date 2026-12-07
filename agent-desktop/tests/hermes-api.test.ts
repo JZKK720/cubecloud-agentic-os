@@ -154,6 +154,10 @@ import {
   sendMessage,
   stopHealthPolling as realStopHealthPolling,
   getApiUrlWithEnvOverride,
+  resolveRuntimeTarget,
+  getProfileAuthHeader,
+  setSshRemoteApiKey,
+  isRemoteMode,
 } from "../src/main/hermes";
 
 // sendMessageViaApi fires its HTTP request from a fire-and-forget async
@@ -451,10 +455,14 @@ describe("sendMessageViaApi uses the local API key for loopback remote URLs", ()
 // config file that the desktop shares.
 describe("getApiUrlWithEnvOverride honours the container runtime address", () => {
   const originalEnv = process.env.CONSOLE_RUNTIME_BASE_URL;
+  const originalKey = process.env.HERMES_API_SERVER_KEY;
 
   afterEach(() => {
     if (originalEnv === undefined) delete process.env.CONSOLE_RUNTIME_BASE_URL;
     else process.env.CONSOLE_RUNTIME_BASE_URL = originalEnv;
+    if (originalKey === undefined) delete process.env.HERMES_API_SERVER_KEY;
+    else process.env.HERMES_API_SERVER_KEY = originalKey;
+    mockApiServerKey.value = "";
     // Restore the default remote mock used by the rest of the file.
     Object.assign(mockConnectionConfig, {
       mode: "remote" as const,
@@ -476,7 +484,21 @@ describe("getApiUrlWithEnvOverride honours the container runtime address", () =>
     );
   });
 
-  it("ignores the override when the operator set a remote gateway", () => {
+  it("ignores malformed process runtime overrides", () => {
+    Object.assign(mockConnectionConfig, {
+      mode: "remote" as const,
+      remoteUrl: "https://profile.example",
+      apiKey: "profile-key",
+    });
+    process.env.CONSOLE_RUNTIME_BASE_URL = "https://override.example/path";
+
+    expect(resolveRuntimeTarget("default")).toEqual({
+      baseUrl: "https://profile.example",
+      authHeaders: { Authorization: "Bearer profile-key" },
+    });
+  });
+
+  it("uses the process override instead of a stale persisted remote gateway", () => {
     Object.assign(mockConnectionConfig, {
       mode: "remote" as const,
       remoteUrl: "http://explicit.example.com",
@@ -484,8 +506,208 @@ describe("getApiUrlWithEnvOverride honours the container runtime address", () =>
     });
     process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
 
-    // Explicit operator intent must win over an environment default.
-    expect(getApiUrlWithEnvOverride()).toBe("http://explicit.example.com");
+    expect(getApiUrlWithEnvOverride()).toBe(
+      "http://host.docker.internal:8642",
+    );
+  });
+
+  it("treats the process runtime override as HTTP transport in local mode", () => {
+    Object.assign(mockConnectionConfig, {
+      mode: "local" as const,
+      remoteUrl: "",
+      apiKey: "",
+    });
+    process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
+
+    expect(isRemoteMode()).toBe(true);
+  });
+
+  it("pairs the process runtime override with its process environment key", async () => {
+    capturedRequests.length = 0;
+    Object.assign(mockConnectionConfig, {
+      mode: "remote" as const,
+      remoteUrl: "http://host.docker.internal:8644",
+      apiKey: "stale-profile-key",
+    });
+    process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
+    process.env.HERMES_API_SERVER_KEY = "console-runtime-key";
+
+    await sendMessage(
+      "hello",
+      {
+        onChunk: () => {},
+        onDone: () => {},
+        onError: () => {},
+      },
+      "default",
+      undefined,
+    );
+    await flush();
+
+    const chatRequest = capturedRequests.find((request) =>
+      request.url.includes("/v1/chat/completions"),
+    );
+    expect(chatRequest).toBeDefined();
+    expect(chatRequest!.url).toContain("host.docker.internal:8642");
+    expect(
+      (chatRequest!.options.headers as Record<string, string>).Authorization,
+    ).toBe("Bearer console-runtime-key");
+  });
+
+  it("uses the process key in local mode without a later profile overwrite", () => {
+    Object.assign(mockConnectionConfig, {
+      mode: "local" as const,
+      remoteUrl: "",
+      apiKey: "",
+    });
+    mockApiServerKey.value = "stale-local-key";
+    process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
+    process.env.HERMES_API_SERVER_KEY = "console-runtime-key";
+
+    expect(resolveRuntimeTarget("default")).toEqual({
+      baseUrl: "http://host.docker.internal:8642",
+      authHeaders: { Authorization: "Bearer console-runtime-key" },
+    });
+  });
+
+  it("keeps the process key on the actual local-mode chat request", async () => {
+    capturedRequests.length = 0;
+    Object.assign(mockConnectionConfig, {
+      mode: "local" as const,
+      remoteUrl: "",
+      apiKey: "",
+    });
+    mockApiServerKey.value = "stale-local-key";
+    process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
+    process.env.HERMES_API_SERVER_KEY = "console-runtime-key";
+
+    await sendMessage(
+      "hello",
+      {
+        onChunk: () => {},
+        onDone: () => {},
+        onError: () => {},
+      },
+      "default",
+      undefined,
+    );
+    await flush();
+
+    const chatRequest = capturedRequests.find((request) =>
+      request.url.includes("/v1/chat/completions"),
+    );
+    expect(chatRequest).toBeDefined();
+    expect(
+      (chatRequest!.options.headers as Record<string, string>).Authorization,
+    ).toBe("Bearer console-runtime-key");
+  });
+
+  it("does not carry a stale profile key to a different runtime override", async () => {
+    capturedRequests.length = 0;
+    Object.assign(mockConnectionConfig, {
+      mode: "remote" as const,
+      remoteUrl: "http://host.docker.internal:8644",
+      apiKey: "stale-profile-key",
+    });
+    process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
+    delete process.env.HERMES_API_SERVER_KEY;
+
+    await sendMessage(
+      "hello",
+      {
+        onChunk: () => {},
+        onDone: () => {},
+        onError: () => {},
+      },
+      "default",
+      undefined,
+    );
+    await flush();
+
+    const chatRequest = capturedRequests.find((request) =>
+      request.url.includes("/v1/chat/completions"),
+    );
+    expect(chatRequest).toBeDefined();
+    expect(chatRequest!.url).toContain("host.docker.internal:8642");
+    expect(
+      (chatRequest!.options.headers as Record<string, string>).Authorization,
+    ).toBeUndefined();
+  });
+
+  it("does not carry a local profile key to a different runtime override", () => {
+    Object.assign(mockConnectionConfig, {
+      mode: "local" as const,
+      remoteUrl: "",
+      apiKey: "",
+    });
+    mockApiServerKey.value = "stale-local-key";
+    process.env.CONSOLE_RUNTIME_BASE_URL = "https://runtime.example.com";
+    delete process.env.HERMES_API_SERVER_KEY;
+
+    expect(resolveRuntimeTarget("default")).toEqual({
+      baseUrl: "https://runtime.example.com",
+      authHeaders: {},
+    });
+  });
+
+  it("does not carry local or environment keys to an external remote URL", () => {
+    Object.assign(mockConnectionConfig, {
+      mode: "remote" as const,
+      remoteUrl: "https://runtime.example.com",
+      apiKey: "",
+    });
+    mockApiServerKey.value = "local-profile-key";
+    process.env.HERMES_API_SERVER_KEY = "process-local-key";
+    delete process.env.CONSOLE_RUNTIME_BASE_URL;
+
+    expect(resolveRuntimeTarget("default")).toEqual({
+      baseUrl: "https://runtime.example.com",
+      authHeaders: {},
+    });
+  });
+
+  it("binds a cached SSH key to the exact SSH target", () => {
+    Object.assign(mockConnectionConfig, {
+      mode: "ssh" as const,
+      remoteUrl: "",
+      apiKey: "",
+      ssh: {
+        host: "ssh-a.example",
+        port: 22,
+        username: "operator",
+        keyPath: "",
+        remotePort: 8642,
+        localPort: 18642,
+      },
+    });
+    setSshRemoteApiKey("host-a-key");
+    expect(getProfileAuthHeader()).toEqual({
+      Authorization: "Bearer host-a-key",
+    });
+
+    mockConnectionConfig.ssh.host = "ssh-b.example";
+    expect(getProfileAuthHeader()).toEqual({});
+  });
+
+  it("does not replace an explicit SSH route with the process override", () => {
+    Object.assign(mockConnectionConfig, {
+      mode: "ssh" as const,
+      remoteUrl: "",
+      apiKey: "",
+      ssh: {
+        host: "ssh.example",
+        port: 22,
+        username: "operator",
+        keyPath: "",
+        remotePort: 8642,
+        localPort: 18642,
+      },
+    });
+    process.env.CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642";
+
+    expect(() => resolveRuntimeTarget("default")).toThrow(
+      "SSH tunnel is not active",
+    );
   });
 
   it("falls back to the loopback default when neither is set", () => {
