@@ -1631,6 +1631,12 @@ select:focus-visible {
 /* LAYOUT (AppShell shell + content pane) -- rail is astryx SideNav; see .cc-sidenav in cubecloud-theme.css */
 .content {
   flex: 1;
+  /* The content pane sits inside a block-level .astryx-layout-content, so
+     `flex: 1` alone left it at its CONTENT height: the Home pane ended at
+     500px in a 900px viewport and the shell background showed through
+     below the fold as a hard seam. `height: 100%` makes the pane fill the
+     layout region it is given; the pane keeps its own overflow-y: auto. */
+  height: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -13388,14 +13394,35 @@ select:focus-visible {
   width: 100%;
   max-width: var(--panel-max);
   min-width: 0;
+  /* design.md §4: screen content caps at --panel-max and LEFT-aligns under
+     the title. `align-self: flex-start` inside the column keeps the column
+     at the cap, but it also collapsed the column's HEIGHT to its content,
+     so the page ended mid-screen. min-height restores the full column
+     without changing the left-aligned column behaviour. */
+  min-height: 100%;
   align-self: flex-start;
 }
 
-.runtime-hub-header,
-.home-header {
+.runtime-hub-header {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* The Home header holds a title block AND the runtime badge, so it is a
+   ROW: title left, badge right. It used to share the .runtime-hub-header
+   rule above, which forced flex-direction: column on it as well; combined
+   with the brand sheet's space-between + align-items: flex-end, the <h1>
+   landed in the far-right corner of the 1100px column, floating above and
+   to the right of the cards that belong to it. design.md §4 wants the
+   content left-aligned under a left-aligned title. */
+.home-header {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-6);
+  flex-wrap: wrap;
 }
 
 .runtime-hub-groups {
@@ -13477,6 +13504,21 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+/* The card's only child is the astryx stack (icon, title, body, CTA). Let it
+   grow so it fills the card, then push the CTA to the card's bottom edge.
+   Without this the button followed the copy, so a card with a one-line body
+   put its button 20px higher than a card with a two-line body and the row
+   of cards looked ragged. */
+.home-action-card > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.home-action-card button,
+.home-action-card a {
+  margin-top: auto;
 }
 
 .cc-shell {
