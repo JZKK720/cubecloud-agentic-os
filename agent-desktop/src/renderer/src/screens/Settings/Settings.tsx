@@ -9,7 +9,8 @@ import {
 } from "../../../../shared/runtime-defaults";
 import {
   DEFAULT_SSH_LOCAL_PORT,
-  DEFAULT_SSH_REMOTE_PORT,} from "../../../../shared/runtime-defaults";
+  DEFAULT_SSH_REMOTE_PORT,
+} from "../../../../shared/runtime-defaults";
 import {
   formatConnectionDiagnosticDetail,
   formatConnectionDiagnosticStatus,
@@ -496,7 +497,10 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       window.hermesAPI.getConnectionConfig(),
       window.hermesAPI.getApiServerKeyStatus(profile),
     ]);
-    setHermesHome(home);
+    // Same envelope hazard as the version probe: the kernel may answer this
+    // with an object rather than a string. Normalise so the row settles
+    // instead of shimmering forever.
+    setHermesHome(asText(home) ?? "");
     // The bridge promises `string`, but in the browser shell the kernel
     // answers desktop-only channels with an envelope
     // ({ desktopOnly: true, ... }), not a string. Resolve it to "" so the
@@ -536,7 +540,12 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
     // Defer slow calls — background refresh, cached values show instantly
     window.hermesAPI.getHermesVersion().then((v) => {
       const text = asText(v);
-      setHermesVersion(text);
+      // An empty result is how getHermesVersion reports "not installed on
+      // this host" (HERMES_REPO missing). Keeping null forever leaves the
+      // four version rows pulsing forever in a container where Hermes is
+      // never going to appear, so settle on an explicit empty string and
+      // render it as "Not installed".
+      setHermesVersion(text ?? "");
       if (text) {
         try {
           localStorage.setItem("hermes-version-cache", text);
@@ -914,8 +923,10 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
             </div>
             <div className="settings-hermes-detail">
               <span className="settings-hermes-label">{t("common.home")}</span>
-              {!hermesHome ? (
-                <span className="skeleton skeleton-md" />
+              {hermesHome === "" ? (
+                <span className="settings-hermes-value">
+                  {t("settings.notDetected")}
+                </span>
               ) : (
                 <span className="settings-hermes-value settings-hermes-path">
                   {hermesHome}

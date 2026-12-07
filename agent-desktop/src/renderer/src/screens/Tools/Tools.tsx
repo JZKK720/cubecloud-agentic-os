@@ -12,7 +12,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Banner } from "@astryxdesign/core/Banner";
 const OfficeCliSheetView = React.lazy(() =>
@@ -695,7 +694,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
   return (
     <div className="tools-container">
       <div className="tools-header">
-        <h2 className="tools-title">{t("tools.title")}</h2>
+        <h1 className="tools-title">{t("tools.title")}</h1>
         <p className="tools-subtitle">{t("tools.subtitle")}</p>
       </div>
 
@@ -1308,9 +1307,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       {/* OfficeCLI — Office document creation/editing */}
       <div className="tools-section-divider" />
       <VStack gap={2} className="tools-agent-reach">
-        <Heading level={3} type="display-3">
+        <h3 className="tools-agent-reach-title">
           {t("tools.panels.officecli.title")}
-        </Heading>
+        </h3>
         <Text type="supporting" color="secondary">
           {t("tools.panels.officecli.subtitle")}
         </Text>

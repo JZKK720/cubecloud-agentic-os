@@ -103,7 +103,10 @@ async function main() {
 
         // Clipped: element's own text is wider/taller than its box AND it
         // hides the overflow, so the user cannot read it.
-        if (el.children.length === 0 && text) {
+        const isSkipLink2 =
+          (el.getAttribute && (el.getAttribute("href") || "").startsWith("#") && /skip/i.test(text)) ||
+          /skip-link/i.test(String(el.className || ""));
+        if (el.children.length === 0 && text && !isSkipLink2) {
           const s = getComputedStyle(el);
           const clipped =
             (el.scrollWidth > el.clientWidth + 2 && /hidden|clip/.test(s.overflowX)) ||
@@ -180,8 +183,14 @@ async function main() {
         }
 
         // Interactive targets smaller than 24x24 are hard to hit (WCAG 2.5.8).
+        // Skip links (.skip-link or an Astryx skip target) are deliberately
+        // 1x1 until focused and clip-path: inset(50%); measuring them while
+        // unfocused reports a 1px target that does not exist in practice.
         const tag = el.tagName.toLowerCase();
-        if (tag === "button" || tag === "a" || tag === "input" || tag === "select") {
+        const isSkipLink =
+          (el.getAttribute("href") || "").startsWith("#") &&
+          /skip/i.test(el.textContent || "");
+        if (!isSkipLink && (tag === "button" || tag === "a" || tag === "input" || tag === "select")) {
           const r = el.getBoundingClientRect();
           if (r.width < 24 || r.height < 24) {
             out.tinyTargets.push({

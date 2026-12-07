@@ -287,8 +287,12 @@ select:focus-visible {
 }
 
 .btn-sm {
+  /* 28px min-height keeps these above the 24px WCAG 2.2 target-size floor and
+     leaves room for a visible focus ring. */
+  min-height: 28px;
   padding: 6px 14px;
   font-size: 13px;
+  line-height: 1.2;
 }
 
 .btn-danger {
@@ -3122,10 +3126,10 @@ select:focus-visible {
   color: var(--text-primary);
   font-size: 14px;
   font-family: var(--font-sans);
-  padding: 4px 0;
+  padding: 6px 0;
   outline: none;
   resize: none;
-  min-height: 20px;
+  min-height: 24px;
   max-height: 120px;
   overflow-y: auto;
   line-height: 1.4;
@@ -3828,7 +3832,7 @@ select:focus-visible {
 }
 
 .chat-model-trigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
   background: none;
@@ -3836,7 +3840,8 @@ select:focus-visible {
   color: var(--text-muted);
   font-size: 11px;
   cursor: pointer;
-  padding: 2px 6px;
+  min-height: 28px;
+  padding: 4px 8px;
   border-radius: 4px;
   transition: all var(--transition);
 }
@@ -3978,6 +3983,8 @@ select:focus-visible {
 }
 
 .settings-section-nav-btn {
+  min-height: 28px;
+  line-height: 1.2;
   padding: 6px 14px;
   font-size: 12px;
   font-weight: 600;
@@ -4498,7 +4505,9 @@ select:focus-visible {
 .settings-section-toggle {
   display: inline-flex;
   align-items: center;
-  padding: 0;
+  min-height: 24px;
+  padding: 2px 8px;
+  margin-left: -8px;
   border: none;
   background: transparent;
   color: inherit;
@@ -4839,7 +4848,9 @@ select:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-  padding: 6px 10px;
+  min-height: 28px;
+  line-height: 1.2;
+  padding: 6px 12px;
   border-radius: 999px;
   cursor: pointer;
   line-height: 1;
@@ -5739,6 +5750,7 @@ select:focus-visible {
 
 .knowledge-search-input {
   flex: 1;
+  min-height: 32px;
   background: transparent;
   border: none;
   outline: none;
@@ -8078,7 +8090,9 @@ select:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
-  padding: 3px 10px;
+  min-height: 28px;
+  line-height: 1.2;
+  padding: 4px 12px;
   border-radius: 999px;
   cursor: pointer;
   transition:
@@ -8334,6 +8348,7 @@ select:focus-visible {
 
 .models-search-input {
   flex: 1;
+  min-height: 32px;
   background: none;
   border: none;
   color: var(--text-primary);
@@ -8503,7 +8518,12 @@ select:focus-visible {
 
 .models-card-delete {
   color: var(--text-muted);
-  padding: 4px;
+  padding: 6px;
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .models-card-delete:hover {
