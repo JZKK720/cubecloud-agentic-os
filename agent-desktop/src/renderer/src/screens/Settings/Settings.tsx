@@ -2215,10 +2215,10 @@ function AgentEvalPanel(): React.JSX.Element {
                       style={{
                         padding: "4px 8px",
                         color: r.passed
-                          ? "var(--text-success, #22c55e)"
+                          ? "var(--success-text)"
                           : r.error
-                            ? "var(--text-warning, #eab308)"
-                            : "var(--text-error, #ef4444)",
+                            ? "var(--warning)"
+                            : "var(--error)",
                       }}
                     >
                       {r.passed ? "✓ PASS" : r.error ? "⚠ ERROR" : "✗ FAIL"}

@@ -510,7 +510,7 @@ function Layout({
       <div className="content">
         <Suspense fallback={<div className="cc-pane-loading" aria-busy="true" />}>
         {visitedViews.has("home") && (
-          <div style={paneStyle("home")}>
+          <div data-pane="home" style={paneStyle("home")}>
             <HomeScreen onNavigate={(dest) => goTo(dest as View)} />
           </div>
         )}
@@ -520,7 +520,7 @@ function Layout({
             onDismiss={onDismissVerifyWarning}
           />
         )}
-        <div style={paneStyle("chat")}>
+        <div data-pane="chat" style={paneStyle("chat")}>
           <Chat
             messages={messages}
             setMessages={setMessages}
@@ -533,7 +533,7 @@ function Layout({
         </div>
 
         {visitedViews.has("sessions") && (
-          <div style={paneStyle("sessions")}>
+          <div data-pane="sessions" style={paneStyle("sessions")}>
             <Sessions
               onResumeSession={handleResumeSession}
               onNewChat={handleNewChat}
@@ -544,7 +544,7 @@ function Layout({
         )}
 
         {visitedViews.has("agents") && (
-          <div style={paneStyle("agents")}>
+          <div data-pane="agents" style={paneStyle("agents")}>
             <Agents
               activeProfile={activeProfile}
               onSelectProfile={handleSelectProfile}
@@ -558,31 +558,31 @@ function Layout({
 
 
         {visitedViews.has("models") && (
-          <div style={paneStyle("models")}>
+          <div data-pane="models" style={paneStyle("models")}>
             <Models visible={view === "models"} />
           </div>
         )}
 
         {visitedViews.has("providers") && (
-          <div style={paneStyle("providers")}>
+          <div data-pane="providers" style={paneStyle("providers")}>
             <Providers profile={activeProfile} visible={view === "providers"} />
           </div>
         )}
 
         {visitedViews.has("skills") && (
-          <div style={paneStyle("skills")}>
+          <div data-pane="skills" style={paneStyle("skills")}>
             <Skills profile={activeProfile} />
           </div>
         )}
 
         {visitedViews.has("memory") && (
-          <div style={paneStyle("memory")}>
+          <div data-pane="memory" style={paneStyle("memory")}>
             <Memory profile={activeProfile} />
           </div>
         )}
 
         {visitedViews.has("tools") && (
-          <div style={paneStyle("tools")}>
+          <div data-pane="tools" style={paneStyle("tools")}>
             <Tools profile={activeProfile} />
           </div>
         )}
@@ -591,13 +591,13 @@ function Layout({
 
 
         {visitedViews.has("plans") && (
-          <div style={paneStyle("plans")}>
+          <div data-pane="plans" style={paneStyle("plans")}>
             <Plans visible={view === "plans"} profile={activeProfile} />
           </div>
         )}
 
         {visitedViews.has("runtime") && (
-          <div style={paneStyle("runtime")}>
+          <div data-pane="runtime" style={paneStyle("runtime")}>
             <RuntimeHub onNavigate={(dest) => goTo(dest)} pins={runtimePins} />
           </div>
         )}
@@ -607,79 +607,79 @@ function Layout({
 
 
         {visitedViews.has("workspace") && (
-          <div style={paneStyle("workspace")}>
+          <div data-pane="workspace" style={paneStyle("workspace")}>
             <Workspace onOpenInChat={handleUseWorkspaceContext} />
           </div>
         )}
 
         {visitedViews.has("workspaceConsole") && (
-          <div style={paneStyle("workspaceConsole")}>
+          <div data-pane="workspaceConsole" style={paneStyle("workspaceConsole")}>
             <WorkspaceConsole />
           </div>
         )}
 
         {visitedViews.has("schedules") && (
-          <div style={paneStyle("schedules")}>
+          <div data-pane="schedules" style={paneStyle("schedules")}>
             <Schedules profile={activeProfile} />
           </div>
         )}
 
         {visitedViews.has("soul") && (
-          <div style={paneStyle("soul")}>
+          <div data-pane="soul" style={paneStyle("soul")}>
             <Soul profile={activeProfile} />
           </div>
         )}
 
         {visitedViews.has("codegraph") && (
-          <div style={paneStyle("codegraph")}>
+          <div data-pane="codegraph" style={paneStyle("codegraph")}>
             <CodeGraph visible={view === "codegraph"} />
           </div>
         )}
 
         {visitedViews.has("everos") && (
-          <div style={paneStyle("everos")}>
+          <div data-pane="everos" style={paneStyle("everos")}>
             <EverOS visible={view === "everos"} />
           </div>
         )}
 
         {visitedViews.has("headroom") && (
-          <div style={paneStyle("headroom")}>
+          <div data-pane="headroom" style={paneStyle("headroom")}>
             <Headroom visible={view === "headroom"} />
           </div>
         )}
 
         {visitedViews.has("xerj") && (
-          <div style={paneStyle("xerj")}>
+          <div data-pane="xerj" style={paneStyle("xerj")}>
             <Xerj onOpenMcp={() => goTo("mcp")} />
           </div>
         )}
 
         {visitedViews.has("foundry") && (
-          <div style={paneStyle("foundry")}>
+          <div data-pane="foundry" style={paneStyle("foundry")}>
             <Foundry />
           </div>
         )}
 
         {visitedViews.has("swarm") && (
-          <div style={paneStyle("swarm")}>
+          <div data-pane="swarm" style={paneStyle("swarm")}>
             <Swarm />
           </div>
         )}
 
         {visitedViews.has("knowledge") && (
-          <div style={paneStyle("knowledge")}>
+          <div data-pane="knowledge" style={paneStyle("knowledge")}>
             <Knowledge />
           </div>
         )}
 
         {visitedViews.has("gateway") && (
-          <div style={paneStyle("gateway")}>
+          <div data-pane="gateway" style={paneStyle("gateway")}>
             <Gateway profile={activeProfile} />
           </div>
         )}
 
         {visitedViews.has("mcp") && (
-          <div style={paneStyle("mcp")}>
+          <div data-pane="mcp" style={paneStyle("mcp")}>
             <Mcp profile={activeProfile} />
           </div>
         )}
@@ -687,7 +687,7 @@ function Layout({
 
 
         {visitedViews.has("settings") && (
-          <div style={paneStyle("settings")}>
+          <div data-pane="settings" style={paneStyle("settings")}>
             <Settings profile={activeProfile} />
           </div>
         )}

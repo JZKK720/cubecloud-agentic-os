@@ -6628,6 +6628,12 @@ select:focus-visible {
   color: var(--error);
 }
 
+.workspace-banner-info {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+
 .workspace-output {
   margin: 14px 0 0;
   padding: 16px;
@@ -13202,6 +13208,14 @@ select:focus-visible {
  * Uses --error, which is theme-aware and already the convention for error text. */
 .settings-field-hint--error {
   color: var(--error);
+  font-weight: 500;
+}
+
+/* --- Settings field warning variant ------------------------------------------
+ * These are advisory, not blocking: the operator can still proceed, so amber
+ * (--warning) matches workspace-banner-warning rather than --error. */
+.settings-field-hint--warning {
+  color: var(--warning);
   font-weight: 500;
 }
 

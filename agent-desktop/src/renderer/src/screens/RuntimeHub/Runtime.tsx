@@ -95,6 +95,7 @@ export default function Runtime({
                       onClick={() => onNavigate(view)}
                       padding={3}
                       elevation="none"
+                      data-testid={`runtime-card-${view}`}
                     >
                       <VStack gap={2} align="start">
                         <HStack
