@@ -19,31 +19,7 @@ const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 
-const VIEWS = [
-  "chat",
-  "sessions",
-  "agents",
-  "soul",
-  "plans",
-  "codegraph",
-  "foundry",
-  "everos",
-  "headroom",
-  "sandboxtasks",
-  "swarm",
-  "knowledge",
-  "models",
-  "providers",
-  "skills",
-  "memory",
-  "tools",
-  "workspace",
-  "workspaceConsole",
-  "schedules",
-  "gateway",
-  "mcp",
-  "settings",
-];
+const { VIEWS, openView, maybeWalkFirstRunGate } = require("./lib-audit-nav.cjs");
 
 // Errors that are noise in any browser and say nothing about the app.
 const IGNORE = [
@@ -127,8 +103,8 @@ async function main() {
       keys: Object.keys(window.electron || {}).length,
     }));
 
-    await page.waitForSelector(".sidebar-nav-item[data-view]", { timeout: 45000 });
-    boot.navCount = await page.locator(".sidebar-nav-item[data-view]").count();
+    await page.waitForSelector('[data-testid^="nav-"]', { timeout: 45000 });
+    boot.navCount = await page.locator('[data-testid^="nav-"]:not([data-testid^="nav-pin-"])').count();
     boot.ok = true;
   } catch (err) {
     boot.error = `${err.name}: ${err.message}`;
@@ -139,7 +115,7 @@ async function main() {
   // workspace, and waits for a human to press Connect. Walking through it is
   // part of the audit — skipping it would silently measure only the gate.
   // It is two steps: Connect attaches the workspace, then Enter Console.
-  if (boot.ok === false && /sidebar-nav-item/.test(String(boot.error))) {
+  if (boot.ok === false && /nav-/.test(String(boot.error))) {
     try {
       const connect = page.locator("button.firstrun-connect");
       if ((await connect.count()) > 0) {
@@ -149,7 +125,7 @@ async function main() {
         // The same class is reused for the second step, so wait for the
         // sidebar and fall back to a second click rather than assuming.
         try {
-          await page.waitForSelector(".sidebar-nav-item[data-view]", { timeout: 20000 });
+          await page.waitForSelector('[data-testid^="nav-"]', { timeout: 20000 });
         } catch {
           console.log("[audit] still on the gate, pressing Enter Console");
           await page
@@ -159,8 +135,8 @@ async function main() {
             .catch(() => {});
           boot.gate = "connect+enter";
         }
-        await page.waitForSelector(".sidebar-nav-item[data-view]", { timeout: 90000 });
-        boot.navCount = await page.locator(".sidebar-nav-item[data-view]").count();
+        await page.waitForSelector('[data-testid^="nav-"]', { timeout: 90000 });
+        boot.navCount = await page.locator('[data-testid^="nav-"]:not([data-testid^="nav-pin-"])').count();
         boot.ok = true;
         boot.error = null;
       } else {
@@ -184,13 +160,7 @@ async function main() {
 
       const entry = { view, clicked: false, visible: false, textLen: 0, error: null };
       try {
-        const btn = page.locator(`.sidebar-nav-item[data-view="${view}"]`).first();
-        if ((await btn.count()) === 0) {
-          entry.error = "nav item missing";
-          results.push(entry);
-          continue;
-        }
-        await btn.click({ timeout: 10000 });
+        await openView(page, view);
         entry.clicked = true;
         await page.waitForTimeout(opts.settle);
 
@@ -201,9 +171,18 @@ async function main() {
             const s = getComputedStyle(pane);
             return s.display !== "none" && s.visibility !== "hidden";
           }
-          // Fall back: the view's own root is reachable from the clicked button.
-          const active = document.querySelector(`.sidebar-nav-item[data-view="${v}"].active`);
-          return Boolean(active);
+          // Fall back: the pane for this view is the one whose inline style
+          // no longer hides it (the shell keeps every visited pane mounted
+          // with display:none for the inactive ones).
+          const panes = [...document.querySelectorAll("[data-pane]")];
+          return panes.some((pane) => {
+            const s = getComputedStyle(pane);
+            return (
+              pane.getAttribute("data-pane") === v &&
+              s.display !== "none" &&
+              s.visibility !== "hidden"
+            );
+          });
         }, view);
 
         entry.textLen = (await page.locator("main, .main-content, .pane").first().innerText().catch(() => "")).length;

@@ -19,12 +19,7 @@
 
 const { chromium } = require("playwright");
 
-const VIEWS = [
-  "chat", "sessions", "agents", "soul", "plans", "codegraph", "foundry", "everos",
-  "headroom", "sandboxtasks", "swarm", "knowledge", "models", "providers",
-  "skills", "memory", "tools", "workspace", "workspaceConsole", "schedules",
-  "gateway", "mcp", "settings",
-];
+const { VIEWS, openView, maybeWalkFirstRunGate } = require("./lib-audit-nav.cjs");
 
 const opts = { url: "http://127.0.0.1:6770", json: false };
 for (let i = 2; i < process.argv.length; i++) {
@@ -37,21 +32,16 @@ async function main() {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await page.goto(opts.url, { waitUntil: "domcontentloaded", timeout: 60000 });
 
-  for (let i = 0; i < 6; i++) {
-    try {
-      await page.waitForSelector(".sidebar-nav-item[data-view]", { timeout: 15000 });
-      break;
-    } catch {
-      const btn = page.locator("button.firstrun-connect");
-      if ((await btn.count()) > 0) await btn.first().click({ timeout: 10000 }).catch(() => {});
-    }
-  }
+  await maybeWalkFirstRunGate(page);
 
   const report = [];
   for (const view of VIEWS) {
-    const nav = page.locator(`.sidebar-nav-item[data-view="${view}"]`).first();
-    if ((await nav.count()) === 0) continue;
-    await nav.click({ timeout: 15000 }).catch(() => {});
+    try {
+      await openView(page, view);
+    } catch (navErr) {
+      console.warn(`[type] ${view}: navigation failed: ${navErr.message}`);
+      continue;
+    }
     // 1200ms is the settle floor for a screen that renders its header in the
     // first paint. Screens that fetch before painting must render their heading
     // during the fetch (see Skills), not be given a longer wait — a longer wait

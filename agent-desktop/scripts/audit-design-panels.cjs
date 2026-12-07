@@ -20,12 +20,7 @@ const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 
-const VIEWS = [
-  "chat", "sessions", "agents", "soul", "plans", "codegraph", "foundry", "everos",
-  "headroom", "sandboxtasks", "swarm", "knowledge", "models", "providers",
-  "skills", "memory", "tools", "workspace", "workspaceConsole", "schedules",
-  "gateway", "mcp", "settings",
-];
+const { VIEWS, openView, maybeWalkFirstRunGate } = require("./lib-audit-nav.cjs");
 
 const opts = { url: "http://127.0.0.1:6770", out: ".design-audit", views: VIEWS };
 for (let i = 2; i < process.argv.length; i++) {
@@ -63,22 +58,17 @@ async function main() {
 
   await page.goto(opts.url, { waitUntil: "domcontentloaded", timeout: 60000 });
   // Walk the first-run gate if present.
-  for (let i = 0; i < 6; i++) {
-    try {
-      await page.waitForSelector(".sidebar-nav-item[data-view]", { timeout: 30000 });
-      break;
-    } catch {
-      const btn = page.locator("button.firstrun-connect");
-      if ((await btn.count()) > 0) await btn.first().click({ timeout: 15000 }).catch(() => {});
-    }
-  }
+  await maybeWalkFirstRunGate(page);
 
   const report = { url: opts.url, generatedAt: new Date().toISOString(), views: [] };
 
   for (const view of opts.views) {
-    const btn = page.locator(`.sidebar-nav-item[data-view="${view}"]`).first();
-    if ((await btn.count()) === 0) continue;
-    await btn.click({ timeout: 15000 }).catch(() => {});
+    try {
+      await openView(page, view);
+    } catch (navErr) {
+      console.warn(`[design] ${view}: navigation failed: ${navErr.message}`);
+      continue;
+    }
     await page.waitForTimeout(1400);
 
     // Screenshot at desktop and narrow width.

@@ -16,12 +16,7 @@
 
 const { chromium } = require("playwright");
 
-const VIEWS = [
-  "chat", "sessions", "agents", "soul", "plans", "codegraph", "foundry", "everos",
-  "headroom", "sandboxtasks", "swarm", "knowledge", "models", "providers",
-  "skills", "memory", "tools", "workspace", "workspaceConsole", "schedules",
-  "gateway", "mcp", "settings",
-];
+const { VIEWS, openView, maybeWalkFirstRunGate } = require("./lib-audit-nav.cjs");
 
 // Tokens rendered by libraries rather than our stylesheet: lucide sizes icons
 // through SVG attributes, and state classes are applied programmatically.
@@ -39,15 +34,12 @@ async function main() {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await page.goto(opts.url, { waitUntil: "domcontentloaded", timeout: 60000 });
 
-  for (let i = 0; i < 6; i++) {
-    try {
-      await page.waitForSelector(".sidebar-nav-item[data-view]", { timeout: 20000 });
-      break;
-    } catch {
-      const btn = page.locator("button.firstrun-connect");
-      if ((await btn.count()) > 0) await btn.first().click({ timeout: 10000 }).catch(() => {});
-    }
-  }
+  await maybeWalkFirstRunGate(page);
+  // The shell hydrates after load; without this the audit can measure an
+  // empty document and report a clean-but-meaningless zero views.
+  await page
+    .waitForSelector('[data-testid^="nav-"]', { timeout: 30000 })
+    .catch(() => {});
 
   // Build the set of class names that at least one rule targets. Doing this in
   // the page means we see the real cascade, not our guess at it.
@@ -76,9 +68,13 @@ async function main() {
 
   const report = [];
   for (const view of opts.views) {
-    const btn = page.locator(`.sidebar-nav-item[data-view="${view}"]`).first();
-    if ((await btn.count()) === 0) continue;
-    await btn.click({ timeout: 15000 }).catch(() => {});
+    try {
+      await openView(page, view);
+    } catch (navErr) {
+      console.warn(`[dom] ${view}: navigation failed: ${navErr.message}`);
+      report.push({ view, error: navErr.message, unique: 0, missing: [], ratio: 0 });
+      continue;
+    }
     await page.waitForTimeout(1200);
 
     const found = await page.evaluate(() => {
@@ -110,8 +106,10 @@ async function main() {
     return;
   }
 
+  const failed = report.filter((r) => r.error);
+  const measured = report.filter((r) => !r.error);
   let bad = 0;
-  for (const r of report) {
+  for (const r of measured) {
     const flag = r.missing.length >= 3 ? "FAIL" : "ok  ";
     if (r.missing.length >= 3) bad++;
     console.log(
@@ -119,8 +117,15 @@ async function main() {
         (r.missing.length ? `  ${r.missing.slice(0, 10).join(" ")}${r.missing.length > 10 ? " ..." : ""}` : ""),
     );
   }
-  console.log(`[dom] ${bad} views render 3+ classes with no stylesheet rule`);
-  if (bad > 0) process.exitCode = 1;
+  for (const r of failed) {
+    console.log(`[dom] ERR  ${r.view.padEnd(17)} navigation failed: ${r.error}`);
+  }
+  console.log(
+    `[dom] measured ${measured.length}/${report.length} views; ${bad} views render 3+ classes with no stylesheet rule; ${failed.length} failed to navigate`,
+  );
+  // A silent pass on zero measured views is the failure mode this guard exists
+  // for. Any navigation failure, or no measurable view at all, is a hard fail.
+  if (measured.length === 0 || failed.length > 0 || bad > 0) process.exitCode = 1;
 }
 
 main();
