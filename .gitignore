@@ -48,3 +48,7 @@ __pycache__/
 # shell environment instead of a file in the tree.
 .agents/secrets/
 secrets/
+# Browser-audit artifacts (regenerated on every run)
+agent-desktop/.design-audit/
+agent-desktop/browser-e2e*.json
+agent-desktop/audit-*.json
