@@ -897,10 +897,10 @@ function Headroom({ visible: _visible }: HeadroomProps = {}): React.JSX.Element 
             <span
               className={`status-chip ${
                 health?.reachable
-                  ? "on"
+                  ? "state-reachable"
                   : health === null
-                    ? "assembling"
-                    : "off"
+                    ? "state-idle"
+                    : "state-unreachable"
               }`}
             >
               {health?.reachable

@@ -20,7 +20,10 @@ const { VIEWS, openView, maybeWalkFirstRunGate } = require("./lib-audit-nav.cjs"
 
 // Tokens rendered by libraries rather than our stylesheet: lucide sizes icons
 // through SVG attributes, and state classes are applied programmatically.
-const IGNORE = /^(dark|light|sr-only|is-|has-|lucide|animate-|group$|peer$)/;
+// `astryx-*` classes are Astryx's documented stable styling hooks (emitted by
+// themeProps for consumers to target); Astryx styles itself with atomic
+// `x…` classes and data-* attributes, so these carry no rules by design.
+const IGNORE = /^(dark|light|sr-only|is-|has-|lucide|animate-|group$|peer$|astryx-)/;
 
 const opts = { url: "http://127.0.0.1:6770", views: VIEWS, json: false };
 for (let i = 2; i < process.argv.length; i++) {

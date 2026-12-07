@@ -13313,12 +13313,13 @@ select:focus-visible {
 }
 
 /* --- Panel screen roots ---------------------------------------------------
- * Headroom and EverOS use `screen headroom-screen` / `screen everos-screen`.
- * No rule targeted either suffix, so they were inert modifiers. They are kept
+ * Headroom, EverOS and CodeGraph use `screen <name>-screen`. No rule
+ * targeted either suffix, so they were inert modifiers. They are kept
  * as stable hooks for the design audit and given the one thing their content
  * needs: a scrolling body rather than a clipped one. */
 .headroom-screen,
-.everos-screen {
+.everos-screen,
+.codegraph-screen {
   min-width: 0;
   min-height: 0;
 }

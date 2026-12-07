@@ -547,10 +547,10 @@ function EverOS({ visible: _visible }: EverOSProps = {}): React.JSX.Element {
             <span
               className={`status-chip ${
                 health?.reachable
-                  ? "on"
+                  ? "state-reachable"
                   : health === null
-                    ? "assembling"
-                    : "off"
+                    ? "state-idle"
+                    : "state-unreachable"
               }`}
             >
               {health?.reachable
