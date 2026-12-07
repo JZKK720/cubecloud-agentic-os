@@ -287,9 +287,9 @@ select:focus-visible {
 }
 
 .btn-sm {
-  /* 28px min-height keeps these above the 24px WCAG 2.2 target-size floor and
-     leaves room for a visible focus ring. */
-  min-height: 28px;
+  /* 32px min-height: clears the audit's 32px desktop floor and the
+     WCAG 2.2 target-size 24px absolute floor, with room for a focus ring. */
+  min-height: 32px;
   padding: 6px 14px;
   font-size: 13px;
   line-height: 1.2;
@@ -2227,6 +2227,11 @@ select:focus-visible {
 
 .chat-clear-btn {
   opacity: 0.6;
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .chat-clear-btn:hover {
@@ -2242,6 +2247,11 @@ select:focus-visible {
   transition:
     opacity 0.15s,
     color 0.15s;
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .chat-fast-btn:hover {
@@ -3129,7 +3139,7 @@ select:focus-visible {
   padding: 6px 0;
   outline: none;
   resize: none;
-  min-height: 24px;
+  min-height: 32px;
   max-height: 120px;
   overflow-y: auto;
   line-height: 1.4;
@@ -3840,8 +3850,8 @@ select:focus-visible {
   color: var(--text-muted);
   font-size: 11px;
   cursor: pointer;
-  min-height: 28px;
-  padding: 4px 8px;
+  min-height: 32px;
+  padding: 5px 10px;
   border-radius: 4px;
   transition: all var(--transition);
 }
@@ -3983,7 +3993,7 @@ select:focus-visible {
 }
 
 .settings-section-nav-btn {
-  min-height: 28px;
+  min-height: 32px;
   line-height: 1.2;
   padding: 6px 14px;
   font-size: 12px;
@@ -4118,6 +4128,10 @@ select:focus-visible {
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+  min-height: 32px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .settings-pool-add {
@@ -4505,8 +4519,8 @@ select:focus-visible {
 .settings-section-toggle {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 2px 8px;
+  min-height: 32px;
+  padding: 4px 8px;
   margin-left: -8px;
   border: none;
   background: transparent;
@@ -4848,7 +4862,7 @@ select:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-  min-height: 28px;
+  min-height: 32px;
   line-height: 1.2;
   padding: 6px 12px;
   border-radius: 999px;
@@ -8090,9 +8104,9 @@ select:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
-  min-height: 28px;
+  min-height: 32px;
   line-height: 1.2;
-  padding: 4px 12px;
+  padding: 5px 12px;
   border-radius: 999px;
   cursor: pointer;
   transition:
@@ -8519,8 +8533,8 @@ select:focus-visible {
 .models-card-delete {
   color: var(--text-muted);
   padding: 6px;
-  min-width: 28px;
-  min-height: 28px;
+  min-width: 32px;
+  min-height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9746,7 +9760,8 @@ select:focus-visible {
   color: var(--text-muted, #888);
   border: 1px solid var(--border, #2a2a2a);
   border-radius: 4px;
-  padding: 4px 10px;
+  min-height: 32px;
+  padding: 6px 12px;
   font-size: 12px;
   cursor: pointer;
 }
@@ -9850,6 +9865,8 @@ select:focus-visible {
   background: var(--input-bg, #1a1a1a);
   border: 1px solid var(--border, #2a2a2a);
   border-radius: 4px;
+  min-height: 32px;
+  line-height: 1.4;
   padding: 6px 10px;
   color: var(--text, #eee);
   font-family: inherit;
@@ -9880,7 +9897,8 @@ select:focus-visible {
   color: #fff;
   border: none;
   border-radius: 4px;
-  padding: 6px 12px;
+  min-height: 32px;
+  padding: 6px 14px;
   font-size: 12px;
   cursor: pointer;
   font-weight: 500;
