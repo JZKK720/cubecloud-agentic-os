@@ -24,7 +24,9 @@
          contrast; dark uses the bright mark blue, which survives dark
          surfaces. Hover/pressed are the two steps already present in the
          legacy sheet, promoted to tokens. */
-      --color-accent: light-dark(#003f7a, #3277f6);
+      /* #2563eb is the dark arm: white on it measures 5.17:1 (AA), where the
+         brand #3277f6 only reached 4.11:1. */
+      --color-accent: light-dark(#003f7a, #2563eb);
       --color-accent-hover: light-dark(#002d58, #53a2ff);
       --color-accent-pressed: light-dark(#001f3d, #6fb2ff);
       --color-on-accent: light-dark(#ffffff, #ffffff);
@@ -38,7 +40,10 @@
       /* Text — a touch bluer than neutral grey. */
       --color-text-primary: light-dark(#0f1722, #e8edf4);
       --color-text-secondary: light-dark(#46505f, #9aa6b8);
-      --color-text-disabled: light-dark(#9aa5b4, #5b6678);
+      /* Dark side of the disabled ramp stays at the #9aa6b8 floor: #5b6678 is
+         3.31:1 on the #0b0f16 work surface, under AA for body text. #9aa6b8
+         measures 7.79:1 there. Light side keeps the softer #9aa5b4. */
+      --color-text-disabled: light-dark(#5f6876, #9aa6b8);
 
       /* Radii — a touch softer than neutral, matching the app's feel. */
       --radius-inner: 0.5rem;

@@ -60,6 +60,22 @@ function measure(theme) {
 
   const pageSurface = theme === "dark" ? [33, 33, 33] : [255, 255, 255];
 
+  // An ancestor painted with a background-image (notably the navy gradient on
+  // .cc-sidenav) reports backgroundColor: rgba(0,0,0,0). Treating that as
+  // transparent and compositing down to the page surface produced absurd
+  // ratios (white-on-navy measured as white-on-white, 1.17:1). Where any
+  // ancestor draws an image we cannot verify the pixel, so the element is
+  // skipped rather than measured against a guess.
+  const hasImageLayer = (el) => {
+    let n = el;
+    while (n && n !== document.documentElement) {
+      const bg = getComputedStyle(n).backgroundImage;
+      if (bg && bg !== "none") return true;
+      n = n.parentElement;
+    }
+    return false;
+  };
+
   const surfaceOf = (el) => {
     const layers = [];
     let n = el;
@@ -76,6 +92,7 @@ function measure(theme) {
   const failures = [];
   for (const el of document.querySelectorAll("main *, nav *, aside *, footer *")) {
     if (!visible(el)) continue;
+    if (hasImageLayer(el)) continue;
     if (el.children.length > 0) continue;
     const text = (el.textContent || "").trim();
     if (!text) continue;
@@ -103,8 +120,17 @@ function measure(theme) {
 }
 
 async function main() {
+  // The app themes via ThemeProvider, which reads prefers-color-scheme and
+  // then sets data-theme on <html>. Setting data-theme alone bypasses the
+  // ThemeProvider-driven token resolution, so the audit measured a theme no
+  // user can land on. Emulate the OS preference instead.
   const browser = await chromium.launch();
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const page = await (
+    await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: opts.theme === "light" ? "light" : "dark",
+    })
+  ).newPage();
   await page.goto(opts.url, { waitUntil: "domcontentloaded", timeout: 60000 });
 
   await maybeWalkFirstRunGate(page);
@@ -118,9 +144,10 @@ async function main() {
       continue;
     }
     await page.waitForTimeout(1500);
-    // Force the theme the way the app itself switches it.
-    await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), opts.theme);
-    await page.waitForTimeout(400);
+    const theme = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+    if (theme !== opts.theme) {
+      console.warn(`[dark] ${view}: expected data-theme=${opts.theme}, got ${theme} — audit is not measuring a real state`);
+    }
     const failures = await page.evaluate(measure, opts.theme);
     report.push({ view, failures });
   }

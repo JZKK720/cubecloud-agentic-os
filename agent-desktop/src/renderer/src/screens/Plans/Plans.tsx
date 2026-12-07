@@ -436,7 +436,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
           </section>
         </aside>
 
-        <main className="plans-detail">
+        <section className="plans-detail" aria-label={t("plans.title")}>
           {selected ? (
             <div className="plans-detail-content">
               <header className="plans-detail-header">
@@ -667,7 +667,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
               <p>{t("plans.emptyDetail")}</p>
             </div>
           )}
-        </main>
+        </section>
       </div>
     </div>
   );

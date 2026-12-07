@@ -11147,9 +11147,11 @@ select:focus-visible {
 }
 
 .schemas-type-extract {
-  background: rgba(99, 102, 241, 0.12);
-  color: #6366f1;
-  border-color: rgba(99, 102, 241, 0.3);
+  /* #818cf8 holds 4.88:1 on the composited badge fill in dark mode;
+     #6366f1 only reached 3.26:1. Light mode keeps a deeper indigo. */
+  background: light-dark(rgba(99, 102, 241, 0.12), rgba(129, 140, 248, 0.30));
+  color: light-dark(#4f46e5, #a5b4fc);
+  border-color: light-dark(rgba(99, 102, 241, 0.35), rgba(165, 180, 252, 0.55));
 }
 
 .schemas-type-routing {

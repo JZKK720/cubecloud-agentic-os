@@ -96,7 +96,7 @@ export default function Home({ onNavigate }: HomeProps): React.JSX.Element {
         : t("home.runtimeDetailDown");
 
   return (
-    <main className="home" aria-label={t("home.title")}>
+    <div className="home">
       <VStack gap={4}>
         <header className="home-header">
           <VStack gap={1}>
@@ -200,6 +200,6 @@ export default function Home({ onNavigate }: HomeProps): React.JSX.Element {
           </HStack>
         </Card>
       </VStack>
-    </main>
+    </div>
   );
 }

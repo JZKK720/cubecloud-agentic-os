@@ -124,6 +124,17 @@ async function main() {
             const p = m[1].split(",").map((v) => parseFloat(v.trim()));
             return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
           };
+          // Ancestors painted with a background-image (the navy gradient rail
+          // is .cc-sidenav) report backgroundColor rgba(0,0,0,0). If any link
+          // in the chain paints an image, the surface is not measurable from
+          // computed colors alone, so record nothing rather than a ratio
+          // against a guessed white page.
+          let imageBacked = false;
+          for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+            const bg = window.getComputedStyle(n).backgroundImage;
+            if (bg && bg !== "none") { imageBacked = true; break; }
+          }
+          if (!imageBacked) {
           const chain = [];
           for (let n = el; n; n = n.parentElement) {
             const c = toRgba(window.getComputedStyle(n).backgroundColor);
@@ -164,6 +175,7 @@ async function main() {
                 size: Math.round(size),
               });
             }
+          }
           }
         }
 

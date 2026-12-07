@@ -93,6 +93,11 @@ const HUB_ORDER = [
 ];
 
 async function openView(page, view) {
+  // The shell hydrates after load; without this the caller may query the rail
+  // before it exists and report "nav item not found" for every view.
+  await page
+    .waitForSelector('[data-testid^="nav-"]', { timeout: 30000 })
+    .catch(() => {});
   if (RAIL_VIEWS.includes(view)) {
     const btn = page.locator(`[data-testid="nav-${view}"]`).first();
     if ((await btn.count()) === 0) {

@@ -507,7 +507,7 @@ function Layout({
 
   return (
     <AppShell variant="section" className="cc-shell" sideNav={sideNav} contentPadding={0}>
-      <div className="content">
+      <main className="content">
         <Suspense fallback={<div className="cc-pane-loading" aria-busy="true" />}>
         {visitedViews.has("home") && (
           <div data-pane="home" style={paneStyle("home")}>
@@ -760,7 +760,7 @@ function Layout({
             />
           </Dialog>
         )}
-      </div>
+      </main>
     </AppShell>
   );
 }
