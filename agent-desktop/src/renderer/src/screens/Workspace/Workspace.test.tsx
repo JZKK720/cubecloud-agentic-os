@@ -123,16 +123,18 @@ describe("Workspace", () => {
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Build context bundle" }),
+      screen.getByRole("button", { name: "workspace.buildContextBundle" }),
     );
 
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Use in Chat" }),
+        screen.getByRole("button", { name: "workspace.useInChat" }),
       ).not.toBeDisabled();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Use in Chat" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "workspace.useInChat" }),
+    );
 
     expect(onOpenInChat).toHaveBeenCalledTimes(1);
     expect(onOpenInChat).toHaveBeenCalledWith({

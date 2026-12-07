@@ -117,4 +117,6 @@ export default {
   speakAloud: "Ler em voz alta",
   stopSpeaking: "Parar leitura",
   generatingSpeech: "Gerando voz…",
+  binaryNotPreviewable: "Não é possível pré-visualizar o arquivo binário",
+  clickOpenToView: "Clique em Abrir para ver no aplicativo padrão",
 } as const;

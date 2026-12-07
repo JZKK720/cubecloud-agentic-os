@@ -213,4 +213,6 @@ export default {
     needsAuth: "precisa de configuração",
     unavailable: "A lista de aplicações geridas não está disponível nesta compilação.",
   },
+  cliOnPath: "CLI no PATH",
+  scriptLabel: "Script:",
 } as const;

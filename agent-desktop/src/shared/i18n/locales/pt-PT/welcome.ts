@@ -102,4 +102,8 @@ export default {
     "Encontrámos runtimes que requerem uma chave. Escolha um para preencher o formulário de ligação remota.",
   authRequiredHint:
     "Estes runtimes estão acessíveis mas requerem uma chave de servidor de API ou token de gateway antes que o Agent Desktop se possa anexar.",
+  wireHermesApi: "Ligar a API do Hermes",
+  hermesViaSsh: "Hermes via SSH",
+  ravenViaSsh: "Raven via SSH",
+  wireRavenApi: "Ligar o Raven (EverMind)",
 } as const;

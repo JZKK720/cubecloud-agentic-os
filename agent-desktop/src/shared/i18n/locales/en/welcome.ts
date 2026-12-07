@@ -123,4 +123,8 @@ export default {
     "We found runtimes that require a key. Pick one to prefill the remote connection form.",
   authRequiredHint:
     "These runtimes are reachable but require an API server key or gateway token before Agent Desktop can attach.",
+  wireHermesApi: "Wire Hermes API",
+  hermesViaSsh: "Hermes via SSH",
+  ravenViaSsh: "Raven via SSH",
+  wireRavenApi: "Wire Raven (EverMind)",
 } as const;

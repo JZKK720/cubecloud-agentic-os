@@ -175,6 +175,21 @@ jobs:
         working-directory: agent-desktop
         run: node scripts/audit-stylesheet-coverage.cjs
 
+      # A complete locale bundle does not mean a translated UI: the copy can
+      # sit in the JSX as an English literal instead of a t() call. The
+      # Settings, Workspace and CodeGraph screens all shipped that way, so a
+      # Chinese panel showed "Engine / Connection / Appearance" and "Site
+      # endpoint" next to a Chinese rail. The key-coverage gate could not see
+      # it — it only compares locale files against each other, never against
+      # the components that render them.
+      #
+      # This gate finds user-visible literals in the renderer's JSX that are
+      # not routed through t(). It is fs-only, so it runs in the same cheap
+      # job as the stylesheet gate.
+      - name: Verify no hardcoded copy bypasses the locale bundles
+        working-directory: agent-desktop
+        run: node scripts/audit-hardcoded-text.cjs
+
   # NOTE: The desktop-shell-electron-smoke job was removed in V2.10.73.
   # It referenced `npm run test:electron-smoke`, which was never defined
   # in agent-desktop/package.json. The real CDP smoke suite

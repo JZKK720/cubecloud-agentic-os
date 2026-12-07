@@ -6,4 +6,6 @@ export default {
   fileTruncated: "truncado",
   fileTruncatedWarning:
     "Este ficheiro é grande, por isso apenas a primeira parte é mostrada. Abra-o no seu editor para o conteúdo completo.",
+  folderEmpty: "A pasta está vazia",
+  emptyFolder: "Pasta vazia",
 } as const;

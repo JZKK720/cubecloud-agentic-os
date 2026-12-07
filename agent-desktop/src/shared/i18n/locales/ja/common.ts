@@ -73,5 +73,5 @@ export default {
     openPanel: "著作権とライセンスのパネルを開く",
     licensingLink: "ライセンス",
   },
+  saveImage: "画像を保存",
 } as const;
-

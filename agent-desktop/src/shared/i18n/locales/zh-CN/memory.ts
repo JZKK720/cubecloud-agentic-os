@@ -156,4 +156,12 @@ export default {
     chars: "字符",
     lines: "行",
   },
+  wikiIndexEntries: "索引条目",
+  wikiRawSources: "原始来源",
+  wikiLogEntries: "日志条目",
+  wikiNoOperations: "尚未记录任何操作。",
+  wikiNoMatchingPages: "没有匹配的页面。",
+  wikiKnowledgeBase: "知识库",
+  wikiOperationLog: "操作日志",
+  wikiShowConventions: "显示约定",
 } as const;

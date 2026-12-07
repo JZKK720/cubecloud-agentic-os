@@ -68,4 +68,9 @@ export default {
   cliSectionPathHint: "CLI が表示されない場合は、bin ディレクトリが Agent Desktop の PATH に含まれているか確認してください。",
   launching: "起動中...",
   opening: "開いています...",
+  signIn: "サインイン",
+  localRuntimes: "ローカルランタイム",
+  hostedRuntimes: "ホスト型の OpenAI 互換ランタイム",
+  localRuntimesLabel: "ローカルランタイム",
+  hostedRuntimesLabel: "ホスト型の OpenAI 互換ランタイム",
 } as const;

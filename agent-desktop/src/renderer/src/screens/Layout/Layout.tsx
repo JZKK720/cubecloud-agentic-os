@@ -720,7 +720,7 @@ function Layout({
                   </div>
 
                   <section className="legal-modal-section">
-                    <h3>Current status</h3>
+                    <h3>{t("navigation.legalCurrentStatus")}</h3>
                     <ul className="legal-modal-list">
                       {LEGAL_STATUS_POINTS.map((item) => (
                         <li key={item}>{item}</li>
@@ -729,7 +729,7 @@ function Layout({
                   </section>
 
                   <section className="legal-modal-section">
-                    <h3>Active replacement track</h3>
+                    <h3>{t("navigation.legalReplacementTrack")}</h3>
                     <ul className="legal-modal-list">
                       {LEGAL_REPLACEMENT_TRACK.map((item) => (
                         <li key={item}>{item}</li>
@@ -738,7 +738,7 @@ function Layout({
                   </section>
 
                   <section className="legal-modal-section">
-                    <h3>Working documents</h3>
+                    <h3>{t("navigation.legalWorkingDocuments")}</h3>
                     <ul className="legal-modal-docs">
                       {LEGAL_WORKING_DOCS.map((item) => (
                         <li key={item}>{item}</li>

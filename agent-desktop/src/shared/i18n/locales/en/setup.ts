@@ -69,4 +69,9 @@ export default {
   modelNamePlaceholder: "e.g. llama-3.1-8b",
   launching: "Launching...",
   opening: "Opening...",
+  signIn: "Sign in",
+  localRuntimes: "Local runtimes",
+  hostedRuntimes: "Hosted OpenAI-compatible runtimes",
+  localRuntimesLabel: "Local runtimes",
+  hostedRuntimesLabel: "Hosted OpenAI-compatible runtimes",
 } as const;

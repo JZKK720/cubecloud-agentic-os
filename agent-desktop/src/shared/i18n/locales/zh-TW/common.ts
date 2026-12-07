@@ -71,4 +71,5 @@ export default {
     openPanel: "開啟版權與授權面板",
     licensingLink: "授權",
   },
+  saveImage: "儲存圖片",
 } as const;

@@ -216,4 +216,6 @@ export default {
     needsAuth: "requiere configuración",
     unavailable: "El listado de apps administradas no está disponible en esta compilación.",
   },
+  cliOnPath: "CLI en el PATH",
+  scriptLabel: "Script:",
 } as const;

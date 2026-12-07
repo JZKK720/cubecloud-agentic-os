@@ -173,4 +173,6 @@ export default {
     needsAuth: "需要設定",
     unavailable: "此版本未提供受管理應用程式名單。",
   },
+  cliOnPath: "CLI 在 PATH 中",
+  scriptLabel: "腳本：",
 } as const;

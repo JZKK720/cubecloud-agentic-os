@@ -171,4 +171,12 @@ export default {
     chars: "caracteres",
     lines: "líneas",
   },
+  wikiIndexEntries: "Entradas del índice",
+  wikiRawSources: "Fuentes sin procesar",
+  wikiLogEntries: "Entradas del registro",
+  wikiNoOperations: "Aún no se ha registrado ninguna operación.",
+  wikiNoMatchingPages: "No hay páginas coincidentes.",
+  wikiKnowledgeBase: "Base de conocimiento",
+  wikiOperationLog: "Registro de operaciones",
+  wikiShowConventions: "Mostrar convenciones",
 } as const;

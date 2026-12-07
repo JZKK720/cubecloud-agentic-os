@@ -45,6 +45,7 @@ function TreeItem({
   depth,
   onFileClick,
 }: TreeItemProps): React.JSX.Element {
+  const { t } = useI18n();
   const [isExpanded, setIsExpanded] = useState(false);
   const [children, setChildren] = useState<FileEntry[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -115,15 +116,13 @@ function TreeItem({
               className="worktree-loading"
               style={{ paddingLeft: paddingLeft + 12 }}
             >
-              Loading...
+              {t("worktree.loading")}
             </div>
           ) : children === null ? null : children.length === 0 ? (
             <div
               className="worktree-empty"
               style={{ paddingLeft: paddingLeft + 12 }}
-            >
-              Empty folder
-            </div>
+            >{t("worktree.emptyFolder")}</div>
           ) : (
             children.map((child) => (
               <TreeItem
@@ -197,7 +196,7 @@ export const WorktreePanel = memo(function WorktreePanel({
         ) : error ? (
           <div className="worktree-error">{error}</div>
         ) : entries === null || entries.length === 0 ? (
-          <div className="worktree-empty">Folder is empty</div>
+          <div className="worktree-empty">{t("worktree.folderEmpty")}</div>
         ) : (
           entries.map((entry) => (
             <TreeItem
@@ -211,7 +210,7 @@ export const WorktreePanel = memo(function WorktreePanel({
         )}
       </div>
       {selectedFile && (
-        <Suspense fallback={<div className="worktree-empty">Loading…</div>}>
+        <Suspense fallback={<div className="worktree-empty">{t("worktree.loading")}</div>}>
           <FileViewer
             filePath={selectedFile}
             onClose={() => setSelectedFile(null)}

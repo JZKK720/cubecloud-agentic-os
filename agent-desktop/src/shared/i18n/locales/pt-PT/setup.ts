@@ -75,4 +75,9 @@ export default {
   formCopy: "As credenciais ficam no seu perfil Hermes local nesta máquina.",
   cliSectionEmpty: "No agents detected yet. Install Claude Code, Codex, Gemini CLI, OpenCode, or another supported CLI, then click Rescan.",
   cliSectionPathHint: "Se um CLI estiver em falta, certifique-se de que o seu diretório bin está no PATH herdado pelo Agent Desktop.",
+  signIn: "Iniciar sessão",
+  localRuntimes: "Runtimes locais",
+  hostedRuntimes: "Runtimes alojados compatíveis com OpenAI",
+  localRuntimesLabel: "Runtimes locais",
+  hostedRuntimesLabel: "Runtimes alojados compatíveis com OpenAI",
 } as const;

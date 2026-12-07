@@ -109,4 +109,8 @@ export default {
     "发现了一些需要密钥的运行时。选择一个以预填远程连接表单。",
   authRequiredHint:
     "这些运行时可以访问，但需要 API 服务端密钥或网关令牌才能让 Agent Desktop 连接。",
+  wireHermesApi: "接入 Hermes API",
+  hermesViaSsh: "通过 SSH 连接 Hermes",
+  ravenViaSsh: "通过 SSH 连接 Raven",
+  wireRavenApi: "接入 Raven (EverMind)",
 } as const;

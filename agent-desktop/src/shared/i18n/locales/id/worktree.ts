@@ -8,4 +8,6 @@ export default {
   fileTruncated: "dipotong",
   fileTruncatedWarning:
     "File ini besar, jadi hanya bagian awal yang ditampilkan. Buka di editor Anda untuk melihat seluruh isinya.",
+  folderEmpty: "Folder kosong",
+  emptyFolder: "Folder kosong",
 } as const;

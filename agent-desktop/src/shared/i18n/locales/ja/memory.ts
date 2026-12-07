@@ -169,4 +169,12 @@ export default {
     chars: "文字",
     lines: "行",
   },
+  wikiIndexEntries: "インデックス項目",
+  wikiRawSources: "元のソース",
+  wikiLogEntries: "ログ項目",
+  wikiNoOperations: "まだ操作は記録されていません。",
+  wikiNoMatchingPages: "一致するページはありません。",
+  wikiKnowledgeBase: "ナレッジベース",
+  wikiOperationLog: "操作ログ",
+  wikiShowConventions: "規約を表示",
 } as const;

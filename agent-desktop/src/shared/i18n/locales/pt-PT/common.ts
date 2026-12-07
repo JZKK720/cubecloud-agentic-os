@@ -72,4 +72,5 @@ export default {
     openPanel: "Abrir painel de direitos de autor e licença",
     licensingLink: "Licenciamento",
   },
+  saveImage: "Guardar imagem",
 } as const;

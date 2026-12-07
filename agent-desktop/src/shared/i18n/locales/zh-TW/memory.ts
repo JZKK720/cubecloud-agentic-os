@@ -159,4 +159,12 @@ export default {
     chars: "字元",
     lines: "行",
   },
+  wikiIndexEntries: "索引項目",
+  wikiRawSources: "原始來源",
+  wikiLogEntries: "日誌項目",
+  wikiNoOperations: "尚未記錄任何操作。",
+  wikiNoMatchingPages: "沒有符合的頁面。",
+  wikiKnowledgeBase: "知識庫",
+  wikiOperationLog: "操作日誌",
+  wikiShowConventions: "顯示慣例",
 } as const;

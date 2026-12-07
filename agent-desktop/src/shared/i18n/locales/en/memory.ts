@@ -168,4 +168,12 @@ export default {
     chars: "chars",
     lines: "lines",
   },
+  wikiIndexEntries: "Index entries",
+  wikiRawSources: "Raw sources",
+  wikiLogEntries: "Log entries",
+  wikiNoOperations: "No operations logged yet.",
+  wikiNoMatchingPages: "No matching pages.",
+  wikiKnowledgeBase: "Knowledge Base",
+  wikiOperationLog: "Operation log",
+  wikiShowConventions: "Show conventions",
 } as const;

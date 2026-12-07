@@ -74,4 +74,9 @@ export default {
   cliSectionPathHint: "Se um CLI estiver faltando, garanta que o diretório bin dele esteja no PATH herdado pelo Agent Desktop.",
   launching: "Iniciando...",
   opening: "Abrindo...",
+  signIn: "Entrar",
+  localRuntimes: "Runtimes locais",
+  hostedRuntimes: "Runtimes hospedados compatíveis com OpenAI",
+  localRuntimesLabel: "Runtimes locais",
+  hostedRuntimesLabel: "Runtimes hospedados compatíveis com OpenAI",
 } as const;

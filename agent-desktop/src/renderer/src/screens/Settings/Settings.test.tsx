@@ -289,7 +289,7 @@ describe("Settings orchestration", () => {
       expect(api.listTaskOrchestrators).toHaveBeenCalledTimes(1);
     });
 
-    expect(await screen.findByText("Task orchestration")).toBeInTheDocument();
+    expect(await screen.findByText("settings.taskOrchestration")).toBeInTheDocument();
   });
 
   it("switches the SSH port to the Raven gateway port when that lane is picked", async () => {
@@ -301,7 +301,7 @@ describe("Settings orchestration", () => {
       expect(api.listRuntimeProviders).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "SSH Tunnel" }));
+    fireEvent.click(screen.getByRole("button", { name: "settings.sshTunnelMode" }));
     fireEvent.click(screen.getByRole("button", { name: /Raven/ }));
 
     expect(screen.getByDisplayValue("18792")).toBeInTheDocument();

@@ -118,4 +118,6 @@ export default {
   speakAloud: "Bacakan dengan suara",
   stopSpeaking: "Hentikan pembacaan",
   generatingSpeech: "Menghasilkan suara…",
+  binaryNotPreviewable: "Berkas biner tidak dapat dipratinjau",
+  clickOpenToView: "Klik Buka untuk melihat di aplikasi bawaan",
 } as const;

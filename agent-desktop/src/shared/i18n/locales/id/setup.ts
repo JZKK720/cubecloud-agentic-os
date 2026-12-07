@@ -72,4 +72,9 @@ export default {
   cliSectionPathHint: "Jika sebuah CLI tidak ada, pastikan direktori bin-nya ada di PATH yang diwarisi Agent Desktop.",
   launching: "Meluncurkan...",
   opening: "Membuka...",
+  signIn: "Masuk",
+  localRuntimes: "Runtime lokal",
+  hostedRuntimes: "Runtime terkompatibel OpenAI yang di-host",
+  localRuntimesLabel: "Runtime lokal",
+  hostedRuntimesLabel: "Runtime terkompatibel OpenAI yang di-host",
 } as const;

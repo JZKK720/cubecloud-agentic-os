@@ -9,4 +9,6 @@ export default {
   fileTruncated: "truncated",
   fileTruncatedWarning:
     "This file is large, so only the first part is shown. Open it in your editor for the full contents.",
+  folderEmpty: "Folder is empty",
+  emptyFolder: "Empty folder",
 };

@@ -35,6 +35,7 @@ export function MediaImage({
 }: {
   token: MediaToken;
 }): React.JSX.Element {
+  const { t } = useI18n();
   const isDirect =
     token.src.startsWith("data:") || /^https?:\/\//i.test(token.src);
   const [resolved, setResolved] = useState<string | null>(
@@ -108,7 +109,7 @@ export function MediaImage({
                 }
               >
                 <Download size={14} />
-                Save image
+                {t("common.saveImage")}
               </button>
               <button
                 className="chat-image-preview-btn"

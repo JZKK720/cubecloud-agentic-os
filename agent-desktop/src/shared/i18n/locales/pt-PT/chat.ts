@@ -118,4 +118,6 @@ export default {
   generatingSpeech: "A gerar voz…",
   showWorktree: "Mostrar explorador de ficheiros",
   hideWorktree: "Ocultar explorador de ficheiros",
+  binaryNotPreviewable: "Não é possível pré-visualizar o ficheiro binário",
+  clickOpenToView: "Clique em Abrir para ver na aplicação predefinida",
 } as const;

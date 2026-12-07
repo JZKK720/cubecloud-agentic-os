@@ -523,39 +523,36 @@ function CodeGraph({ visible }: CodeGraphProps = {}): React.JSX.Element {
           user opts in by enabling the CMM MCP server entry, which
           adds it to config.yaml for Hermes to spawn. */}
       <article className="panel-card cmm-panel">
-        <h2>Codebase Memory (advanced)</h2>
+        <h2>{t("codegraph.cmmTitle")}</h2>
         <p className="workspace-copy">
-          Graph-augmented code intelligence with 14 MCP tools, Cypher
-          queries, change detection, and 3D graph visualization. A
-          power-user upgrade over CodeGraph — both can be enabled
-          simultaneously.
+          {t("codegraph.cmmSummary")}
         </p>
         {cmmError && (
           <p className="workspace-copy error">{cmmError}</p>
         )}
         <dl className="operator-field-grid">
           <div className="operator-field">
-            <span>Binary</span>
+            <span>{t("codegraph.cmmBinary")}</span>
             <strong>
               {cmmStatus === null
-                ? "Checking..."
+                ? t("codegraph.cmmChecking")
                 : cmmStatus.found
-                  ? `Installed ${cmmStatus.version ?? ""}`.trim()
-                  : "Not installed"}
+                  ? `${t("codegraph.cmmInstalled")} ${cmmStatus.version ?? ""}`.trim()
+                  : t("codegraph.cmmNotInstalled")}
             </strong>
           </div>
           <div className="operator-field">
-            <span>MCP server</span>
+            <span>{t("codegraph.cmmMcpServer")}</span>
             <strong>
               {cmmEnabled === null
                 ? "--"
                 : cmmEnabled
-                  ? "Enabled"
-                  : "Not enabled"}
+                  ? t("codegraph.cmmEnabled")
+                  : t("codegraph.cmmNotEnabled")}
             </strong>
           </div>
           <div className="operator-field">
-            <span>Indexed projects</span>
+            <span>{t("codegraph.cmmIndexedProjects")}</span>
             <strong>{cmmProjects.length}</strong>
           </div>
         </dl>
@@ -608,10 +605,9 @@ function CodeGraph({ visible }: CodeGraphProps = {}): React.JSX.Element {
         )}
         {!cmmStatus?.found && (
           <p className="workspace-copy cmm-install-hint">
-            Install via{" "}
+            {t("codegraph.installVia")} {" "}
             <code>install.sh</code>{" / "}
-            <code>install.ps1</code>, Scoop, Winget, or npm. Then
-            refresh to detect the binary.
+            <code>install.ps1</code>, {t("codegraph.installViaHint")}
           </p>
         )}
       </article>

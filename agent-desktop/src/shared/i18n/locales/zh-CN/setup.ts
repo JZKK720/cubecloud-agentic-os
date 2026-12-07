@@ -67,4 +67,9 @@ export default {
   cliSectionPathHint: "若 CLI 仍显示缺失，请确认其 bin 目录已加入 Agent Desktop 继承的 PATH。",
   launching: "正在启动...",
   opening: "正在打开...",
+  signIn: "登录",
+  localRuntimes: "本地运行时",
+  hostedRuntimes: "托管的 OpenAI 兼容运行时",
+  localRuntimesLabel: "本地运行时",
+  hostedRuntimesLabel: "托管的 OpenAI 兼容运行时",
 } as const;

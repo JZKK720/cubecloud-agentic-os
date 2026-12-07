@@ -111,4 +111,6 @@ export default {
   },
   showWorktree: "显示文件浏览器",
   hideWorktree: "隐藏文件浏览器",
+  binaryNotPreviewable: "无法预览二进制文件",
+  clickOpenToView: "点击“打开”以在默认应用中查看",
 } as const;

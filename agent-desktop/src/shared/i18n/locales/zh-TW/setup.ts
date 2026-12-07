@@ -67,4 +67,9 @@ export default {
   cliSectionPathHint: "若 CLI 仍顯示為缺失，請確認其 bin 目錄已加入 Agent Desktop 繼承的 PATH。",
   launching: "啟動中...",
   opening: "正在開啟...",
+  signIn: "登入",
+  localRuntimes: "本機執行階段",
+  hostedRuntimes: "託管的 OpenAI 相容執行階段",
+  localRuntimesLabel: "本機執行階段",
+  hostedRuntimesLabel: "託管的 OpenAI 相容執行階段",
 } as const;

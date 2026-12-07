@@ -7,4 +7,6 @@ export default {
   fileTruncated: "切り詰め",
   fileTruncatedWarning:
     "このファイルはサイズが大きいため、先頭部分のみ表示しています。全文はエディタで開いて確認してください。",
+  folderEmpty: "フォルダーは空です",
+  emptyFolder: "フォルダーは空です",
 } as const;

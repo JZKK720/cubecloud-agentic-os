@@ -917,11 +917,13 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
             </span>
             {last30days.scriptPath && (
               <p className="tools-agent-reach-subtitle">
-                Script: <code>{last30days.scriptPath}</code>
+                {t("tools.scriptLabel")} <code>{last30days.scriptPath}</code>
               </p>
             )}
             {last30days.cliOnPath && !last30days.scriptPath && (
-              <p className="tools-agent-reach-subtitle">CLI on PATH</p>
+              <p className="tools-agent-reach-subtitle">
+                {t("tools.cliOnPath")}
+              </p>
             )}
           </div>
         ) : last30days ? (

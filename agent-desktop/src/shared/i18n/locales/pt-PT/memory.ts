@@ -169,4 +169,12 @@ export default {
     chars: "caracteres",
     lines: "linhas",
   },
+  wikiIndexEntries: "Entradas do índice",
+  wikiRawSources: "Fontes em bruto",
+  wikiLogEntries: "Entradas do registo",
+  wikiNoOperations: "Ainda não foi registada qualquer operação.",
+  wikiNoMatchingPages: "Nenhuma página correspondente.",
+  wikiKnowledgeBase: "Base de conhecimento",
+  wikiOperationLog: "Registo de operações",
+  wikiShowConventions: "Mostrar convenções",
 } as const;

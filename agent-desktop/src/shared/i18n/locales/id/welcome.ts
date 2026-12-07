@@ -102,4 +102,8 @@ export default {
     "Kami menemukan runtime yang memerlukan key. Pilih salah satu untuk mengisi otomatis formulir koneksi remote.",
   authRequiredHint:
     "Runtime ini dapat dijangkau tetapi memerlukan API server key atau token gateway sebelum Agent Desktop dapat terpasang.",
+  wireHermesApi: "Hubungkan Hermes API",
+  hermesViaSsh: "Hermes melalui SSH",
+  ravenViaSsh: "Raven melalui SSH",
+  wireRavenApi: "Hubungkan Raven (EverMind)",
 } as const;

@@ -15,7 +15,8 @@ import {
 import {
   DEFAULT_SSH_LOCAL_PORT,
   DEFAULT_SSH_REMOTE_PORT,
-  DEFAULT_LOCAL_GATEWAY_URL,  RAVEN_DEFAULT_PORT,
+  DEFAULT_LOCAL_GATEWAY_URL,
+  RAVEN_DEFAULT_PORT,
 } from "../../../../shared/runtime-defaults";
 import {
   formatConnectionDiagnosticDetail,
@@ -812,27 +813,27 @@ function Welcome({
                 className="btn btn-primary welcome-recheck-btn"
                 onClick={() => openRemoteWirePreset("hermes")}
               >
-                Wire Hermes API
+                {t("welcome.wireHermesApi")}
                 <ArrowRight size={16} />
               </button>
               <button
                 className="btn btn-secondary welcome-recheck-btn"
                 onClick={() => openRemoteWirePreset("raven")}
               >
-                Wire Raven (EverMind)
+                {t("welcome.wireRavenApi")}
                 <ArrowRight size={16} />
               </button>
               <button
                 className="btn btn-secondary welcome-recheck-btn"
                 onClick={() => openSshWirePreset("hermes")}
               >
-                Hermes via SSH
+                {t("welcome.hermesViaSsh")}
               </button>
               <button
                 className="btn btn-secondary welcome-recheck-btn"
                 onClick={() => openSshWirePreset("raven")}
               >
-                Raven via SSH
+                {t("welcome.ravenViaSsh")}
               </button>
             </div>
             <p className="welcome-note welcome-note--secondary">

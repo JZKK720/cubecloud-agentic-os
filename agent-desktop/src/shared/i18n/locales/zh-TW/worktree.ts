@@ -8,4 +8,6 @@ export default {
   fileTruncated: "已截斷",
   fileTruncatedWarning:
     "此檔案過大，僅顯示前半部分。請在編輯器中開啟以檢視完整內容。",
+  folderEmpty: "資料夾為空",
+  emptyFolder: "資料夾為空",
 };

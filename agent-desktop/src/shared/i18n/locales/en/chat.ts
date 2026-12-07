@@ -115,4 +115,6 @@ export default {
   },
   showWorktree: "Show file explorer",
   hideWorktree: "Hide file explorer",
+  binaryNotPreviewable: "Binary file cannot be previewed",
+  clickOpenToView: "Click Open to view in default application",
 } as const;

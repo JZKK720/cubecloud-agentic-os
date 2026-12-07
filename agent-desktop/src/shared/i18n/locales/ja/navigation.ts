@@ -32,4 +32,7 @@ export default {
     operations: "オペレーション",
   },
   approvals: "承認",
+  legalCurrentStatus: "現在の状況",
+  legalReplacementTrack: "進行中の置き換えトラック",
+  legalWorkingDocuments: "作業ドキュメント",
 } as const;

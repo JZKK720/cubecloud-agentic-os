@@ -116,4 +116,6 @@ export default {
   speakAloud: "読み上げ",
   stopSpeaking: "読み上げを停止",
   generatingSpeech: "音声を生成中…",
+  binaryNotPreviewable: "バイナリファイルはプレビューできません",
+  clickOpenToView: "「開く」をクリックして既定のアプリケーションで表示",
 } as const;

@@ -828,11 +828,11 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
           to the matching <section data-group="..."> wrapper. */}
       <nav className="settings-section-nav" aria-label="Settings sections">
         {[
-          { id: "engine", label: "Engine" },
-          { id: "connection", label: "Connection" },
-          { id: "appearance", label: "Appearance" },
-          { id: "data", label: "Data" },
-          { id: "privacy", label: "Privacy" },
+          { id: "engine", label: t("settings.navEngine") },
+          { id: "connection", label: t("settings.navConnection") },
+          { id: "appearance", label: t("settings.navAppearance") },
+          { id: "data", label: t("settings.navData") },
+          { id: "privacy", label: t("settings.navPrivacy") },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -993,23 +993,20 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       </div>
 
       <div className="settings-section">
-        <div className="settings-section-title">Agent Evaluation</div>
+        <div className="settings-section-title">{t("settings.agentEvaluation")}</div>
         <div className="settings-field">
           <div className="settings-field-hint settings-field-hint--spaced-sm">
-            Run a set of task fixtures against the agent gateway to verify
-            it responds correctly. Tests basic capabilities (echo, math,
-            code-awareness, safety-refusal, tool-awareness).
+            {t("settings.agentEvaluationHint")}
           </div>
           <AgentEvalPanel />
         </div>
       </div>
 
       <div className="settings-section">
-        <div className="settings-section-title">Community</div>
+        <div className="settings-section-title">{t("settings.community")}</div>
         <div className="settings-field">
           <div className="settings-field-hint settings-field-hint--spaced-sm">
-            Open the current community channel to ask questions, report issues,
-            and share feedback.
+            {t("settings.communityHint")}
           </div>
           <div className="settings-hermes-actions">
             <button
@@ -1020,7 +1017,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               title={TELEGRAM_COMMUNITY_URL}
             >
               <Send size={14} className="settings-inline-icon" />
-              Open Community Channel
+              {t("settings.openCommunityChannel")}
             </button>
           </div>
         </div>
@@ -1029,7 +1026,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       <SchemasSection profile={profile} />
 
       <div className="settings-section">
-        <div className="settings-section-title">/careful guard</div>
+        <div className="settings-section-title">{t("settings.carefulGuard")}</div>
         <div
           className="settings-field-hint settings-field-hint--spaced-md settings-field-hint--relaxed"
         >
@@ -1226,7 +1223,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       </div>
 
       <div className="settings-section">
-        <div className="settings-section-title">Task orchestration</div>
+        <div className="settings-section-title">{t("settings.taskOrchestration")}</div>
         <div className="settings-field-hint settings-field-hint--spaced-md">
           Hermes remains the default orchestrator. Optional runtimes and
           bridges can be surfaced here without reviving the retired Office
@@ -1263,7 +1260,9 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         </div>
 
         <div className="settings-field">
-          <label className="settings-field-label">Quick wire presets</label>
+          <label className="settings-field-label">
+              {t("settings.quickWirePresets")}
+            </label>
           <div className="settings-hermes-actions">
             <button
               className="btn btn-secondary"
@@ -1302,7 +1301,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               className={`settings-theme-option ${connMode === "ssh" ? "active" : ""}`}
               onClick={() => setConnMode("ssh")}
             >
-              SSH Tunnel
+              {t("settings.sshTunnelMode")}
             </button>
           </div>
           <div className="settings-field-hint">
@@ -1313,12 +1312,10 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         {!apiServerKeyMissing ? null : connMode === "local" ? (
           <div className="settings-api-key-banner">
             <div className="settings-api-key-banner-title">
-              Session history disabled — <code>API_SERVER_KEY</code> not set
+              {t("settings.sessionHistoryDisabled")}
             </div>
             <div className="settings-api-key-banner-desc">
-              Without an API server key the gateway cannot authenticate session
-              continuation requests. Messages will still send, but conversation
-              history won&apos;t be preserved across restarts.
+              {t("settings.sessionHistoryDisabledHint")}
             </div>
             <button
               className="btn btn-primary"
@@ -1338,7 +1335,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         ) : (
           <div className="settings-api-key-banner settings-api-key-banner--info">
             <div className="settings-api-key-banner-title">
-              <><code>API_SERVER_KEY</code> on the remote server</>
+              <><code>API_SERVER_KEY</code> {t("settings.apiKeyOnRemoteServer")}</>
             </div>
             <div className="settings-api-key-banner-desc">
               {connMode === "ssh"
@@ -1351,7 +1348,9 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         {connMode === "remote" && (
           <>
             <div className="settings-field">
-              <label className="settings-field-label">Runtime lane</label>
+              <label className="settings-field-label">
+                {t("settings.runtimeLane.title")}
+              </label>
               <div className="settings-theme-options">
                 <button
                   className={`settings-theme-option ${gatewayRuntimePreset === "hermes" ? "active" : ""}`}
@@ -1431,7 +1430,9 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         {connMode === "ssh" && (
           <>
             <div className="settings-field">
-              <label className="settings-field-label">Runtime lane</label>
+              <label className="settings-field-label">
+                {t("settings.runtimeLane.title")}
+              </label>
               <div className="settings-theme-options">
                 <button
                   className={`settings-theme-option ${gatewayRuntimePreset === "hermes" ? "active" : ""}`}
@@ -1452,7 +1453,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               </div>
             </div>
             <div className="settings-field">
-              <label className="settings-field-label">SSH Host</label>
+              <label className="settings-field-label">{t("settings.sshHost")}</label>
               <input
                 className="input"
                 type="text"
@@ -1462,7 +1463,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               />
             </div>
             <div className="settings-field">
-              <label className="settings-field-label">SSH Port</label>
+              <label className="settings-field-label">{t("settings.sshPort")}</label>
               <input
                 className="input"
                 type="number"
@@ -2137,6 +2138,7 @@ function LanguageSelect({
 // A lightweight panel that runs the eval suite against the
 // current gateway and displays pass/fail results.
 function AgentEvalPanel(): React.JSX.Element {
+  const { t } = useI18n();
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<{
     totalCases: number;
@@ -2191,7 +2193,7 @@ function AgentEvalPanel(): React.JSX.Element {
           disabled={running}
           type="button"
         >
-          {running ? "Running eval…" : "Run Agent Eval"}
+          {running ? t("settings.runningEval") : t("settings.runAgentEval")}
         </button>
       </div>
       {report && (

@@ -213,4 +213,6 @@ export default {
     needsAuth: "perlu pengaturan",
     unavailable: "Daftar aplikasi terkelola tidak tersedia di build ini.",
   },
+  cliOnPath: "CLI di PATH",
+  scriptLabel: "Skrip:",
 } as const;

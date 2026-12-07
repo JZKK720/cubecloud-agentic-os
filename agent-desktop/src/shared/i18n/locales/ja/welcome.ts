@@ -103,4 +103,8 @@ export default {
     "キーが必要なランタイムが見つかりました。1つ選ぶとリモート接続フォームに事前入力されます。",
   authRequiredHint:
     "これらのランタイムには到達できますが、Agent Desktop が接続する前に API サーバーキーまたはゲートウェイトークンが必要です。",
+  wireHermesApi: "Hermes API を接続",
+  hermesViaSsh: "SSH 経由の Hermes",
+  ravenViaSsh: "SSH 経由の Raven",
+  wireRavenApi: "Raven (EverMind) を接続",
 } as const;

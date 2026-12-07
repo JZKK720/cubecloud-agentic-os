@@ -295,10 +295,10 @@ export const FileViewer = memo(function FileViewer({
             <div className="file-viewer-binary">
               <div className="file-viewer-binary-icon">📄</div>
               <div className="file-viewer-binary-text">
-                Binary file cannot be previewed
+                {t("chat.binaryNotPreviewable")}
               </div>
               <div className="file-viewer-binary-hint">
-                Click Open to view in default application
+                {t("chat.clickOpenToView")}
               </div>
             </div>
           ) : (

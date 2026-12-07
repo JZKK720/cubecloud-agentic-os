@@ -32,4 +32,7 @@ export default {
     operations: "維運",
   },
   approvals: "審批",
+  legalCurrentStatus: "目前狀態",
+  legalReplacementTrack: "正在進行的替換路線",
+  legalWorkingDocuments: "工作文件",
 } as const;

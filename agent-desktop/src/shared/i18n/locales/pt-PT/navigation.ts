@@ -32,4 +32,7 @@ export default {
     operations: "Operações",
   },
   approvals: "Aprovações",
+  legalCurrentStatus: "Estado atual",
+  legalReplacementTrack: "Via de substituição ativa",
+  legalWorkingDocuments: "Documentos de trabalho",
 } as const;

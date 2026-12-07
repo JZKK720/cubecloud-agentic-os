@@ -104,4 +104,8 @@ export default {
   connectSshPanelTitle: "透過 SSH 連線",
   connectSshSubtitleHermes:
     "透過 SSH 轉發現有的 {{runtime}} 閘道，無需直接公開已發佈的連接埠。",
+  wireHermesApi: "接入 Hermes API",
+  hermesViaSsh: "透過 SSH 連線 Hermes",
+  ravenViaSsh: "透過 SSH 連線 Raven",
+  wireRavenApi: "接入 Raven (EverMind)",
 } as const;

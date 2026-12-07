@@ -405,7 +405,7 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
 
           <div className="workspace-actions">
             <button className="btn btn-primary" onClick={handleChooseFolder}>
-              Choose project folder
+              {t("workspace.chooseProjectFolder")}
             </button>
             {cliStatus?.installed && (
               <button
@@ -414,8 +414,8 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
                 disabled={configuringHermes}
               >
                 {configuringHermes
-                  ? "Configuring Hermes..."
-                  : "Configure Hermes MCP"}
+                  ? t("workspace.configuringHermes")
+                  : t("workspace.configureHermesMcp")}
               </button>
             )}
             <button
@@ -430,13 +430,17 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
 
         <div className="workspace-card">
           <div className="workspace-card-header">
-            <h2>Project</h2>
+            <h2>{t("workspace.project")}</h2>
             <span className="workspace-subtle">
-              {projectStatus?.initialized ? "Indexed" : "Not indexed"}
+              {projectStatus?.initialized
+                ? t("workspace.indexed")
+                : t("workspace.notIndexed")}
             </span>
           </div>
 
-          <div className="workspace-path">{projectPath || "No folder selected yet."}</div>
+          <div className="workspace-path">
+            {projectPath || t("workspace.noFolderSelected")}
+          </div>
 
           {projectStatus?.initialized ? (
             <div className="workspace-stats">
@@ -444,57 +448,65 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
                 <span className="workspace-stat-value">
                   {formatNumber(projectStatus.fileCount)}
                 </span>
-                <span className="workspace-stat-label">Files</span>
+                <span className="workspace-stat-label">
+                  {t("workspace.files")}
+                </span>
               </div>
               <div className="workspace-stat">
                 <span className="workspace-stat-value">
                   {formatNumber(projectStatus.nodeCount)}
                 </span>
-                <span className="workspace-stat-label">Nodes</span>
+                <span className="workspace-stat-label">
+                  {t("workspace.nodes")}
+                </span>
               </div>
               <div className="workspace-stat">
                 <span className="workspace-stat-value">
                   {formatNumber(projectStatus.edgeCount)}
                 </span>
-                <span className="workspace-stat-label">Edges</span>
+                <span className="workspace-stat-label">
+                  {t("workspace.edges")}
+                </span>
               </div>
               <div className="workspace-stat">
                 <span className="workspace-stat-value">
                   {formatBytes(projectStatus.dbSizeBytes)}
                 </span>
-                <span className="workspace-stat-label">Index size</span>
+                <span className="workspace-stat-label">
+                  {t("workspace.indexSize")}
+                </span>
               </div>
             </div>
           ) : (
             <div className="workspace-empty-state">
               {projectPath
-                ? "This folder has not been indexed yet. Initialize CodeGraph to unlock context bundles."
-                : "Pick a repository folder to inspect and index locally."}
+                ? t("workspace.notIndexedYet")
+                : t("workspace.pickRepositoryFolder")}
             </div>
           )}
 
           <div className="workspace-row">
-            <span className="workspace-label">Backend</span>
+            <span className="workspace-label">{t("workspace.backend")}</span>
             <span className="workspace-value">
               {projectStatus?.backend || "node:sqlite"}
             </span>
           </div>
           <div className="workspace-row">
-            <span className="workspace-label">Journal</span>
+            <span className="workspace-label">{t("workspace.journal")}</span>
             <span className="workspace-value">
-              {projectStatus?.journalMode || "Pending"}
+              {projectStatus?.journalMode || t("workspace.pending")}
             </span>
           </div>
           <div className="workspace-row workspace-row-top">
-            <span className="workspace-label">Languages</span>
+            <span className="workspace-label">{t("workspace.languages")}</span>
             <span className="workspace-value workspace-language-list">
               {projectStatus?.languages?.length
                 ? projectStatus.languages.join(", ")
-                : "No index data yet"}
+                : t("workspace.noIndexDataYet")}
             </span>
           </div>
           <div className="workspace-row">
-            <span className="workspace-label">Pending changes</span>
+            <span className="workspace-label">{t("workspace.pendingChanges")}</span>
             <span className="workspace-value">
               {projectStatus
                 ? `${projectStatus.pendingChanges.added} added, ${projectStatus.pendingChanges.modified} modified, ${projectStatus.pendingChanges.removed} removed`
@@ -525,7 +537,9 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
               onClick={handleInit}
               disabled={!projectPath || !cliStatus?.installed || initializing}
             >
-              {initializing ? "Initializing index..." : "Initialize index"}
+              {initializing
+                ? t("workspace.initializingIndex")
+                : t("workspace.initializeIndex")}
             </button>
           </div>
         </div>
@@ -535,12 +549,12 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
         <div className="workspace-card-header">
           <h2>{t("common.workspace.contextBundle")}</h2>
           <span className="workspace-subtle">
-            Query the indexed graph for Hermes-ready context
+            {t("workspace.queryGraphSubtitle")}
           </span>
         </div>
 
         <label className="workspace-input-label" htmlFor="workspace-context-prompt">
-          What should CodeGraph summarize?
+          {t("workspace.whatToSummarize")}
         </label>
         <textarea
           id="workspace-context-prompt"
@@ -560,14 +574,16 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
               buildingContext
             }
           >
-            {buildingContext ? "Building context..." : "Build context bundle"}
+            {buildingContext
+              ? t("workspace.buildingContext")
+              : t("workspace.buildContextBundle")}
           </button>
           <button
             className="btn btn-secondary"
             onClick={handleUseInChat}
             disabled={!contextOutput.trim()}
           >
-            Use in Chat
+            {t("workspace.useInChat")}
           </button>
         </div>
 
@@ -585,7 +601,7 @@ function Workspace({ onOpenInChat }: WorkspaceProps): React.JSX.Element {
 
         <pre className="workspace-output">
           {contextOutput ||
-            "Context output will appear here after the project is indexed and you run a query."}
+            t("workspace.contextOutputPlaceholder")}
         </pre>
       </section>
     </div>

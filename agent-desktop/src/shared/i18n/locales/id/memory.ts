@@ -174,4 +174,12 @@ export default {
     chars: "karakter",
     lines: "baris",
   },
+  wikiIndexEntries: "Entri indeks",
+  wikiRawSources: "Sumber mentah",
+  wikiLogEntries: "Entri log",
+  wikiNoOperations: "Belum ada operasi yang tercatat.",
+  wikiNoMatchingPages: "Tidak ada halaman yang cocok.",
+  wikiKnowledgeBase: "Basis Pengetahuan",
+  wikiOperationLog: "Log operasi",
+  wikiShowConventions: "Tampilkan konvensi",
 } as const;

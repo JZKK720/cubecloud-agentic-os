@@ -209,4 +209,6 @@ export default {
         "Graphifyがインストールされていません。<code>uv tool install 'graphifyy[mcp]'</code>（Python 3.12+）でインストール。",
     },
   },
+  cliOnPath: "PATH 上の CLI",
+  scriptLabel: "スクリプト：",
 } as const;

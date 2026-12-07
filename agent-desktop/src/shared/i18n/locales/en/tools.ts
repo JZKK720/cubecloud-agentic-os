@@ -211,4 +211,6 @@ export default {
     needsAuth: "needs setup",
     unavailable: "The managed-app roster is not available in this build.",
   },
+  cliOnPath: "CLI on PATH",
+  scriptLabel: "Script:",
 } as const;

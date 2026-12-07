@@ -169,4 +169,12 @@ export default {
       "Execute uma síntese para ver a resposta da camada-cérebro.",
     citation: "cit.",
   },
+  wikiIndexEntries: "Entradas do índice",
+  wikiRawSources: "Fontes brutas",
+  wikiLogEntries: "Entradas do log",
+  wikiNoOperations: "Nenhuma operação registrada ainda.",
+  wikiNoMatchingPages: "Nenhuma página correspondente.",
+  wikiKnowledgeBase: "Base de conhecimento",
+  wikiOperationLog: "Registro de operações",
+  wikiShowConventions: "Mostrar convenções",
 } as const;

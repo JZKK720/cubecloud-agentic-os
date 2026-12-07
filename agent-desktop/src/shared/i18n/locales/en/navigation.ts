@@ -32,4 +32,7 @@ export default {
     runtime: "Runtime & tools",
     operations: "Operations",
   },
+  legalCurrentStatus: "Current status",
+  legalReplacementTrack: "Active replacement track",
+  legalWorkingDocuments: "Working documents",
 } as const;

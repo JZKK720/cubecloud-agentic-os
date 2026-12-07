@@ -78,4 +78,5 @@ export default {
     openPanel: "Open copyright and license panel",
     licensingLink: "Licensing",
   },
+  saveImage: "Save image",
 } as const;

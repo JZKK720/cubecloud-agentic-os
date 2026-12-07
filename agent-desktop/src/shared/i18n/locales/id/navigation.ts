@@ -32,4 +32,7 @@ export default {
     operations: "Operasi",
   },
   approvals: "Persetujuan",
+  legalCurrentStatus: "Status saat ini",
+  legalReplacementTrack: "Jalur penggantian aktif",
+  legalWorkingDocuments: "Dokumen kerja",
 } as const;

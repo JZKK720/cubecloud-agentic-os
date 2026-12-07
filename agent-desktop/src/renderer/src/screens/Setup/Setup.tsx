@@ -320,7 +320,7 @@ function Setup({
                       className="btn btn-secondary btn-sm"
                       onClick={() => setOauthModal(oauthProvider)}
                     >
-                      Sign in
+                      {t("setup.signIn")}
                     </button>
                   )}
                   {selectable && (
@@ -356,7 +356,7 @@ function Setup({
         <p className="setup-section-copy">{t("setup.addOnRuntimesCopy")}</p>
       </div>
 
-      <label className="setup-label">Local runtimes</label>
+      <label className="setup-label">{t("setup.localRuntimesLabel")}</label>
       <div className="setup-local-presets">
         {localRuntimePresets.map((preset) => (
           <button
@@ -370,7 +370,7 @@ function Setup({
       </div>
 
       <label className="setup-label setup-label--spaced-sm">
-        Hosted OpenAI-compatible runtimes
+        {t("setup.hostedRuntimesLabel")}
       </label>
       <div className="setup-local-presets">
         {hostedRuntimePresets.map((preset) => (

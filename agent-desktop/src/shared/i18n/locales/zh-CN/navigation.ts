@@ -32,4 +32,7 @@ export default {
     operations: "运维",
   },
   approvals: "审批",
+  legalCurrentStatus: "当前状态",
+  legalReplacementTrack: "正在进行的替换路线",
+  legalWorkingDocuments: "工作文档",
 } as const;

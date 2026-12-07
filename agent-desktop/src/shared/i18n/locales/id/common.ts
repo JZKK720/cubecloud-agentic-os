@@ -71,4 +71,5 @@ export default {
     openPanel: "Buka panel copyright dan lisensi",
     licensingLink: "Lisensi",
   },
+  saveImage: "Simpan gambar",
 } as const;

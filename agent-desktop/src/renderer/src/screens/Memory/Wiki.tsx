@@ -36,7 +36,7 @@ interface WikiPage {
  * editor for the agent's wiki entries.
  */
 export function Wiki({ profile }: WikiProps): React.JSX.Element {
-  const { t: _t } = useI18n();
+  const { t } = useI18n();
   const [status, setStatus] = useState<WikiStatus | null>(null);
   const [index, setIndex] = useState<WikiIndex | null>(null);
   const [log, setLog] = useState<WikiLog | null>(null);
@@ -181,7 +181,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
       <div className="wiki-header">
         <div>
           <h3 className="wiki-section-title">
-            <BookOpen size={14} /> Knowledge Base
+            <BookOpen size={14} /> {t("memory.wikiKnowledgeBase")}
           </h3>
           <p className="wiki-subtitle">
             Karpathy-pattern 3-layer memory: raw sources, agent-maintained
@@ -198,7 +198,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
 
       {wikiNotSetUp ? (
         <div className="wiki-empty-state">
-          <h4>{_t("memory.wiki.setUpYourKnowledgeBase")}</h4>
+          <h4>{t("memory.wiki.setUpYourKnowledgeBase")}</h4>
           <p>
             Bootstrap creates the directory tree, an empty
             <code> index.md</code>, a <code>log.md</code>, and a
@@ -223,19 +223,19 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
         <>
           <div className="wiki-stats-grid">
             <div className="wiki-stat-card">
-              <div className="wiki-stat-label">Index entries</div>
+              <div className="wiki-stat-label">{t("memory.wikiIndexEntries")}</div>
               <div className="wiki-stat-value">
                 {index?.entryCount ?? 0}
               </div>
             </div>
             <div className="wiki-stat-card">
-              <div className="wiki-stat-label">Raw sources</div>
+              <div className="wiki-stat-label">{t("memory.wikiRawSources")}</div>
               <div className="wiki-stat-value">
                 {sources?.total ?? 0}
               </div>
             </div>
             <div className="wiki-stat-card">
-              <div className="wiki-stat-label">Log entries</div>
+              <div className="wiki-stat-label">{t("memory.wikiLogEntries")}</div>
               <div className="wiki-stat-value">{logEntries.length}</div>
             </div>
             <div className="wiki-stat-card">
@@ -258,7 +258,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
                   <button
                     className="btn btn-secondary btn-sm"
                     onClick={handleEditOpen}
-                    title={_t("memory.wiki.editThisPage")}
+                    title={t("memory.wiki.editThisPage")}
                   >
                     <Edit3 size={13} />
                     Edit
@@ -322,7 +322,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
 
               <div className="wiki-pane">
                 <h4 className="wiki-pane-title">
-                  <Database size={14} /> Raw sources
+                  <Database size={14} /> {t("memory.wikiRawSources")}
                 </h4>
                 {sources && sources.items.length > 0 ? (
                   <ul className="wiki-catalog">
@@ -353,7 +353,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
 
               <div className="wiki-pane">
                 <h4 className="wiki-pane-title">
-                  <GitBranch size={14} /> Operation log
+                  <GitBranch size={14} /> {t("memory.wikiOperationLog")}
                 </h4>
                 {recent.length > 0 ? (
                   <ul className="wiki-log">
@@ -368,7 +368,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
                     ))}
                   </ul>
                 ) : (
-                  <p className="wiki-empty-text">No operations logged yet.</p>
+                  <p className="wiki-empty-text">{t("memory.wikiNoOperations")}</p>
                 )}
               </div>
 
@@ -377,7 +377,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
                 {schema.exists ? (
                   <details>
                     <summary className="wiki-schema-toggle">
-                      Show conventions
+                      {t("memory.wikiShowConventions")}
                     </summary>
                     <AgentMarkdown>{schema.content}</AgentMarkdown>
                   </details>
@@ -461,7 +461,7 @@ interface KnowledgeSearchResult {
 }
 
 function KnowledgePane({ profile }: { profile?: string }): React.JSX.Element {
-  const { t: _t } = useI18n();
+  const { t } = useI18n();
   const [list, setList] = useState<KnowledgeListItem[]>([]);
   const [sources, setSources] = useState<KnowledgeSourceItem[]>([]);
   const [filter, setFilter] = useState<string>("");
@@ -621,7 +621,7 @@ function KnowledgePane({ profile }: { profile?: string }): React.JSX.Element {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         >
-          <option value="">{_t("memory.wiki.allTypes")}</option>
+          <option value="">{t("memory.wiki.allTypes")}</option>
           {types.map((ty) => (
             <option key={ty} value={ty}>
               {ty}
@@ -737,7 +737,7 @@ function KnowledgePane({ profile }: { profile?: string }): React.JSX.Element {
               ))}
             </ul>
           ) : (
-            <p className="wiki-empty-text">No matching pages.</p>
+            <p className="wiki-empty-text">{t("memory.wikiNoMatchingPages")}</p>
           )}
         </div>
       ) : open ? (

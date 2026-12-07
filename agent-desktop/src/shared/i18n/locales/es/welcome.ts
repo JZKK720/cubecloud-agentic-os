@@ -103,4 +103,8 @@ export default {
   connectSshPanelTitle: "Conectar por SSH",
   connectSshSubtitleHermes:
     "Reenvía una pasarela de {{runtime}} existente por SSH sin exponer el puerto publicado directamente.",
+  wireHermesApi: "Conectar la API de Hermes",
+  hermesViaSsh: "Hermes por SSH",
+  ravenViaSsh: "Raven por SSH",
+  wireRavenApi: "Conectar Raven (EverMind)",
 } as const;
