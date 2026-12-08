@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Cubecloud Foundry">
+  <path d="M50.0,20.0 L83.0,39.0 L50.0,58.0 L17.0,39.0 Z" fill="#8FBCFF"/>
+  <path d="M50.0,58.0 L17.0,39.0 L17.0,76.0 L50.0,95.0 Z" fill="#4C8DFF"/>
+  <path d="M50.0,58.0 L83.0,39.0 L83.0,76.0 L50.0,95.0 Z" fill="#2E5DB8"/>
+  <defs><linearGradient id="m-ember-d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD166"/><stop offset="1" stop-color="#FF9F2E"/></linearGradient></defs>
+  <path d="M50.000,1.200 L48.975,9.321 L44.000,10.500 L48.975,11.679 L50.000,19.800 L51.025,11.679 L56.000,10.500 L51.025,9.321 Z" fill="url(#m-ember-d)"/>
+</svg>

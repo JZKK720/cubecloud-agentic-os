@@ -174,9 +174,12 @@
 
 .cc-sidenav-mark {
   display: block;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  /* The mark is a square 1:1 asset; keep it square and object-fit it so the
+     flex parent cannot stretch it to a non-square box. */
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 8px;
 }
 
 /* The heading row gets a fixed 28px icon + sub-pixel text metrics that clip

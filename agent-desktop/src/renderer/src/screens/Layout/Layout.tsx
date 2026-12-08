@@ -11,7 +11,7 @@ import {
   type DbHistoryItem,
 } from "../Chat/sessionHistory";
 import VerifyWarningBanner from "../../components/VerifyWarningBanner";
-import cubecloudMark from "../../assets/cubecloud-mark.svg";
+import cubecloudMark from "../../assets/cubecloud-mark-ondark.svg";
 import {
   ChatBubble,
   Clock,
@@ -448,8 +448,8 @@ function Layout({
               src={cubecloudMark}
               className="cc-sidenav-mark"
               alt=""
-              width={28}
-              height={28}
+              width={32}
+              height={32}
             />
           }
           heading="Cubecloud"
