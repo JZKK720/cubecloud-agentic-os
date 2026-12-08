@@ -1681,9 +1681,21 @@ function setupIPC(): void {
     stopGateway(true);
     return true;
   });
-  ipcMain.handle("gateway-status", () => {
+  ipcMain.handle("gateway-status", async () => {
     const conn = getConnectionConfig();
     if (conn.mode === "ssh" && conn.ssh?.host) return sshGatewayStatus(conn.ssh);
+    if (conn.mode === "remote" && conn.remoteUrl?.trim()) {
+      // Remote mode has no local gateway process; probe the configured
+      // endpoint instead of falling back to the local PID/image check,
+      // which always reported "stopped" and made a reachable remote
+      // runtime look unreachable.
+      const diagnostic = await diagnoseRemoteConnection(
+        conn.remoteUrl,
+        conn.gatewayRuntimePreset,
+        conn.apiKey?.trim() || undefined,
+      );
+      return diagnostic.ok;
+    }
     return isGatewayRunning();
   });
 
