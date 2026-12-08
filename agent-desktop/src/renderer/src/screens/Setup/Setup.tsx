@@ -491,7 +491,7 @@ function Setup({
               {t("setup.customApiKeyHint")}
             </div>
             <div className="setup-form-storage-note">
-              Stored in your Hermes profile on this machine.
+              {t("setup.storedInProfile")}
             </div>
           </>
         ) : provider.needsKey ? (
@@ -530,7 +530,7 @@ function Setup({
             </button>
 
             <div className="setup-form-storage-note">
-              Stored in your Hermes profile on this machine.
+              {t("setup.storedInProfile")}
             </div>
           </>
         ) : (
@@ -539,7 +539,7 @@ function Setup({
               {t("setup.noApiKeyRequired", { provider: t(provider.name) })}
             </div>
             <div className="setup-form-storage-note">
-              Stored in your Hermes profile on this machine.
+              {t("setup.storedInProfile")}
             </div>
           </>
         )}

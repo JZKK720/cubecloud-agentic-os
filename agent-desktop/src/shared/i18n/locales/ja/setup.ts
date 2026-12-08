@@ -73,4 +73,5 @@ export default {
   hostedRuntimes: "ホスト型の OpenAI 互換ランタイム",
   localRuntimesLabel: "ローカルランタイム",
   hostedRuntimesLabel: "ホスト型の OpenAI 互換ランタイム",
+  storedInProfile: "このマシンの Hermes プロファイルに保存されます。",
 } as const;

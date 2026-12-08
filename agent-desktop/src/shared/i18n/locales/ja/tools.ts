@@ -64,7 +64,7 @@ export default {
   file_to_markdown: {
     label: "ファイルをMarkdownに",
     description:
-      "Convert dropped files (PDF, DOCX, PPTX, image, HTML, ...) to clean Markdown for the agent to ingest.",
+      "ドロップされたファイル（PDF、DOCX、PPTX、画像、HTML など）をクリーな Markdown に変換し、エージェントに取り込めます。",
   },
   mcpServers: "MCP サーバ",
   workspace: {
@@ -164,7 +164,7 @@ export default {
       subtitle:
         "Chrome DevTools Protocol経由のLLM駆動ブラウザ自動化。エージェントがページを開き、クリック、入力、フォーム入力、データ抽出、WebサイトのQAテストを行います。browser-harnessは軽量CDPコネクタ、browser-useはエージェントの脳です。",
       installed: "インストール済み",
-      doctorOk: " — doctor: OK",
+      "doctorOk": "— doctor: 正常",
       doctorIssues: " — doctor: 問題あり",
       doctorNotRun: " — doctor: 未実行",
       hint: 'browser-useをMCPサーバーとして追加: MCP画面で「browser-use」を検索。設定でBU_CDP_URLを設定してChromeにCDPで接続。',
@@ -211,4 +211,9 @@ export default {
   },
   cliOnPath: "PATH 上の CLI",
   scriptLabel: "スクリプト：",
+  last30DaysTitle: "Last 30 Days（リサーチエンジン）",
+  last30DaysSubtitle: "AIエージェント主導のリサーチエンジン。過去30日間にあらゆるトピックについて人々が語っている内容を集約し、エンゲージメントでスコア付けします。pip 依存ゼロ、Python 3.12+ 標準ライブラリのみ。ソース: Reddit、HN、YouTube、GitHub、Polymarket、arXiv、Digg、StockTwits - すべてキー不要。",
+  aiWorkspaceTitle: "AI ワークスペース（cubecloud-agent）",
+  hermesApiRemote: "Hermes API（リモート）",
+  last30DaysNotInstalled: "Last 30 Days は未インストールです。リポジトリを .agents/skills/last30days/ にクローンするか、pip でインストールしてください。主要なソースに API キーは不要です。",
 } as const;

@@ -4548,21 +4548,67 @@ select:focus-visible {
   margin-bottom: 4px;
 }
 
-.settings-gateway-hero {
+.settings-page-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
+  align-items: flex-end;
+  gap: 32px;
   margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
 }
 
-.settings-gateway-kicker {
+.settings-page-head-main {
+  min-width: 0;
+}
+
+.settings-page-head-main .settings-header {
   margin-bottom: 6px;
-  font-size: 11px;
+}
+
+.settings-page-head-meta {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.settings-page-head-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-page-head-meta-item dt {
+  margin: 0;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent-text);
+  color: var(--text-muted);
+}
+
+.settings-page-head-meta-item dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-page-head-value.on {
+  color: var(--success);
+}
+
+.settings-page-head-value.off {
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .settings-page-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  }
 }
 
 .settings-gateway-summary {
@@ -4570,22 +4616,6 @@ select:focus-visible {
   max-width: 720px;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.settings-gateway-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.settings-gateway-badge {
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  font-size: 12px;
-  font-weight: 600;
   color: var(--text-secondary);
 }
 
@@ -4810,11 +4840,56 @@ select:focus-visible {
   margin-top: 6px;
 }
 
-@media (max-width: 900px) {
-  .settings-gateway-hero {
-    flex-direction: column;
-  }
+/* Read-only preview pill shown next to a section title. The surface it
+   marks is not wired for writes; it must never read as a control. */
+.settings-preview-badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
 }
+
+/* Plain key/value rows - no card, no toggle. Used where a section lists
+   things configured elsewhere. */
+.settings-plain-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-plain-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-plain-list li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-plain-list-key {
+  font-size: 13px;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.settings-plain-list-val {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
 
 /* Theme select in settings */
 .settings-theme-options {
@@ -7698,6 +7773,9 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  /* Fill the pane so a short (or empty) server list does not leave the
+     lower half of the screen blank. */
+  min-height: 100%;
 }
 
 .mcp-loading {
@@ -7766,6 +7844,11 @@ select:focus-visible {
 }
 
 .mcp-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   padding: 32px;
   border-radius: var(--radius-md);
   border: 1px dashed var(--border-bright);
@@ -13392,15 +13475,13 @@ select:focus-visible {
   flex-direction: column;
   gap: var(--space-6);
   width: 100%;
-  max-width: var(--panel-max);
   min-width: 0;
-  /* design.md §4: screen content caps at --panel-max and LEFT-aligns under
-     the title. `align-self: flex-start` inside the column keeps the column
-     at the cap, but it also collapsed the column's HEIGHT to its content,
-     so the page ended mid-screen. min-height restores the full column
-     without changing the left-aligned column behaviour. */
+  /* Content fills the pane and LEFT-aligns under the title; it does not
+     centre horizontally. justify-content centres the column's children
+     vertically, so a short Home on a tall window is not marooned at the
+     top with a dead half-page under it. */
   min-height: 100%;
-  align-self: flex-start;
+  justify-content: center;
 }
 
 .runtime-hub-header {

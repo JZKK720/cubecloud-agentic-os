@@ -35,4 +35,5 @@ export default {
   legalCurrentStatus: "Status saat ini",
   legalReplacementTrack: "Jalur penggantian aktif",
   legalWorkingDocuments: "Dokumen kerja",
+  legalCallout: "LICENSE di root saat ini masih mengatur kode yang diwarisi. Jalan keluarnya adalah penggantian per jalur, bukan penggantian label.",
 } as const;

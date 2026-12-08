@@ -127,4 +127,5 @@ export default {
   hermesViaSsh: "Hermes via SSH",
   ravenViaSsh: "Raven via SSH",
   wireRavenApi: "Wire Raven (EverMind)",
+  pickRuntimeToWire: "Pick the runtime you want to wire, then fill its host and auth fields on the next panel.",
 } as const;

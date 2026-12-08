@@ -29,7 +29,7 @@ export default {
   // V2.10.61 — 改写以去掉“下方” Docker 切换的虚假承诺（该面
   // 板实际上没有在 Welcome.tsx 中渲染）。Docker Desktop 挂接面
   // 板是干净的 V2.10.62 候选；在此之前，通道选择器告诉用户真
-  lanePickerHint: "Pick the lane your gateway speaks.",
+  lanePickerHint: "选择你的网关所使用的通道。",
   connectSshPanelTitle: "通过 SSH 隧道接入远程网关",
   connectSshSubtitleHermes:
     "当 {{runtime}} 网关需要保持私有、仅通过 Agent Desktop 的隧道可达时，使用 SSH。",
@@ -39,7 +39,7 @@ export default {
   sshPort: "SSH 端口",
   sshPortPlaceholder: "22",
   sshUsername: "用户名",
-  sshUsernamePlaceholder: "user",
+  "sshUsernamePlaceholder": "user",
   sshKeyPath: "私钥路径",
   sshKeyPathPlaceholder: "~/.ssh/id_rsa",
   sshKeyPathNote: "（可选 — 默认为 ~/.ssh/id_rsa）",
@@ -69,7 +69,7 @@ export default {
   errorHostAndUsernameRequiredNoPeriod: "请填写主机和用户名",
   remoteServerUrl: "服务器 URL",
   remoteApiKey: "API 密钥（可选）",
-  remoteApiKeyPlaceholder: "Bearer token (API_SERVER_KEY)",
+  remoteApiKeyPlaceholder: "Bearer 令牌 (API_SERVER_KEY)",
   testingConnection: "测试连接中...",
   connect: "连接",
   remoteHint:
@@ -113,4 +113,5 @@ export default {
   hermesViaSsh: "通过 SSH 连接 Hermes",
   ravenViaSsh: "通过 SSH 连接 Raven",
   wireRavenApi: "接入 Raven (EverMind)",
+  pickRuntimeToWire: "选择你要接入的运行时，然后在下一面板填写主机与认证字段。",
 } as const;

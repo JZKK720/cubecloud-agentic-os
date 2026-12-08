@@ -13,7 +13,7 @@ export default {
   installLaneUnixShell: "WSL / macOS / Linux",
   recheck: "インストールしました — 再チェック",
   installSizeHint: "必要なコンポーネント（約 2 GB）をインストールします",
-  lanePickerHint: "Pick the lane your gateway speaks.",
+  lanePickerHint: "ゲートウェイが話すレーンを選択してください。",
   copyInstallCommand: "インストールコマンドをコピー",
   dividerOr: "または",
   connectRemote: "リモートランタイムに接続",
@@ -69,7 +69,7 @@ export default {
   sshPort: "SSH ポート",
   sshPortPlaceholder: "22",
   sshUsername: "ユーザー名",
-  sshUsernamePlaceholder: "user",
+  "sshUsernamePlaceholder": "user",
   sshKeyPath: "秘密鍵のパス",
   sshKeyPathPlaceholder: "~/.ssh/id_rsa",
   sshKeyPathNote: "（任意 — デフォルトは ~/.ssh/id_rsa）",
@@ -107,4 +107,5 @@ export default {
   hermesViaSsh: "SSH 経由の Hermes",
   ravenViaSsh: "SSH 経由の Raven",
   wireRavenApi: "Raven (EverMind) を接続",
+  pickRuntimeToWire: "接続するランタイムを選び、次のパネルでホストと認証情報を入力します。",
 } as const;

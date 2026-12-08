@@ -120,4 +120,5 @@ export default {
   generatingSpeech: "Menghasilkan suara…",
   binaryNotPreviewable: "Berkas biner tidak dapat dipratinjau",
   clickOpenToView: "Klik Buka untuk melihat di aplikasi bawaan",
+  tableBlockInvalid: "Blok tabel tidak dapat dibaca (JSON tidak valid).",
 } as const;

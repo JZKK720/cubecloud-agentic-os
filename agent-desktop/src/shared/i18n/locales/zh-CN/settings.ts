@@ -231,4 +231,13 @@ export default {
   sshTunnelMode: "SSH 隧道",
   runningEval: "正在运行评测…",
   sessionHistoryDisabledHint: "没有 API 服务密钥，网关无法认证会话续接请求。消息仍会发送，但对话历史不会在重启后保留。",
+  carefulFirstFound: "找到的第一个破坏性命令：",
+  carefulCheck: "检查",
+  carefulFind: "查找",
+  last30DaysTitle: "Last 30 Days（研究引擎）",
+  aiWorkspaceTitle: "AI 工作区（cubecloud-agent）",
+  hermesApiRemote: "Hermes API（远程）",
+  carefulGuardHint: "V2 步骤 9 —— 将 shell 命令与破坏性模式列表比对。主要使用场景是 Plans 调度流程：当正文包含破坏性命令时会显示 warn 提示。此面板用于临时测试匹配器。",
+  "orchestratorHint": "Hermes 仍是默认的编排器。可在此处提供可选运行时与桥接，而无需恢复已下线的 Office 界面。",
+  quickWireHint: "选择一个预设以自动选定模式与运行时通道。然后设置主机地址与令牌，进行测试并保存。",
 } as const;

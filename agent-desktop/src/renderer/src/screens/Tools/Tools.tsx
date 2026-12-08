@@ -900,15 +900,10 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
           <h3 className="tools-agent-reach-title">
-            Last 30 Days (Research Engine)
+            {t("tools.last30DaysTitle")}
           </h3>
         </div>
-        <p className="tools-agent-reach-subtitle">
-          AI-agent-led research engine that aggregates what people are saying
-          about any topic across the last 30 days, scored by engagement. Zero
-          pip dependencies, Python 3.12+ stdlib only. Sources: Reddit, HN,
-          YouTube, GitHub, Polymarket, arXiv, Digg, StockTwits — all keyless.
-        </p>
+        <p className="tools-agent-reach-subtitle">{t("tools.last30DaysSubtitle")}</p>
         {last30days?.found ? (
           <div className="tools-agent-reach-status">
             <span className="tools-agent-reach-installed">
@@ -928,9 +923,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
           </div>
         ) : last30days ? (
           <div className="tools-agent-reach-not-installed">
-            Last 30 Days is not installed. Clone the repo into
-            <code> .agents/skills/last30days/ </code>
-            or install via pip. Zero API keys needed for core sources.
+            {t("tools.last30DaysNotInstalled")}
           </div>
         ) : null}
       </div>
@@ -982,7 +975,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       <div className="tools-agent-reach">
         <div className="tools-agent-reach-header">
           <h3 className="tools-agent-reach-title">
-            AI Workspace (cubecloud-agent)
+            {t("tools.aiWorkspaceTitle")}
           </h3>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {workspaceSupervisor?.running ? (

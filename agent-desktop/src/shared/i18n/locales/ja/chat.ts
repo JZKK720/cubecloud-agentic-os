@@ -118,4 +118,5 @@ export default {
   generatingSpeech: "音声を生成中…",
   binaryNotPreviewable: "バイナリファイルはプレビューできません",
   clickOpenToView: "「開く」をクリックして既定のアプリケーションで表示",
+  tableBlockInvalid: "テーブルブロックを読み取れませんでした（JSON が無効です）。",
 } as const;

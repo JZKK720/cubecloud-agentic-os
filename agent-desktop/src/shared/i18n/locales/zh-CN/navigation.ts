@@ -35,4 +35,5 @@ export default {
   legalCurrentStatus: "当前状态",
   legalReplacementTrack: "正在进行的替换路线",
   legalWorkingDocuments: "工作文档",
+  legalCallout: "当前根目录的 LICENSE 仍管辖继承而来的代码。出路是逐路径替换，而非改写标签。",
 } as const;

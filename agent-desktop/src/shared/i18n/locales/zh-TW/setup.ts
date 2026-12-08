@@ -41,7 +41,7 @@ export default {
   noKeyHint: "還沒有 Key？點此取得",
   continue: "繼續",
   saving: "儲存中...",
-  apiKeyLabel: "{{provider}} API Key",
+  apiKeyLabel: "{{provider}} API 金鑰",
   noApiKeyRequired:
     "{{provider}} 不需要 API Key。Hermes 會使用你本機的 CLI / OAuth 設定。",
   localNoKeyNeeded: "無需 API Key",
@@ -72,4 +72,5 @@ export default {
   hostedRuntimes: "託管的 OpenAI 相容執行階段",
   localRuntimesLabel: "本機執行階段",
   hostedRuntimesLabel: "託管的 OpenAI 相容執行階段",
+  storedInProfile: "保存在本機的 Hermes 設定檔中。",
 } as const;

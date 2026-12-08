@@ -526,6 +526,7 @@ import {
   sshReadLogs,
   sshGetPlatformEnabled,
   sshSetPlatformEnabled,
+  isSshSupportedPlatform,
   sshListCachedSessions,
   sshRunDoctor,
   sshListModels,
@@ -1696,17 +1697,20 @@ function setupIPC(): void {
   ipcMain.handle(
     "set-platform-enabled",
     async (_event, platform: string, enabled: boolean, profile?: string) => {
-      // Refuse platforms the desktop cannot actually toggle. `setPlatformEnabled`
-      // returns early (silently) for anything not in PLATFORM_RULES, but this
-      // handler used to return `true` anyway — so the Gateway UI's IM cards
-      // (Feishu / DingTalk / WeCom, which are NOT in PLATFORM_RULES) showed an
-      // optimistic "on" state that was never persisted, with no error.
-      if (!isSupportedPlatform(platform)) return false;
+      // The desktop persists only platforms its local writer understands
+      // (PLATFORM_RULES). The SSH path can toggle any lane its
+      // SSH_SUPPORTED_PLATFORMS list covers — including Feishu / DingTalk /
+      // WeCom — because the remote config is an ordinary YAML file on the
+      // Hermes host. Gate on the path we are about to take, not on the local
+      // list alone.
       const conn = getConnectionConfig();
-      if (conn.mode === "ssh" && conn.ssh?.host) {
-        await sshSetPlatformEnabled(conn.ssh, platform, enabled, profile);
+      const overSsh = conn.mode === "ssh" && Boolean(conn.ssh?.host);
+      if (overSsh) {
+        if (!isSshSupportedPlatform(platform)) return false;
+        await sshSetPlatformEnabled(conn.ssh!, platform, enabled, profile);
         return true;
       }
+      if (!isSupportedPlatform(platform)) return false;
       setPlatformEnabled(platform, enabled, profile);
       // Restart gateway so it picks up the new platform config
       if (isGatewayRunning()) {

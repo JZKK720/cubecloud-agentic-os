@@ -1984,3 +1984,9 @@ export async function sshUpdateModel(
   await sshSaveModels(config, models);
   return true;
 }
+
+/** Platforms whose enablement the SSH path can read and write. */
+export function isSshSupportedPlatform(platform: string): boolean {
+  return SSH_SUPPORTED_PLATFORMS.includes(platform);
+}
+

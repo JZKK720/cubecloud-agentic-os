@@ -11,7 +11,7 @@ export default {
   recheck: "Saya sudah menginstalnya - periksa lagi",
   switchToLocal: "Beralih ke mode lokal",
   installSizeHint: "Ini akan menginstal komponen yang diperlukan (~2 GB)",
-  lanePickerHint: "Pick the lane your gateway speaks.",
+  lanePickerHint: "Pilih jalur yang dipakai gateway Anda.",
   copyInstallCommand: "Salin perintah instalasi",
   dividerOr: "atau",
   installLaneWindowsShell: "Windows PowerShell",
@@ -25,7 +25,7 @@ export default {
     "Masukkan URL server API yang kompatibel dengan Cubecloud.",
   remoteServerUrl: "URL Server",
   remoteApiKey: "API Key (opsional)",
-  remoteApiKeyPlaceholder: "Bearer token (API_SERVER_KEY)",
+  "remoteApiKeyPlaceholder": "Token Bearer (API_SERVER_KEY)",
   testingConnection: "Menguji",
   connect: "Hubungkan",
   remoteHint:
@@ -68,7 +68,7 @@ export default {
   sshPort: "Port SSH",
   sshPortPlaceholder: "22",
   sshUsername: "Nama Pengguna",
-  sshUsernamePlaceholder: "user",
+  "sshUsernamePlaceholder": "user",
   sshKeyPath: "Path Kunci Privat",
   sshKeyPathPlaceholder: "~/.ssh/id_rsa",
   sshKeyPathNote: "(opsional — default ke ~/.ssh/id_rsa)",
@@ -106,4 +106,5 @@ export default {
   hermesViaSsh: "Hermes melalui SSH",
   ravenViaSsh: "Raven melalui SSH",
   wireRavenApi: "Hubungkan Raven (EverMind)",
+  pickRuntimeToWire: "Pilih runtime yang ingin Anda sambungkan, lalu isi kolom host dan autentikasinya di panel berikutnya.",
 } as const;

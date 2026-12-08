@@ -213,4 +213,9 @@ export default {
   },
   cliOnPath: "CLI on PATH",
   scriptLabel: "Script:",
+  last30DaysTitle: "Last 30 Days (Research Engine)",
+  last30DaysSubtitle: "AI-agent-led research engine that aggregates what people are saying about any topic across the last 30 days, scored by engagement. Zero pip dependencies, Python 3.12+ stdlib only. Sources: Reddit, HN, YouTube, GitHub, Polymarket, arXiv, Digg, StockTwits - all keyless.",
+  aiWorkspaceTitle: "AI Workspace (cubecloud-agent)",
+  hermesApiRemote: "Hermes API (remote)",
+  last30DaysNotInstalled: "Last 30 Days is not installed. Clone the repo into .agents/skills/last30days/ or install via pip. Zero API keys needed for core sources.",
 } as const;

@@ -120,4 +120,5 @@ export default {
   hideWorktree: "Ocultar explorador de ficheiros",
   binaryNotPreviewable: "Não é possível pré-visualizar o ficheiro binário",
   clickOpenToView: "Clique em Abrir para ver na aplicação predefinida",
+  tableBlockInvalid: "Não foi possível ler o bloco de tabela (JSON inválido).",
 } as const;

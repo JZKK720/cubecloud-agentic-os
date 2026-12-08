@@ -1,5 +1,6 @@
 export default {
   title: "網關",
+    toggleUnsupported: "該平台在 Hermes 中設定,桌面端無法切換。",
   messagingGateway: "訊息網關",
   platforms: "平台",
   status: "狀態",
@@ -19,9 +20,14 @@ export default {
     "受支援的橋接在您主動啟用前保持停用。僅啟用此機器應暴露的供應商與訊息通道。",
   platformsEnabled: "{{enabled}}/{{total}} 個平台已啟用",
   imChannels: {
-    title: "IM 管道",
+    title: "IM 頻道",
     summary:
-      "將智慧型代理人連接到企業 IM 平台。IM 客戶端的訊息會路由到活躍的執行階段；回覆會發送回對話中。",
+      "飛書、釘釘、企業微信是規劃中的網關通道，目前尚未接入本桌面。請在 Hermes 中配置；此面板僅為唯讀預覽。",
+    previewBadge: "預覽",
+    managedByHermes: "由 Hermes 管理",
+    feishu: "飛書 / Lark",
+    dingtalk: "釘釘",
+    wecom: "企業微信",
   },
   group: {
     messaging: "即時通訊",

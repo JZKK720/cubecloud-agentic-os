@@ -1,5 +1,6 @@
 export default {
   title: "Gateway",
+    toggleUnsupported: "Esta plataforma é configurada no Hermes; o ambiente de trabalho não consegue alterná-la.",
   messagingGateway: "Gateway de Mensagens",
   platforms: "Plataformas",
   status: "Estado",
@@ -19,9 +20,14 @@ export default {
     "As pontes compatíveis permanecem desativadas até optar por ativá-las. Ative apenas os fornecedores e as faixas de mensagens que esta máquina deve expor.",
   platformsEnabled: "{{enabled}}/{{total}} plataformas ativadas",
   imChannels: {
-    title: "Canais de IM",
+    title: "Canais IM",
     summary:
-      "Ligue o agente a plataformas de IM empresariais. As mensagens dos clientes de IM são encaminhadas para o runtime ativo; as respostas são enviadas de volta à conversa.",
+      "Feishu, DingTalk e WeCom são canais de gateway planeados. Ainda não estão ligados a este desktop. Configure-os no Hermes; este painel é uma pré-visualização só de leitura.",
+    previewBadge: "Pré-visualização",
+    managedByHermes: "Gerido no Hermes",
+    feishu: "Feishu (Lark)",
+    dingtalk: "DingTalk",
+    wecom: "WeCom",
   },
   group: {
     messaging: "Mensagens",
@@ -60,4 +66,5 @@ export default {
     empty:
       "Não foram detetados runtimes em Docker. Instale o Docker Desktop ou inicie um contentor emparelhado.",
     scannedAt: "Última análise {{value}}",
-  },} as const;
+  },
+} as const;

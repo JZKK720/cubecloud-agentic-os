@@ -1,5 +1,6 @@
 export default {
   title: "ゲートウェイ",
+    toggleUnsupported: "このプラットフォームは Hermes 側で設定します。デスクトップからは切り替えできません。",
   messagingGateway: "メッセージングゲートウェイ",
   platforms: "プラットフォーム",
   status: "ステータス",
@@ -20,9 +21,14 @@ export default {
     "対応ブリッジはオプトインするまで無効のままです。このマシンが公開すべきプロバイダーとメッセージングレーンのみを有効化してください。",
   platformsEnabled: "{{enabled}}/{{total}} 件のプラットフォームが有効",
   imChannels: {
-    title: "IMチャネル",
+    title: "IM チャンネル",
     summary:
-      "エージェントをエンタープライズIMプラットフォームに接続します。IMクライアントからのメッセージはアクティブなランタイムにルーティングされ、返信が会話に送り返されます。",
+      "Feishu、DingTalk、WeCom は計画中のゲートウェイ経路です。まだこのデスクトップには接続されていません。Hermes で設定してください。このパネルは読み取り専用のプレビューです。",
+    previewBadge: "プレビュー",
+    managedByHermes: "Hermes で管理",
+    feishu: "Feishu（飞书）",
+    dingtalk: "DingTalk（钉钉）",
+    wecom: "WeCom（企业微信）",
   },
   group: {
     messaging: "メッセージング",

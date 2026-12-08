@@ -190,6 +190,15 @@ jobs:
         working-directory: agent-desktop
         run: node scripts/audit-hardcoded-text.cjs
 
+      # Key coverage says nothing about VALUES. zh-CN/workspaceConsole.ts
+      # carried every key and half of them were English, so the Chinese AI
+      # Workspace panel read "Sessions & agents" and "No sessions reported."
+      # next to a Chinese rail. This gate compares the English source against
+      # each locale and fails on values that are still English prose.
+      - name: Verify no locale value is still English
+        working-directory: agent-desktop
+        run: node scripts/audit-untranslated-values.cjs
+
   # NOTE: The desktop-shell-electron-smoke job was removed in V2.10.73.
   # It referenced `npm run test:electron-smoke`, which was never defined
   # in agent-desktop/package.json. The real CDP smoke suite

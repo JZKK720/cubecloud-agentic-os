@@ -119,4 +119,5 @@ export default {
   generatingSpeech: "Generando voz…",
   binaryNotPreviewable: "No se puede previsualizar el archivo binario",
   clickOpenToView: "Haz clic en Abrir para verlo en la aplicación predeterminada",
+  tableBlockInvalid: "No se pudo leer el bloque de tabla (JSON no válido).",
 } as const;

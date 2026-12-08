@@ -715,8 +715,7 @@ function Layout({
               content={
                 <LayoutContent isScrollable>
                   <div className="legal-modal-callout">
-                    The current root LICENSE still governs inherited code. The way
-                    out is path-by-path replacement, not relabeling.
+                    {t("navigation.legalCallout")}
                   </div>
 
                   <section className="legal-modal-section">

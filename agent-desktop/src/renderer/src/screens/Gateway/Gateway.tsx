@@ -8,7 +8,6 @@ import {
   buildLocalGatewayUrl,
   LOCAL_GATEWAY_CANDIDATE_PORTS,
 } from "../../../../shared/runtime-defaults";
-
 function Gateway({ profile }: { profile?: string }): React.JSX.Element {
   const { t } = useI18n();
   const [gatewayRunning, setGatewayRunning] = useState(false);
@@ -18,6 +17,7 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
   >({});
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
+  const [unsupportedToggle, setUnsupportedToggle] = useState<string | null>(null);
   const gatewayStatusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -25,7 +25,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     null,
   );
   const [confirmStopOpen, setConfirmStopOpen] = useState(false);
-
   const loadConfig = useCallback(async (): Promise<void> => {
     try {
       const envData = await window.hermesAPI.getEnv(profile);
@@ -38,11 +37,9 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       // Leave previous state on transient IPC failure
     }
   }, [profile]);
-
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
-
   // Poll gateway status (10s interval to reduce IPC overhead)
   useEffect(() => {
     const interval = setInterval(async () => {
@@ -55,7 +52,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     }, 10000);
     return () => clearInterval(interval);
   }, []);
-
   async function toggleGateway(): Promise<void> {
     // Stopping the gateway silently takes every enabled IM platform
     // offline, so it is gated behind an explicit confirmation. Starting is
@@ -66,7 +62,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     }
     await applyGatewayToggle();
   }
-
   async function applyGatewayToggle(): Promise<void> {
     if (gatewayStatusTimeoutRef.current) {
       clearTimeout(gatewayStatusTimeoutRef.current);
@@ -94,7 +89,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       void loadConfig();
     }
   }
-
   async function togglePlatform(platform: string): Promise<void> {
     if (platformStatusTimeoutRef.current) {
       clearTimeout(platformStatusTimeoutRef.current);
@@ -113,8 +107,10 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       // the optimistic state back instead of showing a switch that lies.
       if (ok === false) {
         setPlatformEnabled((prev) => ({ ...prev, [platform]: !newValue }));
+        setUnsupportedToggle(platform);
         return;
       }
+      setUnsupportedToggle(null);
       platformStatusTimeoutRef.current = setTimeout(async () => {
         try {
           const status = await window.hermesAPI.gatewayStatus();
@@ -127,9 +123,9 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     } catch {
       // Rollback on failure
       setPlatformEnabled((prev) => ({ ...prev, [platform]: !newValue }));
+      setUnsupportedToggle(platform);
     }
   }
-
   async function handleBlur(key: string): Promise<void> {
     const value = env[key] || "";
     try {
@@ -140,11 +136,9 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       // Best-effort: don't surface a banner for env save failure
     }
   }
-
   function handleChange(key: string, value: string): void {
     setEnv((prev) => ({ ...prev, [key]: value }));
   }
-
   function toggleVisibility(key: string): void {
     setVisibleKeys((prev) => {
       const next = new Set(prev);
@@ -153,7 +147,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       return next;
     });
   }
-
   // ── Runtimes / container discovery surface ────────────────────────
   type RuntimeProviderSnapshot = Awaited<
     ReturnType<typeof window.hermesAPI.listRuntimeProviders>
@@ -168,7 +161,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     endpointUrl: string;
     detail: string;
   };
-
   const [runtimeProviders, setRuntimeProviders] = useState<
     RuntimeProviderSnapshot[]
   >([]);
@@ -183,7 +175,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     useState<DockerRuntimeDiscovery | null>(null);
   const [dockerScanning, setDockerScanning] = useState(false);
   const [dockerError, setDockerError] = useState<string | null>(null);
-
   const localGatewayCandidates: LocalGatewayCandidate[] = useMemo(
     () => [
       {
@@ -202,7 +193,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     ],
     [],
   );
-
   const refreshRuntimeProviders = useCallback(async (): Promise<void> => {
     try {
       const result = await window.hermesAPI.listRuntimeProviders();
@@ -211,7 +201,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       setRuntimeProviders([]);
     }
   }, []);
-
   const refreshLocalGatewayProbes = useCallback(async (): Promise<void> => {
     setLocalGatewayScanning(true);
     setLocalGatewayError(null);
@@ -237,7 +226,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       setLocalGatewayScanning(false);
     }
   }, [localGatewayCandidates]);
-
   const refreshDockerDiscovery = useCallback(async (): Promise<void> => {
     setDockerScanning(true);
     setDockerError(null);
@@ -252,7 +240,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
       setDockerScanning(false);
     }
   }, []);
-
   useEffect(() => {
     void refreshRuntimeProviders();
     void refreshLocalGatewayProbes();
@@ -263,16 +250,13 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     refreshDockerDiscovery,
   ]);
   // ────────────────────────────────────────────────────────────────
-
   // Build a set of field keys that belong to platforms (for grouping)
   const platformFieldKeys = new Set(GATEWAY_PLATFORMS.flatMap((p) => p.fields));
-
   // Non-platform fields from GATEWAY_SECTIONS
   const otherSections = GATEWAY_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter((item) => !platformFieldKeys.has(item.key)),
   })).filter((section) => section.items.length > 0);
-
   // Map env keys to their field definitions for rendering inside platform cards
   const fieldDefs = new Map(
     GATEWAY_SECTIONS.flatMap((s) => s.items).map((f) => [f.key, f]),
@@ -280,28 +264,31 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
   const enabledPlatformCount = GATEWAY_PLATFORMS.filter(
     (platform) => !!platformEnabled[platform.key],
   ).length;
-
   return (
     <div className="settings-container">
-      <div className="settings-gateway-hero">
-        <div>
-          <div className="settings-gateway-kicker">{t("gateway.kicker")}</div>
+      <div className="settings-page-head">
+        <div className="settings-page-head-main">
           <h1 className="settings-header">{t("gateway.title")}</h1>
           <p className="settings-gateway-summary">{t("gateway.heroSummary")}</p>
         </div>
-        <div className="settings-gateway-badges">
-          <span className="settings-gateway-badge">
-            {gatewayRunning ? t("gateway.running") : t("gateway.stopped")}
-          </span>
-          <span className="settings-gateway-badge">
-            {t("gateway.platformsEnabled", {
-              enabled: enabledPlatformCount,
-              total: GATEWAY_PLATFORMS.length,
-            })}
-          </span>
-        </div>
+        <dl className="settings-page-head-meta">
+          <div className="settings-page-head-meta-item">
+            <dt>{t("gateway.status")}</dt>
+            <dd className={`settings-page-head-value ${gatewayRunning ? "on" : "off"}`}>
+              {gatewayRunning ? t("gateway.running") : t("gateway.stopped")}
+            </dd>
+          </div>
+          <div className="settings-page-head-meta-item">
+            <dt>{t("gateway.platforms")}</dt>
+            <dd className="settings-page-head-value">
+              {t("gateway.platformsEnabled", {
+                enabled: enabledPlatformCount,
+                total: GATEWAY_PLATFORMS.length,
+              })}
+            </dd>
+          </div>
+        </dl>
       </div>
-
       <div className="settings-section">
         <div className="settings-section-title">
           {t("gateway.messagingGateway")}
@@ -326,7 +313,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
           </div>
         </div>
       </div>
-
       <div className="settings-section">
         <div className="settings-section-title">{t("gateway.platforms")}</div>
         <div className="settings-field-hint settings-field-hint--secondary">
@@ -366,11 +352,22 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
                           type="checkbox"
                           aria-label={t(platform.label)}
                           checked={!!platformEnabled[platform.key]}
+                          aria-invalid={unsupportedToggle === platform.key}
+                          aria-describedby={unsupportedToggle === platform.key ? `platform-toggle-hint-${platform.key}` : undefined}
                           onChange={() => togglePlatform(platform.key)}
                         />
                         <span className="tools-toggle-track" />
                       </label>
                     </div>
+                    {unsupportedToggle === platform.key && (
+                      <div
+                        id={`platform-toggle-hint-${platform.key}`}
+                        className="settings-field-hint settings-field-hint--error"
+                        role="status"
+                      >
+                        {t("gateway.toggleUnsupported")}
+                      </div>
+                    )}
                     {platformEnabled[platform.key] && (
                       <div className="settings-platform-fields">
                         {platform.fields.map((fieldKey) => {
@@ -428,146 +425,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
           },
         )}
       </div>
-
-      {/* IM Channels (G1 — WeCom, DingTalk, Feishu) */}
-      <div className="settings-section">
-        <div className="settings-section-title">
-          {t("gateway.imChannels.title")}
-        </div>
-        <div className="settings-field-hint settings-field-hint--secondary">
-          {t("gateway.imChannels.summary")}
-        </div>
-        {(
-          [
-            {
-              key: "feishu",
-              label: "Feishu (飞书)",
-              desc: "Lark Suite — WebSocket long-connection",
-              configFields: [
-                {
-                  key: "IM_FEISHU_APP_ID",
-                  label: "App ID",
-                  type: "text" as const,
-                },
-                {
-                  key: "IM_FEISHU_APP_SECRET",
-                  label: "App Secret",
-                  type: "password" as const,
-                },
-              ],
-            },
-            {
-              key: "dingtalk",
-              label: "DingTalk (钉钉)",
-              desc: "Stream Mode — WebSocket long-connection",
-              configFields: [
-                {
-                  key: "IM_DINGTALK_APP_KEY",
-                  label: "App Key",
-                  type: "text" as const,
-                },
-                {
-                  key: "IM_DINGTALK_APP_SECRET",
-                  label: "App Secret",
-                  type: "password" as const,
-                },
-              ],
-            },
-            {
-              key: "wecom",
-              label: "WeCom (企业微信)",
-              desc: "HTTP callback — webhook + AES decrypt",
-              configFields: [
-                {
-                  key: "IM_WECOM_CORP_ID",
-                  label: "Corp ID",
-                  type: "text" as const,
-                },
-                {
-                  key: "IM_WECOM_AGENT_ID",
-                  label: "Agent ID",
-                  type: "text" as const,
-                },
-                {
-                  key: "IM_WECOM_SECRET",
-                  label: "Secret",
-                  type: "password" as const,
-                },
-              ],
-            },
-          ] as const
-        ).map((channel) => (
-          <div
-            key={channel.key}
-            className="settings-platform-card"
-            data-im-channel={channel.key}
-          >
-            <div className="settings-platform-header">
-              <div className="settings-platform-left">
-                <div className="settings-platform-info">
-                  <span className="settings-platform-label">
-                    {channel.label}
-                  </span>
-                  <span className="settings-platform-desc">{channel.desc}</span>
-                </div>
-              </div>
-              <label className="tools-toggle">
-                <input
-                  type="checkbox"
-                  aria-label={channel.label}
-                  checked={!!platformEnabled[channel.key]}
-                  onChange={() => togglePlatform(channel.key)}
-                />
-                <span className="tools-toggle-track" />
-              </label>
-            </div>
-            {platformEnabled[channel.key] && (
-              <div className="settings-platform-fields">
-                {channel.configFields.map((field) => (
-                  <div key={field.key} className="settings-field">
-                    <label className="settings-field-label">
-                      {field.label}
-                      {savedKey === field.key && (
-                        <span className="settings-saved">
-                          {t("common.saved")}
-                        </span>
-                      )}
-                    </label>
-                    <div className="settings-input-row">
-                      <input
-                        className="input"
-                        type={
-                          field.type === "password" &&
-                          !visibleKeys.has(field.key)
-                            ? "password"
-                            : "text"
-                        }
-                        value={env[field.key] || ""}
-                        onChange={(e) =>
-                          handleChange(field.key, e.target.value)
-                        }
-                        onBlur={() => handleBlur(field.key)}
-                        placeholder={field.label}
-                      />
-                      {field.type === "password" && (
-                        <button
-                          className="btn-ghost settings-toggle-btn"
-                          onClick={() => toggleVisibility(field.key)}
-                        >
-                          {visibleKeys.has(field.key)
-                            ? t("common.hide")
-                            : t("common.show")}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
       <div className="settings-section">
         <div className="settings-section-title">
           {t("gateway.runtimes.title")}
@@ -634,7 +491,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
             </div>
           ))
         )}
-
         <div className="settings-field">
           <div className="settings-gateway-row">
             <span
@@ -702,7 +558,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
           )}
         </div>
       </div>
-
       <div className="settings-section">
         <div className="settings-section-title">
           {t("gateway.container.title")}
@@ -794,7 +649,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
           ))
         )}
       </div>
-
       {otherSections.map((section) => (
         <div key={section.title} className="settings-section">
           <div className="settings-section-title">{t(section.title)}</div>
@@ -835,7 +689,6 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
           ))}
         </div>
       ))}
-
       {confirmStopOpen && (
         <ConfirmDialog
           title={t("gateway.confirmStopTitle")}
@@ -853,5 +706,4 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
     </div>
   );
 }
-
 export default Gateway;

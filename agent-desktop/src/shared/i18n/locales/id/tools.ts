@@ -68,7 +68,7 @@ export default {
   file_to_markdown: {
     label: "Berkas ke Markdown",
     description:
-      "Convert dropped files (PDF, DOCX, PPTX, image, HTML, ...) to clean Markdown for the agent to ingest.",
+      "Ubah file yang dijatuhkan (PDF, DOCX, PPTX, gambar, HTML, ...) menjadi Markdown bersih agar dapatDicerna oleh agen.",
   },
   workspace: {
     subtitle:
@@ -149,7 +149,7 @@ export default {
       subtitle:
         "Otomatisasi browser berbasis LLM melalui Chrome DevTools Protocol. Agen membuka halaman, klik, ketik, isi formulir, ekstrak data, dan QA-test situs web. browser-harness adalah konektor CDP ringan; browser-use adalah otak agen.",
       installed: "Terpasang",
-      doctorOk: " — doctor: OK",
+      "doctorOk": "— doctor: 正常",
       doctorIssues: " — doctor: masalah ditemukan",
       doctorNotRun: " — doctor: belum dijalankan",
       hint: 'Tambahkan browser-use sebagai server MCP: cari "browser-use" di layar MCP. Set BU_CDP_URL di Pengaturan untuk menghubungkan ke Chrome via CDP.',
@@ -215,4 +215,9 @@ export default {
   },
   cliOnPath: "CLI di PATH",
   scriptLabel: "Skrip:",
+  last30DaysTitle: "Last 30 Days (mesin riset)",
+  last30DaysSubtitle: "Mesin riset berbasis agen AI yang menggabungkan apa yang dikatakan orang tentang topik apa pun selama 30 hari terakhir, diberi skor berdasarkan keterlibatan. Tanpa dependensi pip; hanya pustaka standar Python 3.12+. Sumber: Reddit, HN, YouTube, GitHub, Polymarket, arXiv, Digg, StockTwits - semuanya tanpa kunci.",
+  aiWorkspaceTitle: "AI Workspace (cubecloud-agent)",
+  hermesApiRemote: "Hermes API (jarak jauh)",
+  last30DaysNotInstalled: "Last 30 Days belum terpasang. Clone repositori ke .agents/skills/last30days/ atau pasang lewat pip. Sumber utama tidak memerlukan kunci API.",
 } as const;

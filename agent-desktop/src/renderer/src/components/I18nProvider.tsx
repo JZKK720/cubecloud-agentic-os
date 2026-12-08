@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import astryxEn from "@astryxdesign/core/locales/en.generated.js";
+import astryxEsES from "@astryxdesign/core/locales/es-ES.generated.js";
+import astryxJaJP from "@astryxdesign/core/locales/ja-JP.generated.js";
+import astryxPtBR from "@astryxdesign/core/locales/pt-BR.generated.js";
+import astryxPtPT from "@astryxdesign/core/locales/pt-PT.generated.js";
+import astryxZhCN from "@astryxdesign/core/locales/zh-CN.generated.js";
+import astryxZhTW from "@astryxdesign/core/locales/zh-TW.generated.js";
 import {
   APP_LOCALES,
   DEFAULT_ACTIVE_LOCALE,
@@ -7,6 +15,33 @@ import {
   sharedI18n,
   type AppLocale,
 } from "../../../shared/i18n";
+
+/**
+ * Astryx ships its own ICU catalogs keyed by BCP 47 tag. Our AppLocale tags
+ * do not all match a shipped catalog (es -> es-ES, ja -> ja-JP; `id` has no
+ * catalog at all and falls back to Astryx's built-in en). The mapping is
+ * explicit so a missing locale degrades to English instead of rendering raw
+ * "@astryx.*" keys.
+ */
+const ASTRYX_CATALOG_FOR: Partial<Record<AppLocale, string>> = {
+  en: "en",
+  es: "es-ES",
+  ja: "ja-JP",
+  "pt-BR": "pt-BR",
+  "pt-PT": "pt-PT",
+  "zh-CN": "zh-CN",
+  "zh-TW": "zh-TW",
+};
+
+const ASTRYX_MESSAGES: Record<string, typeof astryxEn> = {
+  en: astryxEn,
+  "es-ES": astryxEsES,
+  "ja-JP": astryxJaJP,
+  "pt-BR": astryxPtBR,
+  "pt-PT": astryxPtPT,
+  "zh-CN": astryxZhCN,
+  "zh-TW": astryxZhTW,
+};
 
 /** True only for a real locale string. The browser-shell shim degrades
  *  unseeded bridge methods to `{ success: false, degraded: true }`
@@ -112,9 +147,17 @@ export function I18nProvider({
     [locale, setLocale],
   );
 
+  const astryxLocale = ASTRYX_CATALOG_FOR[locale] ?? "en";
   return (
     <I18nContext.Provider value={value}>
-      <I18nextProvider i18n={sharedI18n}>{children}</I18nextProvider>
+      <I18nextProvider i18n={sharedI18n}>
+        <InternationalizationProvider
+          locale={astryxLocale}
+          messages={{ [astryxLocale]: ASTRYX_MESSAGES[astryxLocale] }}
+        >
+          {children}
+        </InternationalizationProvider>
+      </I18nextProvider>
     </I18nContext.Provider>
   );
 }

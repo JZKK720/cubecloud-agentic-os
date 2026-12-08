@@ -74,4 +74,5 @@ export default {
   hostedRuntimes: "Hosted OpenAI-compatible runtimes",
   localRuntimesLabel: "Local runtimes",
   hostedRuntimesLabel: "Hosted OpenAI-compatible runtimes",
+  storedInProfile: "Stored in your Hermes profile on this machine.",
 } as const;

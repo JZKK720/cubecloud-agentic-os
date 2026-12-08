@@ -114,4 +114,5 @@ export default {
   generatingSpeech: "產生語音中…",
   binaryNotPreviewable: "無法預覽二進位檔案",
   clickOpenToView: "點擊「開啟」以在預設應用程式中檢視",
+  tableBlockInvalid: "無法讀取表格區塊（JSON 無效）。",
 } as const;

@@ -27,7 +27,7 @@ interface CarefulTesterProps {
  * during development.
  */
 export function CarefulTester({}: CarefulTesterProps): React.JSX.Element {
-  const { t: _t } = useI18n();
+  const { t } = useI18n();
   const [command, setCommand] = useState("rm -rf ./build");
   const [body, setBody] = useState("");
   const [cmdResult, setCmdResult] = useState<CarefulResult | null>(null);
@@ -73,7 +73,7 @@ export function CarefulTester({}: CarefulTesterProps): React.JSX.Element {
     <div className="careful-tester">
       <div className="careful-tester-row">
         <label>
-          <span>{_t("settings.careful.singleCommand")}</span>
+          <span>{t("settings.careful.singleCommand")}</span>
           <div className="careful-tester-input">
             <input
               type="text"
@@ -89,7 +89,7 @@ export function CarefulTester({}: CarefulTesterProps): React.JSX.Element {
               onClick={() => void checkCommand()}
               disabled={busy || !command.trim()}
             >
-              Check
+              {t("settings.carefulCheck")}
             </button>
           </div>
         </label>
@@ -99,7 +99,7 @@ export function CarefulTester({}: CarefulTesterProps): React.JSX.Element {
 
       <div className="careful-tester-row">
         <label>
-          <span>Body scan (fenced code blocks)</span>
+          <span>{t("settings.carefulBodyScan")}</span>
           <div className="careful-tester-input">
             <textarea
               value={body}
@@ -114,7 +114,7 @@ export function CarefulTester({}: CarefulTesterProps): React.JSX.Element {
               onClick={() => void checkBody()}
               disabled={busy || !body.trim()}
             >
-              Find
+              {t("settings.carefulFind")}
             </button>
           </div>
         </label>
@@ -124,11 +124,11 @@ export function CarefulTester({}: CarefulTesterProps): React.JSX.Element {
         <div className="careful-tester-body-hit">
           {bodyHit ? (
             <>
-              <strong>First destructive command found:</strong>{" "}
+              <strong>{t("settings.carefulFirstFound")}</strong>{" "}
               <code>{bodyHit}</code>
             </>
           ) : (
-            <em>{_t("settings.careful.noDestructiveCommands")}</em>
+            <em>{t("settings.careful.noDestructiveCommands")}</em>
           )}
         </div>
       )}
@@ -145,6 +145,7 @@ function CarefulVerdict({
   result: CarefulResult;
   command: string;
 }) {
+  const { t } = useI18n();
   const cls = `careful-verdict careful-verdict-${result.verdict}`;
   const Icon =
     result.verdict === "block"
@@ -161,18 +162,23 @@ function CarefulVerdict({
       </div>
       {result.matchedPattern && (
         <p>
-          <span className="careful-verdict-label">Matched pattern:</span>{" "}
+          <span className="careful-verdict-label">
+              {t("settings.carefulMatchedPattern")}
+            </span>{" "}
           <code>{result.matchedPattern}</code>
         </p>
       )}
       {result.reason && (
         <p>
-          <span className="careful-verdict-label">Why:</span> {result.reason}
+          <span className="careful-verdict-label">{t("settings.carefulWhy")}</span>{" "}
+          {result.reason}
         </p>
       )}
       {result.softerAlternative && (
         <p>
-          <span className="careful-verdict-label">Safer alternative:</span>{" "}
+          <span className="careful-verdict-label">
+              {t("settings.carefulSaferAlternative")}
+            </span>{" "}
           <code>{result.softerAlternative}</code>
         </p>
       )}

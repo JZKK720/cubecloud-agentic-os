@@ -1030,10 +1030,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         <div
           className="settings-field-hint settings-field-hint--spaced-md settings-field-hint--relaxed"
         >
-          V2 Step 9 — checks shell commands against the destructive-pattern
-          list. The main use site is the Plans dispatch flow, which surfaces
-          a <code>warn</code> advisory when the body contains a destructive
-          command. This panel lets you test the matcher ad-hoc.
+          {t("settings.carefulGuardHint")}
         </div>
         <CarefulTester profile={profile} />
       </div>
@@ -1225,9 +1222,7 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
       <div className="settings-section">
         <div className="settings-section-title">{t("settings.taskOrchestration")}</div>
         <div className="settings-field-hint settings-field-hint--spaced-md">
-          Hermes remains the default orchestrator. Optional runtimes and
-          bridges can be surfaced here without reviving the retired Office
-          surface.
+          {t("settings.orchestratorHint")}
         </div>
         {taskOrchestrators.map((orchestrator) => (
           <div key={orchestrator.definition.id} className="settings-field">
@@ -1269,11 +1264,11 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               type="button"
               onClick={() => handleQuickWire("remote", "hermes")}
             >
-              Hermes API (remote)
+              {t("settings.hermesApiRemote")}
             </button>
           </div>
           <div className="settings-field-hint">
-            Pick a preset to auto-select mode + runtime lane. Then set host URL and token, test, and save.
+            {t("settings.quickWireHint")}
           </div>
         </div>
 

@@ -52,3 +52,6 @@ secrets/
 agent-desktop/.design-audit/
 agent-desktop/browser-e2e*.json
 agent-desktop/audit-*.json
+
+# Playwright MCP snapshots (generated)
+.playwright-mcp/
