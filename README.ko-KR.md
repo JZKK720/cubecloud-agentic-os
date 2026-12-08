@@ -30,7 +30,7 @@ v0.6.0과 v0.6.1은 GitHub에서 프리릴리스로 표시되어
 > Cubecloud는 런타임, 프로바이더, 스킬, 메모리, 스케줄, 선택적 코드 인텔리전스를
 > 하나의 제어 평면으로 통합하며, 사용자의 머신을 호스팅 래퍼의 thin client로 만들지 않습니다.
 
-Cubecloud Agentic-OS는 **Cubecloud Agent Desktop** 및 그 운영 모델을 위한 모노레포입니다.
+Cubecloud Agentic-OS는 **Cubecloud Foundry** 데스크톱 및 그 운영 모델을 위한 모노레포입니다.
 데스크톱 바이너리는 [`agent-desktop/`](agent-desktop/)에 있습니다.
 공유 TypeScript 계약과 개발자용 스킬 생태계는
 [`packages/platform-core/`](packages/platform-core/), [`.agents/`](.agents/)에 있습니다.

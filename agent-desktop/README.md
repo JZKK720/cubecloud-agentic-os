@@ -2,7 +2,7 @@
   <img width="360" alt="Cubecloud" src="build/branding/cubecloud-logo.svg" />
 </p>
 
-# Cubecloud Agent Desktop — the binary
+# Cubecloud Foundry — the binary
 
 > **This is the install + features doc for the desktop binary.** The
 > agentic-OS monorepo README lives at
@@ -10,7 +10,7 @@
 > why it is the way it is, and where to look next_ lives at
 > [`../docs/HANDBOOK.md`](../docs/HANDBOOK.md).
 
-Cubecloud Agent Desktop is a native Electron desktop that gives one
+Cubecloud Foundry is a native Electron desktop that gives one
 operator a single control plane for **runtime choice**, **provider
 choice**, **skills**, **memory**, **schedules**, and **optional code
 intelligence** — without coupling the workflow to a hosted wrapper or
@@ -331,7 +331,7 @@ catalog remains Hermes, DeepSeek Harness, and Raven.
    `xerj mcp` entry with the saved connection settings, then use
    **Open MCP screen** to inspect it.
 
-The Xerj binary and service are external to Agent Desktop. The desktop
+The Xerj binary and service are external to Cubecloud Foundry. The desktop
 does not download, install, or start them; it only stores the connection
 configuration, probes the running service, and registers the MCP command.
 Install `xerj` on `PATH` and run the Xerj service separately before using

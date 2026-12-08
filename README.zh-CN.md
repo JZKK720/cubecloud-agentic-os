@@ -29,7 +29,7 @@ v0.6.0 和 v0.6.1 已在 GitHub 上标记为预发布版本，不应使用——
 > Cubecloud 将运行时、提供者、技能、记忆、计划任务与可选代码智能
 > 统一到一个控制面中，而不是让用户的设备沦为某个托管包装层的薄客户端。
 
-Cubecloud Agentic-OS 是 **Cubecloud Agent Desktop** 及其运作模型的单仓代码库。
+Cubecloud Agentic-OS 是 **Cubecloud Foundry** 桌面端及其运作模型的单仓代码库。
 桌面端二进制文件位于 [`agent-desktop/`](agent-desktop/)。
 共享 TypeScript 契约与开发期技能生态位于
 [`packages/platform-core/`](packages/platform-core/) 与

@@ -2,13 +2,13 @@
   <img width="360" alt="Cubecloud" src="build/branding/cubecloud-logo.svg" />
 </p>
 
-# Cubecloud Agent Desktop — 二进制文件
+# Cubecloud Foundry — 二进制文件
 
 > **这是桌面二进制文件的安装与功能文档。** agentic-OS monorepo 的 README 位于
 > [`../README.md`](../README.md)；关于“这是什么、为什么是这样、下一步看哪里”的总索引位于
 > [`../docs/HANDBOOK.md`](../docs/HANDBOOK.md)。
 
-Cubecloud Agent Desktop 是一个原生 Electron 桌面应用，为单个操作者提供统一的控制面板，用于管理**运行时选择**、**提供者选择**、**技能**、**记忆**、**计划任务**和**可选的代码智能**——而不会将工作流绑定到托管包装层或单一供应商 CLI。
+Cubecloud Foundry 是一个原生 Electron 桌面应用，为单个操作者提供统一的控制面板，用于管理**运行时选择**、**提供者选择**、**技能**、**记忆**、**计划任务**和**可选的代码智能**——而不会将工作流绑定到托管包装层或单一供应商 CLI。
 
 **最新版本：[v2.10.87](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.87)** —
 运行时整合（移除 IronClaw 与 OpenClaw）、console kernel 和联合 compose
@@ -196,7 +196,7 @@ Hermes 是默认对话路径。DeepSeek Harness 与 Raven 是可选通道，且�
 5. 选择**安装 / 重新注册 MCP**，使用已保存的连接设置安装或刷新本地
    `xerj mcp` 条目，再通过**打开 MCP 界面**检查结果。
 
-Xerj 二进制与服务位于 Agent Desktop 之外。桌面不会下载、安装或启动它们；桌面只保存连接配置、探测正在运行的服务并注册 MCP 命令。使用此界面前，请先将
+Xerj 二进制与服务位于 Cubecloud Foundry 之外。桌面不会下载、安装或启动它们；桌面只保存连接配置、探测正在运行的服务并注册 MCP 命令。使用此界面前，请先将
 `xerj` 安装到 `PATH`，并单独启动 Xerj 服务。
 
 ### Helix Foundry

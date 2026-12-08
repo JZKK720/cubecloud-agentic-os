@@ -2,13 +2,13 @@
   <img width="360" alt="Cubecloud" src="build/branding/cubecloud-logo.svg" />
 </p>
 
-# Cubecloud Agent Desktop — バイナリ
+# Cubecloud Foundry — バイナリ
 
 > **これはデスクトップバイナリのインストールと機能のドキュメントです。** agentic-OS モノレポの README は
 > [`../README.md`](../README.md) に、「これは何であるか、なぜこのようになっているか、次に何を見るべきか」の総合インデックスは
 > [`../docs/HANDBOOK.md`](../docs/HANDBOOK.md) にあります。
 
-Cubecloud Agent Desktop は、ネイティブの Electron デスクトップで、単一オペレーターに対し**ランタイム選択**、**プロバイダー選択**、**スキル**、**メモリ**、**スケジュール**、**オプションのコードインテリジェンス**を統合したコントロールプレーンを提供します。ホスト型ラッパーや単一ベンダ CLI にワークフローを縛り付けません。
+Cubecloud Foundry は、ネイティブの Electron デスクトップで、単一オペレーターに対し**ランタイム選択**、**プロバイダー選択**、**スキル**、**メモリ**、**スケジュール**、**オプションのコードインテリジェンス**を統合したコントロールプレーンを提供します。ホスト型ラッパーや単一ベンダ CLI にワークフローを縛り付けません。
 
 **最新リリース：[v2.10.86](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)** —
 ランタイム統合（IronClaw / OpenClaw の削除）、console kernel と compose スタック、

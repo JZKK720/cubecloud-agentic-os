@@ -31,7 +31,7 @@ v0.6.0 と v0.6.1 は GitHub 上でプレリリースとしてマークされて
 > オプションのコードインテリジェンスを一つのコントロールプレーンに統合し、
 > ユーザーのマシンをホスト型ラッパーの thin client に変えません。
 
-Cubecloud Agentic-OS は **Cubecloud Agent Desktop** とその運用モデルのモノレポです。
+Cubecloud Agentic-OS は **Cubecloud Foundry** デスクトップとその運用モデルのモノレポです。
 デスクトップバイナリは [`agent-desktop/`](agent-desktop/) にあります。
 共有 TypeScript コントラクトと開発時スキルエコシステムは
 [`packages/platform-core/`](packages/platform-core/)、[`.agents/`](.agents/) にあります。

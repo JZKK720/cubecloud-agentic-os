@@ -2,13 +2,13 @@
   <img width="360" alt="Cubecloud" src="build/branding/cubecloud-logo.svg" />
 </p>
 
-# Cubecloud Agent Desktop — 바이너리
+# Cubecloud Foundry — 바이너리
 
 > **이 문서는 데스크톱 바이너리의 설치 및 기능 문서입니다.** agentic-OS 모노레포의 README는
 > [`../README.md`](../README.md)에, "이것이 무엇인지, 왜 이렇게 되어 있는지, 다음에 무엇을 봐야 하는지"의 마스터 인덱스는
 > [`../docs/HANDBOOK.md`](../docs/HANDBOOK.md)에 있습니다.
 
-Cubecloud Agent Desktop은 단일 운영자에게 **런타임 선택**, **프로바이더 선택**, **스킬**, **메모리**, **스케줄**, 그리고 **선택적 코드 인텔리전스**를 위한 단일 제어 평면을 제공하는 네이티브 Electron 데스크톱입니다. 호스팅 래퍼나 단일 벤더 CLI에 워크플로를 종속시키지 않습니다.
+Cubecloud Foundry는 단일 운영자에게 **런타임 선택**, **프로바이더 선택**, **스킬**, **메모리**, **스케줄**, 그리고 **선택적 코드 인텔리전스**를 위한 단일 제어 평면을 제공하는 네이티브 Electron 데스크톱입니다. 호스팅 래퍼나 단일 벤더 CLI에 워크플로를 종속시키지 않습니다.
 
 **최신 릴리스: [v2.10.86](https://github.com/JZKK720/cubecloud-agentic-os/releases/tag/v2.10.86)** —
 런타임 통합(IronClaw/OpenClaw 제거), console kernel과 compose 스택,

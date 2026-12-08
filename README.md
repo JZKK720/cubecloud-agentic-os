@@ -59,8 +59,8 @@ are in [`agent-desktop/README.md`](agent-desktop/README.md).
 > skills, memory, schedules, and optional code intelligence - without
 > turning the user's machine into a thin client for a hosted wrapper.
 
-Cubecloud Agentic-OS is the monorepo for the **Cubecloud Agent Desktop**
-and the operating model around it. The desktop binary lives in
+Cubecloud Agentic-OS is the monorepo for the **Cubecloud Foundry**
+desktop and the operating model around it. The desktop binary lives in
 [`agent-desktop/`](agent-desktop/). The shared TypeScript contracts
 and the developer-time skill ecosystem live in
 [`packages/platform-core/`](packages/platform-core/) and
