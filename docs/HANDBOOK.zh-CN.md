@@ -1,4 +1,4 @@
-# Cubecloud Agent Desktop — 手册
+# Cubecloud Foundry — 手册
 
 > **一个统一入口，用来回答“这是什么”、“为什么这样设计”，以及“接下来该看哪里”。** 这是项目的主索引。它刻意保持简短。每个部分都链接到更深入的文档，而不是把所有内容重新写一遍。如果某一节开始长到超过一屏，就说明它应该被拆分到 `docs/handbook/<topic>.md`，再从这里链接出去。
 
@@ -16,7 +16,7 @@
 
 ---
 
-## §1. 什么是 Cubecloud Agent Desktop？
+## §1. 什么是 Cubecloud Foundry？
 
 它是 [Cubecloud Agentic-OS](https://github.com/JZKK720/cubecloud-agentic-os) 的一个原生桌面控制中心——也就是这个仓库所在的 agent 操作系统。桌面端把本地或远程 agent 运行时（今天是 Hermes，下一步是 OpenClaw 和 IronClaw）封装进一个统一 GUI，让用户不需要手动操作 CLI。
 

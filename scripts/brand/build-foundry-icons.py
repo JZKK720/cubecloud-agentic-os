@@ -3,14 +3,15 @@
 # Run from repo root:  python scripts/brand/build-foundry-icons.py
 #
 # Outputs:
-#   agent-desktop/src/renderer/src/assets/cubecloud-mark.svg      (dark-UI mark, transparent)
-#   agent-desktop/src/renderer/src/assets/cubecloud-wordmark-on-dark.svg  (light-on-dark lockup)
-#   agent-desktop/src/renderer/src/assets/cubecloud-wordmark-on-light.svg (dark-on-light lockup)
-#   agent-desktop/src/renderer/src/assets/cubecloud-lockup-dark.svg (mark + wordmark on transparent, dark text)
-#   agent-desktop/src/renderer/src/assets/icon-app.svg            (squircle master, source of truth for icons)
-#   build icon.png / resources icon.png / renderer public icon.png (512)
-#   build icon.ico (16,24,32,48,64,128,256)
-#   build icon.icns (16,32,128,256,512 + retina variants)
+#   agent-desktop/src/renderer/src/assets/cubecloud-mark.svg          (on-light mark, transparent)
+#   agent-desktop/src/renderer/src/assets/cubecloud-wordmark-on-dark.svg  (light-on-dark lockup: PAPER ink + ember)
+#   agent-desktop/src/renderer/src/assets/cubecloud-wordmark-on-light.svg (dark-on-light lockup: INK ink + deep ember)
+#
+# The on-dark mark and the raster icons are committed separately:
+#   agent-desktop/src/renderer/src/assets/cubecloud-mark-ondark.svg (navy-rail variant)
+#   agent-desktop/build/icon.ico, build/icon.png, build/icon.icns, resources/icon.png
+# Regenerate the rasters with ImageMagick + icnsutil from app_icon_svg(); see the
+# header history for exact commands. icon.ico packs 16-256, icon.icns packs icp4/icp5/ic12/ic07/ic13/ic09/ic10.
 #
 import os, sys, math, subprocess, sys as _sys
 import uharfbuzz as hb
@@ -45,13 +46,11 @@ FRONT_TOP = TOP_Y + 2 * RISE   # front vertex of the top rhombus
 SIDE_BOT = SIDE_Y + WALL       # bottom-back of side walls
 FRONT_BOT = FRONT_TOP + WALL   # bottom-front vertex
 
-def mark_paths(tone):
-    """Return list of (svg_path_d, fill). tone: 'color' | 'mono'"""
+def mark_paths():
+    """Return list of (svg_path_d, fill)."""
     left   = f"M{CX},{FRONT_TOP} L{CX-HALF_W},{SIDE_Y} L{CX-HALF_W},{SIDE_BOT} L{CX},{FRONT_BOT} Z"
     right  = f"M{CX},{FRONT_TOP} L{CX+HALF_W},{SIDE_Y} L{CX+HALF_W},{SIDE_BOT} L{CX},{FRONT_BOT} Z"
     top    = f"M{CX},{TOP_Y} L{CX+HALF_W},{SIDE_Y} L{CX},{FRONT_TOP} L{CX-HALF_W},{SIDE_Y} Z"
-    if tone == "mono":
-        return [(top, "currentColor"), (left, "currentColor"), (right, "currentColor")]
     return [(top, BLUE_HI), (left, BLUE), (right, BLUE_DEEP)]
 
 def spark_path():
@@ -66,18 +65,15 @@ def spark_path():
         p.append((cx + r * math.cos(ang), cy - ry * math.sin(ang)))
     return "M" + " L".join(f"{x:.3f},{y:.3f}" for x, y in p) + " Z"
 
-def mark_svg(tone="color", size=None, id_prefix="m"):
+def mark_svg(size=None, id_prefix="m"):
     parts = []
-    for d, fill in mark_paths(tone):
+    for d, fill in mark_paths():
         parts.append(f'<path d="{d}" fill="{fill}"/>')
     sp = spark_path()
-    if tone == "mono":
-        parts.append(f'<path d="{sp}" fill="currentColor"/>')
-    else:
-        parts.append(f'<defs><linearGradient id="{id_prefix}-ember" x1="0" y1="0" x2="0" y2="1">'
-                     f'<stop offset="0" stop-color="{EMBER}"/><stop offset="1" stop-color="{EMBER_DEEP}"/>'
-                     f'</linearGradient></defs>')
-        parts.append(f'<path d="{sp}" fill="url(#{id_prefix}-ember)"/>')
+    parts.append(f'<defs><linearGradient id="{id_prefix}-ember" x1="0" y1="0" x2="0" y2="1">'
+                 f'<stop offset="0" stop-color="{EMBER}"/><stop offset="1" stop-color="{EMBER_DEEP}"/>'
+                 f'</linearGradient></defs>')
+    parts.append(f'<path d="{sp}" fill="url(#{id_prefix}-ember)"/>')
     wh = f' width="{size}" height="{size}"' if size else ''
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"{wh} role="img" '
             f'aria-label="Cubecloud Foundry">\n  ' + "\n  ".join(parts) + '\n</svg>\n')
@@ -139,7 +135,7 @@ def wordmark_svg(ink, sub):
 ''', w
 
 def mark_inner():
-    parts = [f'<path d="{d}" fill="{f}"/>' for d, f in mark_paths("color")]
+    parts = [f'<path d="{d}" fill="{f}"/>' for d, f in mark_paths()]
     parts.append(f'<path d="{spark_path()}" fill="{EMBER}"/>')
     return "".join(parts)
 
@@ -158,9 +154,9 @@ def app_icon_svg():
   <rect width="512" height="512" rx="116" fill="url(#bg)"/>
   <rect x="1.5" y="1.5" width="509" height="509" rx="114.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.055" stroke-width="3"/>
   <g transform="translate(256,268) scale(3.35) translate(-50,-52)">
-    <path d="{mark_paths('color')[0][0]}" fill="{BLUE_HI}"/>
-    <path d="{mark_paths('color')[1][0]}" fill="{BLUE}"/>
-    <path d="{mark_paths('color')[2][0]}" fill="{BLUE_DEEP}"/>
+    <path d="{mark_paths()[0][0]}" fill="{BLUE_HI}"/>
+    <path d="{mark_paths()[1][0]}" fill="{BLUE}"/>
+    <path d="{mark_paths()[2][0]}" fill="{BLUE_DEEP}"/>
     <path d="{spark_path()}" fill="url(#ember)"/>
   </g>
 </svg>
@@ -168,9 +164,7 @@ def app_icon_svg():
 
 if __name__ == "__main__":
     with open(os.path.join(ASSETS, "cubecloud-mark.svg"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(mark_svg("color"))
-    with open(os.path.join(ASSETS, "cubecloud-mark-mono.svg"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(mark_svg("mono"))
+        fh.write(mark_svg())
     for name, ink, sub in (("cubecloud-wordmark-on-dark.svg", PAPER, EMBER), ("cubecloud-wordmark-on-light.svg", INK, EMBER_DEEP)):
         svg, w = wordmark_svg(ink, sub)
         with open(os.path.join(ASSETS, name), "w", encoding="utf-8", newline="\n") as fh:

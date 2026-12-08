@@ -1,6 +1,6 @@
 ---
 name: agent-desktop-audit
-description: Full audit and smoke-test workflow for the Cubecloud Agent Desktop runtimes, sub-runtimes, IPC surface, CI gate, and asar integrity. Use when the task mentions "audit agent-desktop", "smoke test runtimes", "verify CI is real", "full audit before release", "are the runtimes working", "pre-merge checks", "release readiness", or "is this safe to ship".
+description: Full audit and smoke-test workflow for the Cubecloud Foundry runtimes, sub-runtimes, IPC surface, CI gate, and asar integrity. Use when the task mentions "audit agent-desktop", "smoke test runtimes", "verify CI is real", "full audit before release", "are the runtimes working", "pre-merge checks", "release readiness", or "is this safe to ship".
 license: Apache-2.0
 metadata:
   author: Cubecloud Contributors

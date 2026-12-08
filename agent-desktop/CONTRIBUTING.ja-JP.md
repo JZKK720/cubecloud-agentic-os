@@ -1,4 +1,4 @@
-> **Cubecloud Agent Desktop — デスクトップ版バイナリ向けのコントリビューションポリシー。**
+> **Cubecloud Foundry — デスクトップ版バイナリ向けのコントリビューションポリシー。**
 > モノレポ全体の DCO 1.1 ポリシーは [`../CONTRIBUTING.md`](../CONTRIBUTING.md) をご覧ください。
 > ライセンス / ブランド / スキルエコシステムの説明は [`../BRANDING_AND_LICENSE.md`](../BRANDING_AND_LICENSE.md) と [`../.agents/skills/README.md`](../.agents/skills/README.md) をご覧ください。
 

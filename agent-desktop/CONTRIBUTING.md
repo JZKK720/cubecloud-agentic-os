@@ -2,7 +2,7 @@
 
 Thanks for your interest in contributing to Agent Desktop! Whether it's a bug fix, a new feature, improved docs, or just a typo — every contribution helps.
 
-This project is inspired by hermes-desktop and now developed as Cubecloud Agent Desktop; contributions should align with Cubecloud's product direction and coding standards.
+This project is inspired by hermes-desktop and now developed as Cubecloud Foundry; contributions should align with Cubecloud's product direction and coding standards.
 
 ## Languages
 

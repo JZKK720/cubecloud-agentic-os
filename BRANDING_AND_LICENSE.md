@@ -2408,3 +2408,68 @@ security-floor invariant around the local connection-
 config fallback path. The 11-case smoke pins each of
 those without ever touching a real Hermes install or a
 real API server key.
+---
+
+## Brand rename — product display name is now "Cubecloud Foundry" (post V2.10.89)
+
+**Scope:** `agent-desktop/` renderer assets
+(`cubecloud-mark.svg`, new `cubecloud-mark-ondark.svg`,
+`cubecloud-wordmark-on-{dark,light}.svg`, replacing the deleted
+`cubecloud-wordmark.svg`), `build/icon.{png,ico,icns}`,
+`resources/icon.png`, `src/renderer/public/icon.png` + `site.webmanifest`,
+`electron-builder.yml` (`productName`, Linux `synopsis`/`description`,
+snap `description`), `package.json` `description`,
+`src/main/index.ts` (window title, notification title, `app.name`,
+menu label), `src/renderer/index.html` (`<title>`, theme-color),
+the renderer screens (Welcome, Setup, FirstRunScan, SplashScreen,
+Layout sidebar), the new
+`components/common/BrandWordmark.tsx`, `src/renderer/src/assets/main.css`
++ `cubecloud-theme.css`, all 8 locale `common.ts` `appName` plus the
+`Agent Desktop` UI strings translated in place,
+`packages/platform-core/src/*` note strings, the outer + inner
+`README{,.zh-CN,.ja-JP,.ko-KR}.md`, `docs/HANDBOOK.{md,zh-CN.md}`,
+`agent-desktop/docs/HANDBOOK.md`, `CONTRIBUTING{,.zh-CN,.ja-JP}.md`,
+`ACKNOWLEDGMENTS.md`, `agent-desktop/DESIGN.md`, `AGENTS.md`,
+`docs/legal/TRADEMARK_POLICY.md` (both copies), `.github/skills/
+agent-desktop-audit/SKILL.md`, `scripts/check-doc-pair.cjs` (comment
+only), and the new `scripts/brand/build-foundry-icons.py` generator.
+
+**Not renamed (deliberately):** the npm package name
+(`cubecloud-agent-desktop`), the `appId` (`io.cubecloud.desktop`), the
+installer artifact names (`cubecloud-agent-desktop-*`), the
+`electron-builder` `name`, the renderer asset directory
+(`agent-desktop/`), and every `V2.10.x` / `V2.10.x-series` historical
+changelog entry in this file and in `docs/archive/`. Those are
+identifiers and history, not the user-facing product name; renaming
+them would break auto-update metadata, the published-asset contract,
+and the archival trail.
+
+**Icons:** `build/icon.png` / `build/icon.ico` (16, 24, 32, 48, 64,
+128, 256) / `build/icon.icns` (icp4/icp5/ic12/ic07/ic13/ic09/ic10)
+and `resources/icon.png` were regenerated from a new squircle master
+with the cube-and-spark glyph. `icon.png` is 8-bit; `icon.icns` was
+built with `icnsutil` (icns keys must be named explicitly or the
+library cannot guess 1024px).
+
+**Why this is the right step:** the product is shipping as a single
+foundry-branded desktop for operators; the old wordmark said
+"Cubecloud Agent Desktop", which read as a generic agent runner
+rather than the Cubecloud Foundry surface documented in
+`docs/HANDBOOK.md`. The mark keeps the Cubecloud cube geometry so
+install-base recognition survives the rename.
+
+**No version bump:** 2.10.89 remains the released version. This is a
+brand/display-string change; it must ride the next tagged release.
+Do not tag from this state without re-running the full gate
+(typecheck, unit tests, packaged-asset checksums, smoke).
+
+**Out of scope (deliberate):**
+
+- `docs/archive/**` and `docs/plans/**` historical documents keep
+  the old name; they are point-in-time records.
+- The `cubecloud-agent-desktop` package/artifact names (see above).
+- `docs/legal/TRADEMARK_POLICY.md` still lists the legacy wordmark
+  row; it now points at the two `cubecloud-wordmark-on-*.svg` files.
+- Re-rendering `docs/Cubecloud-README-en-zh.pdf` is required for the
+  README wording change in this same change-set; it was regenerated
+  with `scripts/v2.10.20-readme-combined-pdf.cjs`.

@@ -1,6 +1,6 @@
 # Acknowledgments
 
-The Cubecloud Agent Desktop is built on the shoulders of many
+Cubecloud Foundry is built on the shoulders of many
 open-source projects and the unpaid labor of many contributors.
 This page credits them, in the spirit of the [Hippocratic
 License](https://firstdonoharm.dev/)-style community norm of
@@ -16,7 +16,7 @@ that complements the legal catalog.
 
 ## Upstream frameworks and codebases
 
-The Cubecloud Agent Desktop is a successor of and is built on
+Cubecloud Foundry is a successor of and is built on
 top of the **`hermes-desktop`** Electron framework (Nous
 Research / Hermes Agent lineage, MIT). The framework hosts the
 entire `src/main/**`, `src/preload/**`, and the bulk of the

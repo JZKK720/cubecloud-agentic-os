@@ -1,4 +1,4 @@
-﻿# Cubecloud Agent Desktop — Handbook
+﻿# Cubecloud Foundry — Handbook
 
 > **A single entry point for *what this is*, *why it is the way it is*, and *where to look next*.** This is the project's master index. It is intentionally short. Every section links out to a deeper doc rather than restating it. If a section is growing past a screen, that is a signal to split it out into `docs/handbook/<topic>.md` and link to it from here.
 
@@ -16,7 +16,7 @@ If you only have 5 minutes: read §1 ("What is this"), §2 ("Why is it this way"
 
 ---
 
-## §1. What is Cubecloud Agent Desktop?
+## §1. What is Cubecloud Foundry?
 
 A native desktop control center for [Cubecloud Agentic-OS](https://github.com/JZKK720/cubecloud-agentic-os) — the agent operating system that this repo lives inside. The desktop wraps a local or remote agent runtime (Hermes today, IronClaw as a current gateway-handoff lane, OpenClaw as an optional future lane) in a single GUI so the user does not have to manage the CLI by hand.
 

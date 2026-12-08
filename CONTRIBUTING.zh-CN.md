@@ -2,7 +2,7 @@
 
 谢谢你有意贡献给 Agent Desktop！无论是 bug 修复、新功能、文档改进，还是一个错字——每一份贡献都价值连城。
 
-本项目受 `hermes-desktop` 启发，现以 Cubecloud Agent Desktop 的名义继续开发；贡献应与 Cubecloud 的产品方向与代码规范保持一致。
+本项目受 `hermes-desktop` 启发，现以 Cubecloud Foundry 的名义继续开发；贡献应与 Cubecloud 的产品方向与代码规范保持一致。
 
 ## 语言
 

@@ -16,7 +16,7 @@ Distilled from:
 
 ## 0. What this repo is
 
-`cubecloud-agentic-os` is the monorepo for the **Cubecloud Agent Desktop**
+`cubecloud-agentic-os` is the monorepo for the **Cubecloud Foundry**
 binary and the operating model around it. The desktop ships as
 `agent-desktop/` — this is where the Cubecloud-original control
 plane, renderer, and electron-builder pipeline all live. The shared

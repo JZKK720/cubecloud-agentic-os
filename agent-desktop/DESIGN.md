@@ -1,6 +1,6 @@
 ? ---
 version: alpha
-name: Cubecloud Agent Desktop
+name: Cubecloud Foundry
 description: Electron console for the Cubecloud agentic OS — dark-first operator UI with a flat, no-gradient design system.
 export: css-tailwind
 colors:
@@ -50,7 +50,7 @@ rounded:
 
 ## Overview
 
-Cubecloud Agent Desktop is the operator console for the Cubecloud agentic OS.
+Cubecloud Foundry is the operator console for the Cubecloud agentic OS.
 Its design system is a flat, dark-first token set (`main.css`) with a single
 desaturated deep-blue accent, no gradients in surfaces, and a light theme that
 mirrors the same roles. The renderer is React + Tailwind v4

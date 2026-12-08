@@ -69,8 +69,9 @@ function matchSections(enSecs, zhSecs) {
   // Compare H2 sections only.
   //
   // H1 is exempt: a document's title is translated by definition
-  // (`# Cubecloud Agent Desktop — Handbook` vs `# Cubecloud Agent Desktop
-  // — 手册`), so counting it can only ever report a false drift. H3 is
+  // (the H1 is the translated product name in each locale, so the EN and
+  // ZH-CN Handbook titles differ by design), so counting it can only ever
+  // report a false drift. H3 is
   // exempt too: a translation may legitimately split or merge subsections
   // while keeping every top-level section, which is the drift this gate
   // exists to catch.

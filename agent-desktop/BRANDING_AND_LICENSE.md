@@ -65,7 +65,7 @@ needed to be:
 
 ### V2.10.1 —Outer-repo doc move (Option A, scripts/sync-docs.ps1)
 
-The Cubecloud Agent Desktop governance docs —`README.md`,
+The Cubecloud Foundry governance docs —`README.md`,
 `LICENSE`, `NOTICE`, `BRANDING_AND_LICENSE.md`, `CONTRIBUTING.md`,
 `ACKNOWLEDGMENTS.md`, `docs/HANDBOOK.md`, `docs/handbook/*`, and
 `docs/legal/*` —are now **source-of-truth at the outer
