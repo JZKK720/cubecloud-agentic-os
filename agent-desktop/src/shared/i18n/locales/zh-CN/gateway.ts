@@ -1,5 +1,6 @@
 export default {
   title: "网关",
+    toggleUnsupported: "该平台在 Hermes 中配置,桌面端无法切换。",
   messagingGateway: "消息网关",
   platforms: "平台",
   status: "状态",
@@ -21,7 +22,12 @@ export default {
   imChannels: {
     title: "IM 渠道",
     summary:
-      "将智能体连接到企业 IM 平台。IM 客户端的消息会路由到活跃的运行时；回复会发送回对话中。",
+      "飞书、钉钉、企业微信是规划中的网关通道，目前尚未接入本桌面。请在 Hermes 中配置；此面板仅为只读预览。",
+    previewBadge: "预览",
+    managedByHermes: "由 Hermes 管理",
+    feishu: "飞书 / Lark",
+    dingtalk: "钉钉",
+    wecom: "企业微信",
   },
   group: {
     messaging: "即时通讯",

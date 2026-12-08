@@ -68,7 +68,7 @@ export default {
   file_to_markdown: {
     label: "Ficheiro para Markdown",
     description:
-      "Convert dropped files (PDF, DOCX, PPTX, image, HTML, ...) to clean Markdown for the agent to ingest.",
+      "Converte os ficheiros arrastados (PDF, DOCX, PPTX, imagem, HTML, ...) em Markdown limpo para o agente consumir.",
   },
   mcpServers: "Servidores MCP",
   workspace: {
@@ -149,7 +149,7 @@ export default {
       subtitle:
         "Automação de navegador controlada por LLM via Chrome DevTools Protocol. O agente abre páginas, clica, escreve, preenche formulários, extrai dados e testa sites. browser-harness é o conector CDP leve; browser-use é o cérebro do agente.",
       installed: "Instalado",
-      doctorOk: " — doctor: OK",
+      "doctorOk": "— doctor: 正常",
       doctorIssues: " — doctor: problemas encontrados",
       doctorNotRun: " — doctor: não executado",
       hint: 'Adicione browser-use como servidor MCP: procure "browser-use" no ecrã MCP. Configure BU_CDP_URL nas Definições para ligar ao Chrome via CDP.',
@@ -215,4 +215,9 @@ export default {
   },
   cliOnPath: "CLI no PATH",
   scriptLabel: "Script:",
+  last30DaysTitle: "Last 30 Days (motor de pesquisa)",
+  last30DaysSubtitle: "Motor de pesquisa orientado por agentes de IA que agrega o que as pessoas dizem sobre qualquer assunto nos ultimos 30 dias, pontuado por envolvimento. Sem dependencias pip; apenas a biblioteca padrao do Python 3.12+. Fontes: Reddit, HN, YouTube, GitHub, Polymarket, arXiv, Digg, StockTwits - todas sem chaves.",
+  aiWorkspaceTitle: "AI Workspace (cubecloud-agent)",
+  hermesApiRemote: "Hermes API (remoto)",
+  last30DaysNotInstalled: "O Last 30 Days não está instalado. Clone o repositório em .agents/skills/last30days/ ou instale pelo pip. As fontes principais não precisam de chaves de API.",
 } as const;

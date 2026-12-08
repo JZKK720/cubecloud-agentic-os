@@ -18,8 +18,8 @@ export default {
   "emptyDetail": "Selecione um plan à esquerda, ou componha um novo.",
   "owner": "responsável: {{name}}",
   "dependsOn": "depende de {{ids}}",
-  "stepSingular": "step",
-  "stepPlural": "steps",
+  "stepSingular": "etapa",
+  "stepPlural": "etapas",
   "remoteUnsupported": "Plans são apenas locais. Mude para o modo local ou SSH-tunnel para usar essa surface.",
 
 

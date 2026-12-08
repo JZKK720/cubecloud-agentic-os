@@ -18,8 +18,8 @@ export default {
   "emptyDetail": "Pilih plan di kiri, atau buat yang baru.",
   "owner": "pemilik: {{name}}",
   "dependsOn": "bergantung pada {{ids}}",
-  "stepSingular": "step",
-  "stepPlural": "step",
+  "stepSingular": "langkah",
+  "stepPlural": "langkah",
   "remoteUnsupported": "Plan hanya lokal. Beralih ke mode lokal atau SSH-tunnel untuk memakai surface ini.",
 
 

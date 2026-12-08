@@ -11,7 +11,7 @@ export default {
   recheck: "Ya lo instalé — comprobar de nuevo",
   switchToLocal: "Cambiar a modo local",
   installSizeHint: "Esto instalará los componentes necesarios (~2 GB)",
-  lanePickerHint: "Pick the lane your gateway speaks.",
+  lanePickerHint: "Elige el carril que habla tu pasarela.",
   copyInstallCommand: "Copiar comando de instalación",
   dividerOr: "o",
   connectRemote: "Conectarse al runtime remoto",
@@ -107,4 +107,5 @@ export default {
   hermesViaSsh: "Hermes por SSH",
   ravenViaSsh: "Raven por SSH",
   wireRavenApi: "Conectar Raven (EverMind)",
+  pickRuntimeToWire: "Elige el runtime que quieres conectar y rellena sus campos de host y autenticación en el siguiente panel.",
 } as const;

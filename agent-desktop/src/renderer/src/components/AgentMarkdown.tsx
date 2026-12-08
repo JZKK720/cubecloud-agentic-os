@@ -35,13 +35,14 @@ function loadHighlighter(): Promise<void> {
 // Renders an ```a2ui fence: parse, then either the validated table or the
 // rejection reason. Model output never becomes markup.
 function A2uiFence({ raw }: { raw: string }): React.JSX.Element {
+  const { t } = useI18n();
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
     return (
       <figure className="a2ui-block a2ui-block--rejected" role="status">
-        <figcaption>Could not read the table block (invalid JSON).</figcaption>
+        <figcaption>{t("chat.tableBlockInvalid")}</figcaption>
       </figure>
     );
   }

@@ -25,7 +25,7 @@ export default {
   file_to_markdown: {
     label: "文件转 Markdown",
     description:
-      "Convert dropped files (PDF, DOCX, PPTX, image, HTML, ...) to clean Markdown for the agent to ingest.",
+      "将拖入的文件（PDF、DOCX、PPTX、图片、HTML……）转换为干净的 Markdown，供智能体摄取。",
   },
   mcpServers: "MCP 服务器",
   workspace: {
@@ -173,4 +173,9 @@ export default {
   },
   cliOnPath: "CLI 在 PATH 中",
   scriptLabel: "脚本：",
+  last30DaysTitle: "Last 30 Days（研究引擎）",
+  last30DaysSubtitle: "由 AI 代理驱动的调研引擎，汇总最近 30 天里人们围绕任意主题的讨论，并按互动量打分。零 pip 依赖，仅用 Python 3.12+ 标准库。来源：Reddit、HN、YouTube、GitHub、Polymarket、arXiv、Digg、StockTwits——全部无需密钥。",
+  aiWorkspaceTitle: "AI 工作区（cubecloud-agent）",
+  hermesApiRemote: "Hermes API（远程）",
+  last30DaysNotInstalled: "Last 30 Days 未安装。请将仓库克隆到 .agents/skills/last30days/，或使用 pip 安装。核心来源无需任何 API 密钥。",
 } as const;

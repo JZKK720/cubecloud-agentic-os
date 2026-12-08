@@ -1,5 +1,6 @@
 export default {
   title: "Gateway",
+    toggleUnsupported: "Platform ini dikonfigurasi di Hermes; desktop tidak dapat mengaktifkannya.",
   messagingGateway: "Gateway Pesan",
   platforms: "Platform",
   status: "Status",
@@ -20,9 +21,14 @@ export default {
     "Jembatan yang didukung tetap dinonaktifkan sampai Anda mengaktifkannya. Aktifkan hanya penyedia dan jalur pesan yang harus diekspos oleh mesin ini.",
   platformsEnabled: "{{enabled}}/{{total}} platform diaktifkan",
   imChannels: {
-    title: "Saluran IM",
+    title: "Kanal IM",
     summary:
-      "Hubungkan agen ke platform IM perusahaan. Pesan dari klien IM dirutekan ke runtime aktif; balasan dikirim kembali ke percakapan.",
+      "Feishu, DingTalk, dan WeCom adalah kanal gateway yang direncanakan. Belum terhubung ke desktop ini. Konfigurasikan di Hermes; panel ini hanya pratinjau baca-saja.",
+    previewBadge: "Pratinjau",
+    managedByHermes: "Dikelola di Hermes",
+    feishu: "Feishu (Lark)",
+    dingtalk: "DingTalk",
+    wecom: "WeCom",
   },
   group: {
     messaging: "Pesan",

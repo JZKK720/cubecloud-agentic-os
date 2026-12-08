@@ -46,9 +46,10 @@ repairs that make the container image and Windows release artifacts publish.
 - **Knowledge Vault** screen (V2.10.78) — user-visible, editable
   Markdown knowledge base with full-text search. Files are plain
   Markdown, editable in-app with a live preview.
-- **IM Channels** (V2.10.78) — interface for connecting the agent to
-  enterprise IM platforms (Feishu, DingTalk, WeCom). Inbound messages
-  route to the active runtime; replies go back to the conversation.
+- **IM Channel interface** (V2.10.78) — `Channel`/`ChannelRouter` types in
+  `packages/platform-core` for Feishu, DingTalk, and WeCom. The desktop shows
+  a read-only preview; the transport wiring is not in the app yet, so configure
+  IM in Hermes itself.
 - **Optional sidecars** — CodeGraph (semantic code intelligence),
   EverOS (memory + harness), Headroom (context compression) — all
   user-initiated, not silently installed.

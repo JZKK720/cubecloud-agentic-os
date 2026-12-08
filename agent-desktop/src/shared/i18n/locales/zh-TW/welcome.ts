@@ -10,7 +10,7 @@ export default {
   recheck: "我已完成安裝，重新檢查",
   switchToLocal: "切換到本機模式",
   installSizeHint: "這將安裝所需元件（約 2 GB）",
-  lanePickerHint: "Pick the lane your gateway speaks.",
+  lanePickerHint: "選擇你的閘道所使用的通道。",
   copyInstallCommand: "複製安裝命令",
   dividerOr: "或",
   connectRemote: "連線到遠端執行環境",
@@ -31,7 +31,7 @@ export default {
   sshPort: "SSH 連接埠",
   sshPortPlaceholder: "22",
   sshUsername: "使用者名稱",
-  sshUsernamePlaceholder: "user",
+  "sshUsernamePlaceholder": "user",
   sshKeyPath: "私鑰路徑",
   sshKeyPathPlaceholder: "~/.ssh/id_rsa",
   sshKeyPathNote: "(選填 — 預設為 ~/.ssh/id_rsa)",
@@ -60,7 +60,7 @@ export default {
   errorHostAndUsernameRequiredNoPeriod: "主機與使用者名稱為必填",
   remoteServerUrl: "伺服器 URL",
   remoteApiKey: "API 金鑰（選填）",
-  remoteApiKeyPlaceholder: "Bearer token (API_SERVER_KEY)",
+  remoteApiKeyPlaceholder: "Bearer 權杖 (API_SERVER_KEY)",
   testingConnection: "測試連線中...",
   connect: "連線",
   remoteHint:
@@ -108,4 +108,5 @@ export default {
   hermesViaSsh: "透過 SSH 連線 Hermes",
   ravenViaSsh: "透過 SSH 連線 Raven",
   wireRavenApi: "接入 Raven (EverMind)",
+  pickRuntimeToWire: "選擇你要接入的執行階段，然後在下一面板填寫主機與認證欄位。",
 } as const;

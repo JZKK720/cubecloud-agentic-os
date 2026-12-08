@@ -35,4 +35,5 @@ export default {
   legalCurrentStatus: "Status atual",
   legalReplacementTrack: "Trilha de substituição ativa",
   legalWorkingDocuments: "Documentos de trabalho",
+  legalCallout: "A LICENSE raiz atual ainda rege o código herdado. A saída é a substituição caminho a caminho, não a troca de rótulo.",
 } as const;

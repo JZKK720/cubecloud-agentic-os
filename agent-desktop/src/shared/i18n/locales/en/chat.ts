@@ -117,4 +117,5 @@ export default {
   hideWorktree: "Hide file explorer",
   binaryNotPreviewable: "Binary file cannot be previewed",
   clickOpenToView: "Click Open to view in default application",
+  tableBlockInvalid: "Could not read the table block (invalid JSON).",
 } as const;

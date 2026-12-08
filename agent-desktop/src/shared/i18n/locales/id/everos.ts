@@ -5,7 +5,7 @@ export default {
   "notWired": {
     "title": "Belum terhubung",
     "body": "Integrasi EverOS sedang ditambahkan. Spesifikasi backend sudah diimplementasikan di main; layar ini akan aktif setelah preload bridge selesai.",
-    "addHarness": "Add harness (coming soon)"
+    "addHarness": "Tambah harness (segera hadir)"
   },
   "scope": {
     "label": "Cakupan",

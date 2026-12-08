@@ -5,7 +5,7 @@ export default {
   "notWired": {
     "title": "Sin conectar",
     "body": "La integración de EverOS se está añadiendo. La especificación del backend ya está implementada en main; esta pantalla se activará cuando el puente preload esté finalizado.",
-    "addHarness": "Add harness (coming soon)"
+    "addHarness": "Añadir harness (próximamente)"
   },
   "scope": {
     "label": "Alcance",

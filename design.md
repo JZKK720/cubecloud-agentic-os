@@ -162,9 +162,12 @@ is roman; italic survives only as body-copy emphasis.
 ## 4. Layout
 
 - The shell is a fixed sidebar plus a scrolling content pane.
-- Screen content caps at `--panel-max` (1100px) and left-aligns under the
-  title. It does not centre: a centred column under a left-aligned title reads
-  as a mistake.
+- Screen content fills the pane and left-aligns under the title; it does
+  not centre horizontally, and it is not capped to a narrow column — a
+  1100px cap on a wide monitor leaves the right half of the window empty.
+  Where a measure is needed for readability (prose), cap the prose, not the
+  pane. Short screens centre their content vertically rather than stranding
+  it at the top.
 - Card grids use `repeat(auto-fit, minmax(min(100%, 420px), 1fr))` so one card
   fills the row and two cards split it. A hard `repeat(2, 1fr)` leaves a lone
   card stranded in the left half with dead space beside it.

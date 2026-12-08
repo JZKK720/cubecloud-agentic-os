@@ -183,11 +183,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
           <h3 className="wiki-section-title">
             <BookOpen size={14} /> {t("memory.wikiKnowledgeBase")}
           </h3>
-          <p className="wiki-subtitle">
-            Karpathy-pattern 3-layer memory: raw sources, agent-maintained
-            wiki, append-only log. The agent keeps the wiki current as you
-            ingest new sources.
-          </p>
+          <p className="wiki-subtitle">{t("memory.wikiSubtitle")}</p>
         </div>
         <button className="btn btn-secondary btn-sm" onClick={loadAll}>
           <RefreshCw size={13} />
@@ -199,12 +195,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
       {wikiNotSetUp ? (
         <div className="wiki-empty-state">
           <h4>{t("memory.wiki.setUpYourKnowledgeBase")}</h4>
-          <p>
-            Bootstrap creates the directory tree, an empty
-            <code> index.md</code>, a <code>log.md</code>, and a
-            <code> schema.md</code> describing the conventions the agent
-            follows.
-          </p>
+          <p>{t("memory.wikiBootstrapHint")}</p>
           <button
             className="btn btn-primary"
             onClick={handleBootstrap}
@@ -215,7 +206,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
           </button>
           {status && (
             <p className="wiki-path-hint">
-              Wiki home: <code>{status.wikiHome}</code>
+              {t("memory.wikiHome")} <code>{status.wikiHome}</code>
             </p>
           )}
         </div>
@@ -274,10 +265,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
               {openPage.exists ? (
                 <AgentMarkdown>{openPage.content}</AgentMarkdown>
               ) : (
-                <p className="wiki-empty-text">
-                  File does not exist yet. Click <strong>Edit</strong> to
-                  create it, or ask the agent to ingest a source.
-                </p>
+                <p className="wiki-empty-text">{t("memory.wikiFileMissing")}</p>
               )}
             </div>
           ) : (
@@ -314,7 +302,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
                   </ul>
                 ) : (
                   <p className="wiki-empty-text">
-                    No entries yet. Ask the agent to ingest a source from
+                    {t("memory.wikiNoEntries")}
                     <code> raw/sources/</code>.
                   </p>
                 )}
@@ -345,8 +333,8 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
                   </ul>
                 ) : (
                   <p className="wiki-empty-text">
-                    Drop source documents into the raw sources folder at
-                    <code> {status?.rawDir}</code> to start.
+                    {t("memory.wikiDropSources")}{" "}
+                    <code> {status?.rawDir}</code> {t("memory.wikiToStart")}
                   </p>
                 )}
               </div>
@@ -382,10 +370,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
                     <AgentMarkdown>{schema.content}</AgentMarkdown>
                   </details>
                 ) : (
-                  <p className="wiki-empty-text">
-                    No schema.md yet. The agent should create one on first
-                    ingest.
-                  </p>
+                  <p className="wiki-empty-text">{t("memory.wikiNoSchema")}</p>
                 )}
               </div>
             </div>
@@ -779,10 +764,7 @@ function KnowledgePane({ profile }: { profile?: string }): React.JSX.Element {
           knowledge base.
         </p>
       ) : (
-        <p className="wiki-empty-text">
-          No knowledge pages yet. Bootstrap the wiki, ingest some sources,
-          then come back.
-        </p>
+        <p className="wiki-empty-text">{t("memory.wikiNoPages")}</p>
       )}
     </div>
   );

@@ -35,4 +35,5 @@ export default {
   legalCurrentStatus: "現在の状況",
   legalReplacementTrack: "進行中の置き換えトラック",
   legalWorkingDocuments: "作業ドキュメント",
+  legalCallout: "現在のルート LICENSE は、継承されたコードを依然として管轄しています。抜け道はラベルの書き換えではなく、パスごとの置換です。",
 } as const;

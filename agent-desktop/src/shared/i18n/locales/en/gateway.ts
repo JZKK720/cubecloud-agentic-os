@@ -1,5 +1,6 @@
 export default {
   title: "Gateway",
+    toggleUnsupported: "This platform is configured in Hermes itself. The desktop cannot switch it.",
   messagingGateway: "Messaging Gateway",
   platforms: "Platforms",
   status: "Status",
@@ -20,9 +21,14 @@ export default {
     "Supported bridges stay disabled until you opt in. Enable only the providers and messaging lanes this machine should expose.",
   platformsEnabled: "{{enabled}}/{{total}} platforms enabled",
   imChannels: {
-    title: "IM Channels",
+    title: "IM channels",
     summary:
-      "Connect the agent to enterprise IM platforms. Messages from IM clients are routed to the active runtime; replies are sent back to the conversation.",
+      "Feishu, DingTalk, and WeCom are planned gateway lanes. They are not wired to this desktop yet. Configure them in Hermes; this panel is a read-only preview.",
+    previewBadge: "Preview",
+    managedByHermes: "Managed in Hermes",
+    feishu: "Feishu (Lark)",
+    dingtalk: "DingTalk",
+    wecom: "WeCom",
   },
   group: {
     messaging: "Messaging",

@@ -216,7 +216,7 @@ The desktop experience is built from three cooperating layers:
 
 - **Swarm** — multi-agent collaboration screen for dispatching read-only subagents (max 5 concurrent) with a live SVG topology graph. [`packages/platform-core/src/swarm.ts`](packages/platform-core/src/swarm.ts)
 - **Knowledge Vault** — editable Markdown knowledge base with full-text search. [`packages/platform-core/src/knowledge-vault.ts`](packages/platform-core/src/knowledge-vault.ts)
-- **IM Channels** — interface for connecting the agent to enterprise IM platforms (Feishu, DingTalk, WeCom). [`packages/platform-core/src/channel.ts`](packages/platform-core/src/channel.ts)
+- **IM Channels** — `Channel`/`ChannelRouter` types for enterprise IM platforms (Feishu, DingTalk, WeCom). The desktop shows a read-only preview panel; the transport wiring is not in the app yet, so IM traffic is configured in Hermes. [`packages/platform-core/src/channel.ts`](packages/platform-core/src/channel.ts)
 - **CodeGraph surface** - [`docs/CODEGRAPH-RUNTIME.md`](docs/CODEGRAPH-RUNTIME.md) explains the optional semantic code-intelligence path.
 - **EverOS sidecar** - [`docs/EVEROS-SIDECAR.md`](docs/EVEROS-SIDECAR.md) explains the optional memory and harness sidecar lifecycle.
 

@@ -41,8 +41,10 @@ for (let i = 2; i < process.argv.length; i++) {
 const ALLOW = [
   // Product / company names and technical product names.
   /^(cubecloud|hermes|codegraph|everos|headroom|raven|astryx|moo|qwen|kimi|openai|anthropic|google|groq|mistral|deepseek|xai|minimax|nous|z\.ai|lm studio|ollama|vllm|llama\.cpp|atomic chat|openrouter|chatgpt|codex|gemini|claude|claude code|openai codex|gemini cli|scm\.com|telegram|discord|slack|whatsapp|signal|matrix|mattermost|sms|imessage|email|github|gitlab|linear|notion|stripe|workos|posthog|calcom|vercel|supabase|next\.js|react|typescript|tailwind|astryxdesign|mcp|agent desktop|codebase memory|graphify|gbrain|laya|weknora|officecli|openviking|wigolo|browser harness|browser use|watch-skill|sqlite|cypher|jwt|oauth|api|url|id|ui|ux|ssh|tls|http|https|grpc|json|yaml|yml|md|toml|env|python|openai sdk)$/i,
-  // Paths, URLs, commands, flags, file names.
-  /[/\\.]/,
+  // Paths, URLs, commands, flags, file names. Note: NO bare "." here -
+  // a period ends every sentence, and exempting it would let every
+  // complete sentence through.
+  /[/\\]|https?:\/\//,
   // Placeholder text for inputs (the real placeholder comes from a key).
   /^(\.\.\.|…|-|--)$/,
   // Numbers and units.
@@ -89,16 +91,39 @@ function jsxTextLiterals(src) {
   const cleaned = src
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
-  const re = />([^<>{}]{2,80})</g;
+  // JSX text nodes can wrap across several source lines:
+  //
+  //   <p>
+  //     AI-agent-led research engine that aggregates what people are saying
+  //     about any topic across the last 30 days, ...
+  //   </p>
+  //
+  // A single-line pattern misses those entirely, so the matcher allows
+  // newlines and the length cap is applied after whitespace collapsing.
+  const re = />([^<>{}]{2,400})</g;
   let m;
   while ((m = re.exec(cleaned)) !== null) {
     const raw = m[1];
     const text = raw.replace(/\s+/g, " ").trim();
     if (!text) continue;
+    // No length cap: TS-noise is rejected by the structural filters below
+    // (semicolons, assignment punctuation, call-shaped prefixes), and a
+    // cap silently hid real prose (the 268-char Last30Days blurb was
+    // invisible to this audit because of it).
+    if (text.length > 400) continue;
     // A JSX text node cannot contain a comma, an equals sign, a quote, a
     // backtick, a brace, or a paren-heavy type signature. Those all mean
     // the match came from TypeScript source rather than markup.
-    if (/[=,"'`{}()[\];:|]/.test(text)) continue;
+    // A JSX text node cannot contain an equals sign, a quote, a backtick, a
+// brace, or a semicolon: those mean the match came from TypeScript
+// source rather than markup. Parentheses, commas and colons ARE legal
+// in prose ("Last 30 Days (Research Engine)", "Pick a provider, then
+// set host URL and token.") and must not be excluded.
+if (/[="'`{};]/.test(text)) continue;
+// A match that opens with an identifier followed by "(" is a type
+// expression or a call, not prose.
+if (/^[A-Za-z_$][\w$]*\s*\(/.test(text)) continue;
+if (/^\s*\(/.test(text)) continue;
     // Must look like prose: at least one space-separated word with letters.
     if (!/[A-Za-z]{2,}\s+[A-Za-z]/.test(text)) continue;
     const line = cleaned.slice(0, m.index).split("\n").length;

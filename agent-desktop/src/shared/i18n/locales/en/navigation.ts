@@ -35,4 +35,5 @@ export default {
   legalCurrentStatus: "Current status",
   legalReplacementTrack: "Active replacement track",
   legalWorkingDocuments: "Working documents",
+  legalCallout: "The current root LICENSE still governs inherited code. The way out is path-by-path replacement, not relabeling.",
 } as const;

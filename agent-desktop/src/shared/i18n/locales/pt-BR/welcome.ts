@@ -11,7 +11,7 @@ export default {
   recheck: "Eu já instalei — verificar novamente",
   switchToLocal: "Mudar para modo local",
   installSizeHint: "Isso instalará os componentes necessários (~2 GB)",
-  lanePickerHint: "Pick the lane your gateway speaks.",
+  lanePickerHint: "Escolha a via que o seu gateway fala.",
   copyInstallCommand: "Copiar comando de instalação",
   dividerOr: "ou",
   connectRemote: "Conectar ao runtime remoto",
@@ -70,7 +70,7 @@ export default {
   sshPort: "Porta SSH",
   sshPortPlaceholder: "22",
   sshUsername: "Usuário",
-  sshUsernamePlaceholder: "user",
+  "sshUsernamePlaceholder": "user",
   sshKeyPath: "Caminho da Chave Privada",
   sshKeyPathPlaceholder: "~/.ssh/id_rsa",
   sshKeyPathNote: "(opcional — padrão ~/.ssh/id_rsa)",
@@ -106,4 +106,5 @@ export default {
   hermesViaSsh: "Hermes via SSH",
   ravenViaSsh: "Raven via SSH",
   wireRavenApi: "Conectar o Raven (EverMind)",
+  pickRuntimeToWire: "Escolha o runtime que quer conectar e preencha os campos de host e autenticação no próximo painel.",
 } as const;

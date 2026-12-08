@@ -837,7 +837,7 @@ function Welcome({
               </button>
             </div>
             <p className="welcome-note welcome-note--secondary">
-              Pick the runtime you want to wire, then fill its host and auth fields on the next panel.
+              {t("welcome.pickRuntimeToWire")}
             </p>
           </div>
 

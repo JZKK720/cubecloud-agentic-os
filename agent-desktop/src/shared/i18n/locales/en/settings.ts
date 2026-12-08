@@ -241,4 +241,13 @@ export default {
   sshTunnelMode: "SSH Tunnel",
   runningEval: "Running eval…",
   sessionHistoryDisabledHint: "Without an API server key the gateway cannot authenticate session continuation requests. Messages will still send, but conversation history won't be preserved across restarts.",
+  carefulFirstFound: "First destructive command found:",
+  carefulCheck: "Check",
+  carefulFind: "Find",
+  last30DaysTitle: "Last 30 Days (Research Engine)",
+  aiWorkspaceTitle: "AI Workspace (cubecloud-agent)",
+  hermesApiRemote: "Hermes API (remote)",
+  carefulGuardHint: "V2 Step 9 — checks shell commands against the destructive-pattern list. The main use site is the Plans dispatch flow, which surfaces a warn advisory when the body contains a destructive command. This panel lets you test the matcher ad-hoc.",
+  "orchestratorHint": "Hermes remains the default orchestrator. Optional runtimes and bridges can be surfaced here without reviving the retired Office surface.",
+  quickWireHint: "Pick a preset to auto-select mode + runtime lane. Then set host URL and token, test, and save.",
 } as const;

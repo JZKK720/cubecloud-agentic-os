@@ -8,7 +8,7 @@ export default {
   addNamePlaceholder: "p. ej. github",
   addType: "Transporte",
   addTypeHttp: "HTTP (URL)",
-  addTypeSse: "SSE (URL, legacy)",
+  addTypeSse: "SSE (URL, heredado)",
   addTypeStdio: "stdio (comando)",
   addDetail: "URL o comando",
   addDetailPlaceholder: "https://mcp.example.com/mcp",
