@@ -2410,7 +2410,7 @@ those without ever touching a real Hermes install or a
 real API server key.
 ---
 
-## Brand rename — product display name is now "Cubecloud Foundry" (post V2.10.89)
+## V2.10.90 — product display name is now "Cubecloud Foundry"
 
 **Scope:** `agent-desktop/` renderer assets
 (`cubecloud-mark.svg`, new `cubecloud-mark-ondark.svg`,
@@ -2458,10 +2458,9 @@ rather than the Cubecloud Foundry surface documented in
 `docs/HANDBOOK.md`. The mark keeps the Cubecloud cube geometry so
 install-base recognition survives the rename.
 
-**No version bump:** 2.10.89 remains the released version. This is a
-brand/display-string change; it must ride the next tagged release.
-Do not tag from this state without re-running the full gate
-(typecheck, unit tests, packaged-asset checksums, smoke).
+**Version bump:** this ships as 2.10.90. It is a brand/display-string change;
+the gate that must pass before tagging is the normal full release gate
+(typecheck, unit tests, doc gates, packaged-asset contents).
 
 **Out of scope (deliberate):**
 
