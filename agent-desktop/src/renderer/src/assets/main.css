@@ -13460,10 +13460,11 @@ select:focus-visible {
   gap: var(--space-6);
   width: 100%;
   min-width: 0;
-  /* Fills the pane; centres short screens vertically, left-aligns the
-     column. See design.md §4. */
+  /* Fills the pane top-to-bottom; the grid owns the flexible space. */
   min-height: 100%;
-  justify-content: center;
+  height: 100%;
+  padding: var(--space-6);
+  justify-content: flex-start;
 }
 
 .runtime-hub-header {
@@ -13626,12 +13627,18 @@ select:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
   gap: var(--space-6);
-  align-items: start;
+  /* Stretch: the rail is a panel, not a sticker — it must match the deck's
+     height or the two columns read as unrelated boxes. */
+  align-items: stretch;
   /* Cap the measure and centre it: on wide panes a full-width composer
      reads as an empty banner, not a command surface. */
-  width: min(1120px, 100%);
+  width: min(1200px, 100%);
   margin-inline: auto;
-  margin-block: auto;
+  /* Fill the pane height instead of floating in the middle. */
+  margin-block: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: stretch;
 }
 
 @media (max-width: 1100px) {
@@ -13646,6 +13653,7 @@ select:focus-visible {
   gap: var(--space-4);
   min-width: 0;
   width: 100%;
+  height: 100%;
 }
 
 .home-deck-head {
@@ -13673,6 +13681,8 @@ select:focus-visible {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4);
+  flex: 1 1 auto;
+  min-height: 140px;
   border: 1px solid var(--border-bright);
   border-radius: var(--radius-lg);
   background: var(--bg-secondary);
@@ -13699,7 +13709,10 @@ select:focus-visible {
   font-size: var(--text-lg);
   line-height: var(--leading-normal);
   resize: vertical;
-  min-height: 3.5em;
+  /* Flexes to fill the composer so the empty state reads as a surface, not
+     a stray textarea pinned to the top of a tall card. */
+  flex: 1 1 auto;
+  min-height: 200px;
   padding: var(--space-2) 0;
 }
 
@@ -13831,6 +13844,7 @@ select:focus-visible {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-secondary);
+  height: 100%;
 }
 
 .home-rail-head {
@@ -13917,6 +13931,8 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  flex: 1;
   gap: var(--space-2);
   padding: var(--space-5) var(--space-3);
   text-align: center;
