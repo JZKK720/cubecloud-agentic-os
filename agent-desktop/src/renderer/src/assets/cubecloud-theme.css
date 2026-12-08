@@ -302,40 +302,15 @@
   --code-bg: #0e1420;
 }
 
-/* Home — command surface. */
+/* Home — command surface. See main.css `.home--redesign` and the
+   locale-driven copy in screens/Home/Home.tsx. */
 .home {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 32px 36px 48px;
   background: var(--bg-primary);
 }
 
-.home-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-
 .home-runtime {
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-bright);
-  min-width: 220px;
+  border-radius: var(--radius-md);
 }
-
-.home-actions {
-  align-items: stretch;
-  flex-wrap: wrap;
-}
-
-.home-action-card {
-  flex: 1 1 220px;
-}
-
 
 /* Pinned capability shortcuts on the rail (below the six primary items). */
 .cc-sidenav-pins {

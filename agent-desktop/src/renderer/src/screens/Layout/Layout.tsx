@@ -373,6 +373,24 @@ function Layout({
     goTo("chat");
   }, [goTo]);
 
+  // Home composer: clear the conversation, prime the composer with the
+  // typed text (if any) and land on chat. An empty string is allowed —
+  // it behaves exactly like a plain "new chat".
+  const handleStartChatFromHome = useCallback(
+    (text: string) => {
+      window.hermesAPI.abortChat();
+      setMessages([]);
+      setCurrentSessionId(null);
+      setWorkspaceDraft({
+        nonce: `${Date.now()}`,
+        text,
+        attachments: [],
+      });
+      goTo("chat");
+    },
+    [goTo],
+  );
+
   // Listen for menu IPC events (Cmd+N, Cmd+K from app menu)
   useEffect(() => {
     const cleanupNewChat = window.hermesAPI.onMenuNewChat(() => {
@@ -511,7 +529,11 @@ function Layout({
         <Suspense fallback={<div className="cc-pane-loading" aria-busy="true" />}>
         {visitedViews.has("home") && (
           <div data-pane="home" style={paneStyle("home")}>
-            <HomeScreen onNavigate={(dest) => goTo(dest as View)} />
+            <HomeScreen
+              onNavigate={(dest) => goTo(dest as View)}
+              onStartChat={handleStartChatFromHome}
+              onResumeSession={handleResumeSession}
+            />
           </div>
         )}
         {verifyWarning && onReinstall && onDismissVerifyWarning && (
