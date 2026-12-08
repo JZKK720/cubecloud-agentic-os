@@ -20,7 +20,7 @@ export default {
   swarm: "Enjambre",
   knowledge: "Conocimiento",
   gateway: "Gateway",
-  plans: "Plans",
+  plans: "Planes",
   mcp: "MCP",
   settings: "Configuración",
   home: "Inicio",

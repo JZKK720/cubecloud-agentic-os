@@ -40,16 +40,16 @@ export default {
   localGatewayCopy: "localhost ゲートウェイが既に動作している場合は、Cubecloud Foundry が直接利用できます。",
   localGatewayEmpty: "{{ports}} で localhost ゲートウェイが応答しませんでした。到達可能な他のゲートウェイがない場合にのみ {{runtime}} をインストールしてください。",
   designDials: {
-    title: "Design Dials",
+    title: "デザインダイヤル",
     subtitle:
       "エージェントの口調を調整する 3 つのダイヤルです。変更はこのプロファイルにのみ適用され、後で設定から再調整できます。",
-    varianceLabel: "Variance",
+    varianceLabel: "表現度",
     varianceHint:
       "言い回しの表現力。0 = 淡々と文字通り、100 = 比喩豊かで華やか。",
-    motionLabel: "Motion",
+    motionLabel: "構造度",
     motionHint:
       "回答の構造の度合い。0 = 流れるようなエッセイ調、100 = 箇条書き中心。",
-    densityLabel: "Density",
+    densityLabel: "密度",
     densityHint:
       "段落あたりの情報量。0 = ゆったり簡潔、100 = ぎっしり詰め込む。",
     reset: "デフォルトにリセット",

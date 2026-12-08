@@ -20,7 +20,7 @@ export default {
   swarm: "スウォーム",
   knowledge: "ナレッジ",
   gateway: "ゲートウェイ",
-  plans: "Plans",
+  plans: "プラン",
   mcp: "MCP",
   settings: "設定",
   home: "ホーム",

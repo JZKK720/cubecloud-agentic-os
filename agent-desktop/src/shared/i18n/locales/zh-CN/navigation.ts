@@ -20,7 +20,7 @@ export default {
   swarm: "集群",
   knowledge: "知识库",
   gateway: "网关",
-  plans: "Plans",
+  plans: "计划",
   mcp: "MCP",
   settings: "设置",
   home: "首页",

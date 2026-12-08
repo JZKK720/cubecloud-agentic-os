@@ -43,16 +43,16 @@ export default {
   localGatewayCopy: "Jika gateway localhost sudah berjalan, Cubecloud Foundry dapat langsung menggunakannya.",
   localGatewayEmpty: "Tidak ada gateway localhost yang merespons di {{ports}}. Instal {{runtime}} lokal hanya jika tidak ada gateway lain yang dapat dijangkau.",
   designDials: {
-    title: "Design Dials",
+    title: "Kontrol Desain",
     subtitle:
       "Tiga kenop yang mengatur nada agen. Perubahan hanya berlaku untuk profil ini dan bisa diatur lagi nanti dari Pengaturan.",
-    varianceLabel: "Variance",
+    varianceLabel: "Variasi",
     varianceHint:
       "Seberapa ekspresif frasanya. 0 = kering dan harfiah, 100 = metaforis dan penuh warna.",
-    motionLabel: "Motion",
+    motionLabel: "Struktur",
     motionHint:
       "Seberapa terstruktur jawabannya. 0 = esai mengalir, 100 = daftar poin berat.",
-    densityLabel: "Density",
+    densityLabel: "Kepadatan",
     densityHint:
       "Seberapa banyak informasi per paragraf. 0 = lapang dan singkat, 100 = sangat padat.",
     reset: "Setel ulang ke default",

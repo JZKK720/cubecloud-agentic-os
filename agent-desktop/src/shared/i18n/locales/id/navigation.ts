@@ -20,7 +20,7 @@ export default {
   swarm: "Swar",
   knowledge: "Pengetahuan",
   gateway: "Gateway",
-  plans: "Plans",
+  plans: "Rencana",
   mcp: "MCP",
   settings: "Pengaturan",
   home: "Beranda",

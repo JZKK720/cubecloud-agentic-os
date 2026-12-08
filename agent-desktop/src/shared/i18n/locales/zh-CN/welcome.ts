@@ -87,20 +87,20 @@ export default {
   localGatewayCopy: "如果 localhost 上已有运行中的网关，Cubecloud Foundry 可直接使用。",
   localGatewayEmpty: "在 {{ports}} 上没有响应中的 localhost 网关。如果没有任何可达的网关，请安装本地 {{runtime}}。",
   designDials: {
-    title: "Design Dials",
+    title: "设计调节",
     subtitle:
       "三个旋钮，轻微调整智能体的语气。改动仅应用于当前配置文件，可稍后在设置中再调。",
-    varianceLabel: "Variance",
+    varianceLabel: "变化度",
     varianceHint:
       "措辞表现力。0 = 平淡直白，100 = 比喻生动。",
-    motionLabel: "Motion",
+    motionLabel: "结构度",
     motionHint:
       "回答结构化程度。0 = 连贯的短文，100 = 大量条列要点。",
-    densityLabel: "Density",
+    densityLabel: "密度",
     densityHint:
       "每段信息密度。0 = 疏松简短，100 = 紧凑密集。",
     reset: "恢复默认",
-    saved: "Saved.",
+    saved: "已保存。",
   },
   detectedRuntimesTitle: "发现正在运行的智能体",
   detectedRuntimesHealthy:

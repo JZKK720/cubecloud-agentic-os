@@ -20,7 +20,7 @@ export default {
   swarm: "集群",
   knowledge: "知識庫",
   gateway: "網關",
-  plans: "Plans",
+  plans: "計畫",
   mcp: "MCP",
   settings: "設定",
   home: "首頁",

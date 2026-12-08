@@ -40,16 +40,16 @@ export default {
   localGatewayCopy: "Se um gateway localhost já está em execução, o Cubecloud Foundry pode usá-lo diretamente.",
   localGatewayEmpty: "Nenhum gateway localhost respondeu em {{ports}}. Instale o {{runtime}} local apenas se nenhum outro gateway estiver acessível.",
   designDials: {
-    title: "Design Dials",
+    title: "Controles de design",
     subtitle:
       "Três botões que ajustam o tom do agente. As mudanças valem apenas para este perfil e podem ser ajustadas depois em Configurações.",
-    varianceLabel: "Variance",
+    varianceLabel: "Variação",
     varianceHint:
       "Quão expressiva é a redação. 0 = seca e literal, 100 = metafórica e colorida.",
-    motionLabel: "Motion",
+    motionLabel: "Estrutura",
     motionHint:
       "Quão estruturada é a resposta. 0 = ensaio fluido, 100 = lista de marcadores pesada.",
-    densityLabel: "Density",
+    densityLabel: "Densidade",
     densityHint:
       "Quanta informação por parágrafo. 0 = arejada e curta, 100 = bem densa.",
     reset: "Restaurar padrões",

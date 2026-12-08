@@ -20,7 +20,7 @@ export default {
   swarm: "Enxame",
   knowledge: "Conhecimento",
   gateway: "Gateway",
-  plans: "Plans",
+  plans: "Planos",
   mcp: "MCP",
   settings: "Definições",
   home: "Início",

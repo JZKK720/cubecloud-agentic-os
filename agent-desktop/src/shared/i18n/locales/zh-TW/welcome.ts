@@ -78,16 +78,16 @@ export default {
   localGatewayCopy: "若 localhost 上已有執行中的閘道，Cubecloud Foundry 可直接使用。",
   localGatewayEmpty: "在 {{ports}} 上沒有回應的本機閘道。若無其他可達的閘道，請安裝本機 {{runtime}}。",
   designDials: {
-    title: "Design Dials",
+    title: "設計調節",
     subtitle:
       "三個旋鈕，微調智能體的語氣。變更僅套用於此設定檔，可稍後在設定中再調整。",
-    varianceLabel: "Variance",
+    varianceLabel: "變化度",
     varianceHint:
       "措辭的表現力。0 = 平淡直述，100 = 比喻生動。",
-    motionLabel: "Motion",
+    motionLabel: "結構度",
     motionHint:
       "回應的結構化程度。0 = 流暢的散文，100 = 大量列點清單。",
-    densityLabel: "Density",
+    densityLabel: "密度",
     densityHint:
       "每段資訊密度。0 = 寬鬆簡短，100 = 緊湊密集。",
     reset: "重設為預設值",
