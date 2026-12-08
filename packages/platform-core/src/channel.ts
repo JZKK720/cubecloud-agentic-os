@@ -19,7 +19,7 @@
 //     servers in the desktop.
 //
 // Inspired by AgentConnect's PlatformConnection interface and
-// NormalizedPlatformMessage schema, adapted to the Cubecloud Agent Desktop.
+// NormalizedPlatformMessage schema, adapted to the Cubecloud Foundry.
 
 // ── Types ─────────────────────────────────────────────────
 

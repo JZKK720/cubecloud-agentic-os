@@ -182,7 +182,7 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
         name: "Hermes localhost gateway",
         endpointUrl: buildLocalGatewayUrl(LOCAL_GATEWAY_CANDIDATE_PORTS[0]),
         detail:
-          "Default local Hermes gateway. If this responds, Agent Desktop can attach without reinstalling Hermes.",
+          "Default local Hermes gateway. If this responds, Cubecloud Foundry can attach without reinstalling Hermes.",
       },
       {
         id: "existing-local",

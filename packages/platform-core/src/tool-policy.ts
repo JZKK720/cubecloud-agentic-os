@@ -5,7 +5,7 @@
 // ToolLedger: idempotent tool call caching for retry safety.
 //
 // Inspired by qm's command-policy.ts, security-posture.ts, and tool ledger,
-// adapted to TypeScript for the Cubecloud Agent Desktop.
+// adapted to TypeScript for the Cubecloud Cubecloud Foundry.
 
 // ── CommandPolicy ─────────────────────────────────────────
 

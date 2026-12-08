@@ -15,7 +15,7 @@ export default {
   checking: "Verificando...",
   notDetected: "Não detectado",
   installHint:
-    "O Agent Desktop só pode controlar esta superfície quando a CLI `codegraph` estiver disponível no PATH da máquina.",
+    "O Cubecloud Foundry só pode controlar esta superfície quando a CLI `codegraph` estiver disponível no PATH da máquina.",
   installingCli: "Instalando CLI...",
   installCodeGraphCli: "Instalar CLI do CodeGraph",
   chooseProjectFolder: "Escolher pasta do projeto",

@@ -15,7 +15,7 @@ export default {
   checking: "檢查中...",
   notDetected: "未偵測到",
   installHint:
-    "只有當 `codegraph` CLI 在機器 PATH 中可用時，Agent Desktop 才能驅動此介面。",
+    "只有當 `codegraph` CLI 在機器 PATH 中可用時，Cubecloud Foundry 才能驅動此介面。",
   installingCli: "安裝 CLI 中...",
   installCodeGraphCli: "安裝 CodeGraph CLI",
   chooseProjectFolder: "選擇專案資料夾",

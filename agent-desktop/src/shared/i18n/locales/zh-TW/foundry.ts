@@ -33,7 +33,7 @@ export default {
   inventoryUnavailable: "清單無法使用。",
   inventoryLoadError: "無法載入 Foundry 清單：{{detail}}",
   inspectError: "無法檢查 Helix Foundry：{{detail}}",
-  lifecycleDesktopOnly: "生命週期操作需要 Agent Desktop 程序。",
+  lifecycleDesktopOnly: "生命週期操作需要 Cubecloud Foundry 程序。",
   startError: "無法啟動 Helix Foundry：{{detail}}",
   stopError: "無法停止 Helix Foundry：{{detail}}",
   openError: "無法開啟 Foundry：{{detail}}",

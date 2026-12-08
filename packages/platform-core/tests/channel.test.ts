@@ -5,7 +5,7 @@
 // outbound messages to the correct channel.
 //
 // Inspired by AgentConnect's PlatformConnection interface and
-// NormalizedPlatformMessage schema, adapted to the Cubecloud Agent Desktop.
+// NormalizedPlatformMessage schema, adapted to the Cubecloud Foundry.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {

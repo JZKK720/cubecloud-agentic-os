@@ -5,7 +5,7 @@
 // and sends replies back via the IM API.
 //
 // Inspired by AgentConnect's Feishu implementation, adapted to
-// the Cubecloud Agent Desktop's Channel interface.
+// Cubecloud Foundry's Channel interface.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {

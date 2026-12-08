@@ -15,7 +15,7 @@ export default {
   checking: "Checking...",
   notDetected: "Not detected",
   installHint:
-    "Agent Desktop can only drive this surface once the `codegraph` CLI is available on the machine path.",
+    "Cubecloud Foundry can only drive this surface once the `codegraph` CLI is available on the machine path.",
   installingCli: "Installing CLI...",
   installCodeGraphCli: "Install CodeGraph CLI",
   chooseProjectFolder: "Choose project folder",

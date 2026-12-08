@@ -1,8 +1,8 @@
 export default {
-  eyebrow: "Agent Desktop",
+  eyebrow: "Cubecloud Foundry",
   title: "Mencari AI Workspace Anda",
   subtitle:
-    "Sebentar — Agent Desktop sedang memindai mesin ini untuk Cubecloud AI Workspace yang sedang berjalan.",
+    "Sebentar — Cubecloud Foundry sedang memindai mesin ini untuk Cubecloud AI Workspace yang sedang berjalan.",
   scanning: "Memindai",
   scanHint:
     "Menyelidiki origin workspace default dan port lokal yang umum diketahui.",

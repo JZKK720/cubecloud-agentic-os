@@ -1,8 +1,8 @@
 export default {
-  eyebrow: "Agent Desktop",
+  eyebrow: "Cubecloud Foundry",
   title: "正在尋找你的 AI 工作區",
   subtitle:
-    "請稍候 — Agent Desktop 正在掃描這台機器上執行中的 Cubecloud AI Workspace。",
+    "請稍候 — Cubecloud Foundry 正在掃描這台機器上執行中的 Cubecloud AI Workspace。",
   scanning: "掃描中",
   scanHint:
     "正在探測預設工作區來源與常見的本機連接埠。",

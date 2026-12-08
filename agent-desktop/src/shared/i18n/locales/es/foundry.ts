@@ -34,7 +34,7 @@ export default {
   inventoryLoadError: "No se pudo cargar el inventario de Foundry: {{detail}}",
   inspectError: "No se pudo inspeccionar Helix Foundry: {{detail}}",
   lifecycleDesktopOnly:
-    "Las acciones del ciclo de vida requieren el proceso de Agent Desktop.",
+    "Las acciones del ciclo de vida requieren el proceso de Cubecloud Foundry.",
   startError: "No se pudo iniciar Helix Foundry: {{detail}}",
   stopError: "No se pudo detener Helix Foundry: {{detail}}",
   openError: "No se pudo abrir Foundry: {{detail}}",

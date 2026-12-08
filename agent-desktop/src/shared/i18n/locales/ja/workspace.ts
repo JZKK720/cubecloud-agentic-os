@@ -15,7 +15,7 @@ export default {
   checking: "確認中...",
   notDetected: "検出されません",
   installHint:
-    "Agent Desktopは`codegraph` CLIがマシンのPATHで利用可能な場合のみ、このサーフェスを操作できます。",
+    "Cubecloud Foundryは`codegraph` CLIがマシンのPATHで利用可能な場合のみ、このサーフェスを操作できます。",
   installingCli: "CLIをインストール中...",
   installCodeGraphCli: "CodeGraph CLIをインストール",
   chooseProjectFolder: "プロジェクトフォルダーを選択",

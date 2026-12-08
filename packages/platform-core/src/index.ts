@@ -1401,7 +1401,7 @@ export const PLATFORM_RUNTIME_PROVIDERS: readonly PlatformRuntimeProviderDescrip
         supportsWorkflowDispatch: true,
       },
       notes: [
-        "Agent Desktop remains the source-of-truth runtime client for the Hermes lane.",
+        "Cubecloud Foundry remains the source-of-truth runtime client for the Hermes lane.",
         "Use the remote health endpoint or SSH tunnel flow when the gateway already runs off-box.",
       ],
     },
@@ -1462,7 +1462,7 @@ export const PLATFORM_RUNTIME_PROVIDERS: readonly PlatformRuntimeProviderDescrip
         supportsWorkflowDispatch: true,
       },
       notes: [
-        "OpenClaw uses its HTTP compatibility surface for truthful dashboard and Agent Desktop attach.",
+        "OpenClaw uses its HTTP compatibility surface for truthful dashboard and Cubecloud Foundry attach.",
         "The shell can stage remote and SSH smoke targets even before a dedicated OpenClaw shell surface exists.",
       ],
     },
@@ -1596,7 +1596,7 @@ const DEFAULT_SMOKE_TARGETS: readonly PlatformSmokeTargetState[] = [
     sshUsername: "",
     sshKeyPath: "",
     sshRemotePort: 8642,
-    notes: "Validate SSH handshake first, then use Agent Desktop to open the tunneled Hermes gateway.",
+    notes: "Validate SSH handshake first, then use Cubecloud Foundry to open the tunneled Hermes gateway.",
     status: "draft",
     lastRunAt: null,
     lastRunDetail: null,

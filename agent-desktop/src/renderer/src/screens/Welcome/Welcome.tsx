@@ -6,7 +6,7 @@ import {
   KeyRound,
   Spinner,
 } from "../../assets/icons";
-import cubecloudWordmark from "../../assets/cubecloud-wordmark.svg";
+import BrandWordmark from "../../components/common/BrandWordmark";
 import { useI18n } from "../../components/useI18n";
 import {
   DesignDialsControl,
@@ -328,12 +328,7 @@ function Welcome({
     return (
       <>
         <div className="welcome-brand-shell">
-          <img
-            src={cubecloudWordmark}
-            alt="Cubecloud Agent Desktop"
-            className="welcome-brand-wordmark"
-          />
-          <div className="welcome-brand-product">Agent Desktop</div>
+          <BrandWordmark className="welcome-brand-wordmark" />
         </div>
         <h1 className={`welcome-title ${compact ? "welcome-title--panel" : ""}`.trim()}>
           {title}
@@ -767,7 +762,7 @@ function Welcome({
               <p className="welcome-remote-hint">
                 {t("welcome.authRequiredHint", {
                   defaultValue:
-                    "These runtimes are reachable but require an API server key or gateway token before Agent Desktop can attach.",
+                    "These runtimes are reachable but require an API server key or gateway token before Cubecloud Foundry can attach.",
                 })}
               </p>
             )}

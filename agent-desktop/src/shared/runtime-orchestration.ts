@@ -163,7 +163,7 @@ export const RUNTIME_PROVIDER_CATALOG = [
     },
     preferredTaskOrchestratorIds: ["hermes"],
     notes: [
-      "Default Agent Desktop runtime and gateway owner.",
+      "Default Cubecloud Foundry runtime and gateway owner.",
       "Already has truthful onboarding for local install, existing localhost gateway attach, remote endpoint attach, and SSH tunnel attach.",
     ],
   },

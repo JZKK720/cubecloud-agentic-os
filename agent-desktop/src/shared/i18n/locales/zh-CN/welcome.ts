@@ -24,7 +24,7 @@ export default {
   // V2.10.44 — connect-remote-gateway 和 connect-ssh 面板的中文翻译
   connectRemotePanelTitle: "连接远程网关",
   connectRemoteSubtitleHermes:
-    "当 Agent Desktop 需要挂接到正在运行的 {{runtime}} 网关而非本地安装时，使用已有的运行时 URL。",
+    "当 Cubecloud Foundry 需要挂接到正在运行的 {{runtime}} 网关而非本地安装时，使用已有的运行时 URL。",
   // 3231，操作面使用 /api/health。
   // V2.10.61 — 改写以去掉“下方” Docker 切换的虚假承诺（该面
   // 板实际上没有在 Welcome.tsx 中渲染）。Docker Desktop 挂接面
@@ -32,7 +32,7 @@ export default {
   lanePickerHint: "选择你的网关所使用的通道。",
   connectSshPanelTitle: "通过 SSH 隧道接入远程网关",
   connectSshSubtitleHermes:
-    "当 {{runtime}} 网关需要保持私有、仅通过 Agent Desktop 的隧道可达时，使用 SSH。",
+    "当 {{runtime}} 网关需要保持私有、仅通过 Cubecloud Foundry 的隧道可达时，使用 SSH。",
   runtimeLane: "运行时通道",
   sshHost: "SSH 主机",
   sshHostPlaceholder: "192.168.1.100 或 myserver.local",
@@ -84,7 +84,7 @@ export default {
   dockerScanning: "正在扫描 Docker Desktop 中的 {{runtime}} 网关容器…",
   dockerEmpty:
     "没有可连接的 {{runtimes}} 容器网关。请启动容器并发布本地端口后重新扫描。",
-  localGatewayCopy: "如果 localhost 上已有运行中的网关，Agent Desktop 可直接使用。",
+  localGatewayCopy: "如果 localhost 上已有运行中的网关，Cubecloud Foundry 可直接使用。",
   localGatewayEmpty: "在 {{ports}} 上没有响应中的 localhost 网关。如果没有任何可达的网关，请安装本地 {{runtime}}。",
   designDials: {
     title: "Design Dials",
@@ -108,7 +108,7 @@ export default {
   detectedRuntimesAuth:
     "发现了一些需要密钥的运行时。选择一个以预填远程连接表单。",
   authRequiredHint:
-    "这些运行时可以访问，但需要 API 服务端密钥或网关令牌才能让 Agent Desktop 连接。",
+    "这些运行时可以访问，但需要 API 服务端密钥或网关令牌才能让 Cubecloud Foundry 连接。",
   wireHermesApi: "接入 Hermes API",
   hermesViaSsh: "通过 SSH 连接 Hermes",
   ravenViaSsh: "通过 SSH 连接 Raven",

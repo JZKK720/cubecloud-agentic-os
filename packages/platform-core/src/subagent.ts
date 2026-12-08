@@ -6,7 +6,7 @@
 // and returns a summary to the parent.
 //
 // Inspired by openworker's subagent tool (coworker/tools/subagent.py),
-// adapted to the Cubecloud Agent Desktop's harness interface.
+// adapted to the Cubecloud Cubecloud Foundry's harness interface.
 
 import type { HarnessRouter, HarnessTurnDelta } from "./harness";
 

@@ -1,4 +1,4 @@
-# Opt-in Helix Foundry sidecar for Cubecloud Agent Desktop (plan §5.2): the
+# Opt-in Helix Foundry sidecar for Cubecloud Foundry (plan §5.2): the
 # upstream local/compose.yaml (github.com/HelixDB/helix-foundry), trimmed to
 # the six containers the desktop needs. Nothing here runs until the operator
 # starts it, and nothing here is reachable from off this machine: the site

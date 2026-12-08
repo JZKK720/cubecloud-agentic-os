@@ -1,5 +1,5 @@
 /* ========================================================================
-   Hermes Agent Desktop — Clean Design System
+   Cubecloud Foundry — Clean Design System
    Dark + Light mode, no gradients, flat design
    ======================================================================== */
 
@@ -395,14 +395,6 @@ select:focus-visible {
 .welcome-brand-wordmark {
   height: 36px;
   display: block;
-}
-
-.welcome-brand-product {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
 }
 
 .welcome-title {
@@ -1166,14 +1158,6 @@ select:focus-visible {
 .setup-brand-wordmark {
   height: 40px;
   display: block;
-}
-
-.setup-brand-caption {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
 }
 
 .setup-subtitle {

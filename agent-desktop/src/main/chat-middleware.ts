@@ -1,7 +1,7 @@
 // chat-middleware.ts — orchestration-level middleware chain for the chat hot path.
 //
 // Inspired by DeerFlow 2.0's middleware chain (before_agent / before_model /
-// after_model), adapted to the Cubecloud Agent Desktop's "command center"
+// after_model), adapted to the Cubecloud Foundry's "command center"
 // positioning: the desktop pre/post-processes the conversation; the runtime
 // executes. The desktop never spawns sub-agents or touches a sandbox.
 //

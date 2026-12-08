@@ -34,7 +34,7 @@ export default {
   inventoryLoadError: "Tidak dapat memuat inventaris Foundry: {{detail}}",
   inspectError: "Tidak dapat memeriksa Helix Foundry: {{detail}}",
   lifecycleDesktopOnly:
-    "Tindakan siklus hidup memerlukan proses Agent Desktop.",
+    "Tindakan siklus hidup memerlukan proses Cubecloud Foundry.",
   startError: "Tidak dapat memulai Helix Foundry: {{detail}}",
   stopError: "Tidak dapat menghentikan Helix Foundry: {{detail}}",
   openError: "Tidak dapat membuka Foundry: {{detail}}",

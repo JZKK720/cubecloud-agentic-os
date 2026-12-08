@@ -15,7 +15,7 @@ export default {
     contextBundlePlaceholder:
       "Describe la arquitectura o la ruta de código para la que necesitas contexto.",
   },
-  appName: "Cubecloud Agent Desktop",
+  appName: "Cubecloud Foundry",
   continue: "Continuar",
   cancel: "Cancelar",
   retry: "Reintentar",

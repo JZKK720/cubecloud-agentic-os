@@ -28,7 +28,7 @@ import {
   Signal,
   Spinner,
 } from "../../assets/icons";
-import cubecloudWordmark from "../../assets/cubecloud-wordmark.svg";
+import BrandWordmark from "../../components/common/BrandWordmark";
 import { useI18n } from "../../components/useI18n";
 import {
   WORKSPACE_MANUAL_PROBE_TIMEOUT_MS,
@@ -222,12 +222,7 @@ function FirstRunScan({
   return (
     <div className="firstrun-screen">
       <div className="firstrun-stack">
-        <img
-          src={cubecloudWordmark}
-          alt=""
-          aria-hidden="true"
-          style={{ width: 220, marginBottom: 18 }}
-        />
+        <BrandWordmark alt="" style={{ width: 220, marginBottom: 18 }} />
         <span className="firstrun-eyebrow">{t("firstrun.eyebrow")}</span>
 
         {phase === "scanning" && (

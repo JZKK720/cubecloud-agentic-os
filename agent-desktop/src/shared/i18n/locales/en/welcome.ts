@@ -14,7 +14,7 @@ export default {
   dockerEmpty:
     "No paired runtime gateway ({{runtimes}}) was ready to connect. Start the container, publish its local port, then rescan.",
   localGatewayCopy:
-    "If a localhost gateway is already running, Agent Desktop can use it directly.",
+    "If a localhost gateway is already running, Cubecloud Foundry can use it directly.",
   localGatewayEmpty:
     "No live localhost gateway responded on {{ports}}. Install the local {{runtime}} only if no other gateway is reachable.",
   installIssueTitle: "Installation Issue",
@@ -42,7 +42,7 @@ export default {
   // localized runtime display name (e.g. "Hermes Agent").
   connectRemotePanelTitle: "Connect to remote gateway",
   connectRemoteSubtitleHermes:
-    "Use an existing runtime URL when Agent Desktop should attach to a running {{runtime}} gateway instead of installing locally.",
+    "Use an existing runtime URL when Cubecloud Foundry should attach to a running {{runtime}} gateway instead of installing locally.",
   // the published host port 3231 with /api/health as the operator
   // surface.
   // V2.10.77 — SSH panel title + subtitles (were missing, causing
@@ -122,7 +122,7 @@ export default {
   detectedRuntimesAuth:
     "We found runtimes that require a key. Pick one to prefill the remote connection form.",
   authRequiredHint:
-    "These runtimes are reachable but require an API server key or gateway token before Agent Desktop can attach.",
+    "These runtimes are reachable but require an API server key or gateway token before Cubecloud Foundry can attach.",
   wireHermesApi: "Wire Hermes API",
   hermesViaSsh: "Hermes via SSH",
   ravenViaSsh: "Raven via SSH",

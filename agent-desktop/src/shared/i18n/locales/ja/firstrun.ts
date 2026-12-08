@@ -1,8 +1,8 @@
 export default {
-  eyebrow: "Agent Desktop",
+  eyebrow: "Cubecloud Foundry",
   title: "AI Workspace を検索中",
   subtitle:
-    "しばらくお待ちください — Agent Desktop がこのマシン上で動作中の Cubecloud AI Workspace をスキャンしています。",
+    "しばらくお待ちください — Cubecloud Foundry がこのマシン上で動作中の Cubecloud AI Workspace をスキャンしています。",
   scanning: "スキャン中",
   scanHint:
     "既定のワークスペース origin と既知のローカルサーバーポートを調査しています。",

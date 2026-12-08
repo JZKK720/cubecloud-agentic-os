@@ -8,7 +8,7 @@
 // returns, they can review and override parked approvals.
 //
 // Inspired by openworker's TurnEngine steering and unattended inbox,
-// adapted to the Cubecloud Agent Desktop.
+// adapted to the Cubecloud Foundry.
 
 // ── SteeringQueue ─────────────────────────────────────────
 

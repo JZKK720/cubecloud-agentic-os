@@ -566,7 +566,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1100,
     height: 850,
-    title: "Agent Desktop",
+    title: "Cubecloud Foundry",
     minWidth: 900,
     // Lowered from 820 to fit on 768p / 720p displays —Linux WMs
     // enforce minHeight strictly, clipping content (chat input, bottom
@@ -1473,7 +1473,7 @@ function setupIPC(): void {
                 .trim()
                 .slice(0, 80);
               new Notification({
-                title: "Agent Desktop",
+                title: "Cubecloud Foundry",
                 body: preview || "Response ready",
               }).show();
             }
@@ -1485,7 +1485,7 @@ function setupIPC(): void {
             // Notify on error too if window not focused
             if (mainWindow && !mainWindow.isFocused()) {
               new Notification({
-                title: "Agent Desktop —Error",
+                title: "Cubecloud Foundry — Error",
                 body: error.slice(0, 100),
               }).show();
             }
@@ -3850,7 +3850,7 @@ function buildMenu(): void {
           },
         },
         {
-          label: "Agent Desktop Issues",
+          label: "Cubecloud Foundry Issues",
           click: (): void => {
             openExternalUrl(
               "https://github.com/JZKK720/cubecloud-agentic-os/issues",
@@ -3965,7 +3965,7 @@ if (process.env.ENABLE_CDP === "1") {
 }
 
 app.whenReady().then(() => {
-  app.name = "Agent Desktop";
+  app.name = "Cubecloud Foundry";
   electronApp.setAppUserModelId("io.cubecloud.desktop");
 
   app.on("browser-window-created", (_, window) => {

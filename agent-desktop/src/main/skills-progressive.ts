@@ -8,7 +8,7 @@
 // (catalog is ~50 tokens per skill vs ~500-2000 tokens for a full body).
 //
 // Inspired by openworker's progressive-disclosure skill system
-// (coworker/skills/__init__.py), adapted to the Cubecloud Agent Desktop.
+// (coworker/skills/__init__.py), adapted to the Cubecloud Foundry.
 
 // ── Types ─────────────────────────────────────────────────
 

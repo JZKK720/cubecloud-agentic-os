@@ -38,7 +38,7 @@ vi.mock("../../components/useI18n", () => {
     "foundry.inspectError":
       "Unable to inspect Helix Foundry: {{detail}}",
     "foundry.lifecycleDesktopOnly":
-      "Lifecycle actions require the Agent Desktop process.",
+      "Lifecycle actions require the Cubecloud Foundry process.",
     "foundry.startError": "Unable to start Helix Foundry: {{detail}}",
     "foundry.stopError": "Unable to stop Helix Foundry: {{detail}}",
     "foundry.openError": "Unable to open Foundry: {{detail}}",
@@ -369,7 +369,7 @@ describe("Foundry operator pane", () => {
 
   it("shows desktop-only lifecycle results as a limitation and still refreshes", async () => {
     const limitation =
-      "Foundry lifecycle requires the Agent Desktop process with Docker access";
+      "Foundry lifecycle requires the Cubecloud Foundry process with Docker access";
     const inspect = vi.fn().mockResolvedValue(STANDALONE_STOPPED);
     const api = installFoundryApi(inspect, {
       helixFoundryStart: vi.fn().mockResolvedValue({

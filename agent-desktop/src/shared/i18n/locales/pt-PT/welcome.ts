@@ -18,7 +18,7 @@ export default {
   installLaneUnixShell: "WSL / macOS / Linux",
   connectRemotePanelTitle: "Ligar ao gateway remoto",
   connectRemoteSubtitleHermes:
-    "Use um URL de runtime existente quando o Agent Desktop deve anexar-se a um gateway {{runtime}} em execução em vez de instalar localmente.",
+    "Use um URL de runtime existente quando o Cubecloud Foundry deve anexar-se a um gateway {{runtime}} em execução em vez de instalar localmente.",
   runtimeLane: "Faixa de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 ou omeuservidor.local",
@@ -73,7 +73,7 @@ export default {
   dockerScanning: "A examinar o Docker Desktop para contentores de gateway {{runtime}}...",
   dockerEmpty:
     "Nenhum gateway ({{runtimes}}) estava pronto para ligar. Inicie o contentor, publique a sua porta local e examine novamente.",
-  localGatewayCopy: "Se um gateway localhost já estiver em execução, o Agent Desktop pode usá-lo diretamente.",
+  localGatewayCopy: "Se um gateway localhost já estiver em execução, o Cubecloud Foundry pode usá-lo diretamente.",
   localGatewayEmpty: "Nenhum gateway localhost respondeu em {{ports}}. Instale o {{runtime}} local apenas se não houver outro gateway acessível.",
   designDials: {
     title: "Design Dials",
@@ -101,7 +101,7 @@ export default {
   detectedRuntimesAuth:
     "Encontrámos runtimes que requerem uma chave. Escolha um para preencher o formulário de ligação remota.",
   authRequiredHint:
-    "Estes runtimes estão acessíveis mas requerem uma chave de servidor de API ou token de gateway antes que o Agent Desktop se possa anexar.",
+    "Estes runtimes estão acessíveis mas requerem uma chave de servidor de API ou token de gateway antes que o Cubecloud Foundry se possa anexar.",
   wireHermesApi: "Ligar a API do Hermes",
   hermesViaSsh: "Hermes via SSH",
   ravenViaSsh: "Raven via SSH",

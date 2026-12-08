@@ -18,7 +18,7 @@ export default {
   installLaneUnixShell: "WSL / macOS / Linux",
   connectRemotePanelTitle: "Hubungkan ke gateway remote",
   connectRemoteSubtitleHermes:
-    "Gunakan URL runtime yang ada saat Agent Desktop harus terpasang ke gateway {{runtime}} yang sedang berjalan alih-alih menginstal secara lokal.",
+    "Gunakan URL runtime yang ada saat Cubecloud Foundry harus terpasang ke gateway {{runtime}} yang sedang berjalan alih-alih menginstal secara lokal.",
   connectRemote: "Hubungkan ke runtime remote",
   connectRemoteTitle: "Hubungkan ke runtime remote",
   connectRemoteSubtitle:
@@ -40,7 +40,7 @@ export default {
   dockerScanning: "Memindai Docker Desktop untuk container gateway {{runtime}}...",
   dockerEmpty:
     "Tidak ada gateway ({{runtimes}}) yang siap dihubungkan. Mulai container, publikasikan port lokalnya, lalu pindai ulang.",
-  localGatewayCopy: "Jika gateway localhost sudah berjalan, Agent Desktop dapat langsung menggunakannya.",
+  localGatewayCopy: "Jika gateway localhost sudah berjalan, Cubecloud Foundry dapat langsung menggunakannya.",
   localGatewayEmpty: "Tidak ada gateway localhost yang merespons di {{ports}}. Instal {{runtime}} lokal hanya jika tidak ada gateway lain yang dapat dijangkau.",
   designDials: {
     title: "Design Dials",
@@ -101,7 +101,7 @@ export default {
   detectedRuntimesAuth:
     "Kami menemukan runtime yang memerlukan key. Pilih salah satu untuk mengisi otomatis formulir koneksi remote.",
   authRequiredHint:
-    "Runtime ini dapat dijangkau tetapi memerlukan API server key atau token gateway sebelum Agent Desktop dapat terpasang.",
+    "Runtime ini dapat dijangkau tetapi memerlukan API server key atau token gateway sebelum Cubecloud Foundry dapat terpasang.",
   wireHermesApi: "Hubungkan Hermes API",
   hermesViaSsh: "Hermes melalui SSH",
   ravenViaSsh: "Raven melalui SSH",

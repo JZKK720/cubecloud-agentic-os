@@ -917,14 +917,14 @@ function manualHandler(
           error?: string;
         })(patch);
       };
-    // ── Helix Foundry lifecycle stays inside Agent Desktop ──
+    // ── Helix Foundry lifecycle stays inside Cubecloud Foundry ──
     case "helix-foundry-start":
     case "helix-foundry-stop":
       return async () => ({
         ok: false,
         desktopOnly: true,
-        detail: "Foundry lifecycle requires the Agent Desktop process with Docker access",
-        error: "Foundry lifecycle requires the Agent Desktop process with Docker access",
+        detail: "Foundry lifecycle requires the Cubecloud Foundry process with Docker access",
+        error: "Foundry lifecycle requires the Cubecloud Foundry process with Docker access",
       });
     // ── Helix Foundry read surface (the panel's data plane) ──
     // Everything here goes through foundryGet with the site token the console

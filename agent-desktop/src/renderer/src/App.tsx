@@ -78,7 +78,7 @@ function App(): React.JSX.Element {
         } catch (tunnelErr) {
           const runtimeName =
             GATEWAY_RUNTIME_PRESETS[conn.gatewayRuntimePreset].displayName;
-          error = `SSH tunnel failed before Agent Desktop could reach the remote ${runtimeName} gateway: ${(tunnelErr as Error).message}`;
+          error = `SSH tunnel failed before Cubecloud Foundry could reach the remote ${runtimeName} gateway: ${(tunnelErr as Error).message}`;
           next = "welcome";
         }
       } else if (conn.mode === "remote" && conn.remoteUrl) {
@@ -103,7 +103,7 @@ function App(): React.JSX.Element {
       } else {
         // V2.10.67 — Auto-discovery runs FIRST in local mode.
         // If a runtime container is already running on localhost,
-        // Agent Desktop should connect to it before offering any
+        // Cubecloud Foundry should connect to it before offering any
         // local install flow. This is the core "it just works"
         // behavior for Cubecloud-provisioned machines.
         try {

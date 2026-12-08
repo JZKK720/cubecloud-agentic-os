@@ -6,7 +6,7 @@
 // clients, caches them, and supports invalidation.
 //
 // Inspired by openworker's ProviderRouter (coworker/providers/router.py),
-// adapted to TypeScript for the Cubecloud Agent Desktop.
+// adapted to TypeScript for the Cubecloud Cubecloud Foundry.
 
 // ── Types ─────────────────────────────────────────────────
 

@@ -1,7 +1,7 @@
 {
   "name": "cubecloud-agent-desktop",
   "version": "2.10.89",
-  "description": "Agent Desktop — desktop shell for Cubecloud Agentic-OS",
+  "description": "Cubecloud Foundry — desktop shell for Cubecloud Agentic OS",
   "main": "./out/main/index.js",
   "author": "Cubecloud Contributors",
   "license": "(AGPL-3.0-or-later OR Apache-2.0 OR MIT) WITH framework-MIT-exception",

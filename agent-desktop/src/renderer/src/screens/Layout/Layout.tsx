@@ -11,7 +11,7 @@ import {
   type DbHistoryItem,
 } from "../Chat/sessionHistory";
 import VerifyWarningBanner from "../../components/VerifyWarningBanner";
-import cubecloudMark from "../../assets/logo-pack/120X120 反白.svg";
+import cubecloudMark from "../../assets/cubecloud-mark.svg";
 import {
   ChatBubble,
   Clock,
@@ -453,7 +453,7 @@ function Layout({
             />
           }
           heading="Cubecloud"
-          subheading="Agent Desktop"
+          subheading="Cubecloud Foundry"
         />
       }
       footer={

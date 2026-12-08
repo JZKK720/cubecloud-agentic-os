@@ -1,6 +1,6 @@
 {
-  "name": "Cubecloud Agent Desktop",
-  "short_name": "Agent Desktop",
+  "name": "Cubecloud Foundry",
+  "short_name": "Foundry",
   "icons": [
     {
       "src": "/icon.png",
@@ -10,6 +10,6 @@
     }
   ],
   "display": "standalone",
-  "background_color": "#1b1b1b",
-  "theme_color": "#1b1b1b"
+  "background_color": "#0b0f16",
+  "theme_color": "#0b0f16"
 }

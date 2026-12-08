@@ -34,7 +34,7 @@ export default {
   inventoryLoadError: "Foundry インベントリを読み込めません: {{detail}}",
   inspectError: "Helix Foundry を検査できません: {{detail}}",
   lifecycleDesktopOnly:
-    "ライフサイクル操作には Agent Desktop プロセスが必要です。",
+    "ライフサイクル操作には Cubecloud Foundry プロセスが必要です。",
   startError: "Helix Foundry を開始できません: {{detail}}",
   stopError: "Helix Foundry を停止できません: {{detail}}",
   openError: "Foundry を開けません: {{detail}}",

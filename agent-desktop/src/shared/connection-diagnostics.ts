@@ -69,7 +69,7 @@ export function formatConnectionDiagnosticDetail({
     case "wrong-port":
       return diagnostic.transport === "ssh"
         ? `The SSH tunnel opened, but nothing compatible is responding on the selected remote port. Check the saved port and make sure the ${runtimeDisplayName} gateway is listening there.`
-        : `Agent Desktop reached that host, but nothing compatible is responding on the selected port. Check the URL and make sure the ${runtimeDisplayName} gateway is listening there.`;
+        : `Cubecloud Foundry reached that host, but nothing compatible is responding on the selected port. Check the URL and make sure the ${runtimeDisplayName} gateway is listening there.`;
     case "unreachable":
       return diagnostic.transport === "ssh"
         ? `Could not establish the SSH tunnel or reach the forwarded ${runtimeDisplayName} gateway. Check SSH access, the host, and the remote port.`

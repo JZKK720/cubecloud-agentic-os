@@ -35,7 +35,7 @@ export default {
   dockerScanning: "Escaneando Docker Desktop para contenedores de gateway {{runtime}}...",
   dockerEmpty:
     "Ningún gateway ({{runtimes}}) estaba listo para conectar. Inicia el contenedor, publica su puerto local y vuelve a escanear.",
-  localGatewayCopy: "Si un gateway local ya está en ejecución, Agent Desktop puede usarlo directamente.",
+  localGatewayCopy: "Si un gateway local ya está en ejecución, Cubecloud Foundry puede usarlo directamente.",
   localGatewayEmpty: "Ningún gateway local respondió en {{ports}}. Instala el {{runtime}} local solo si no hay otro gateway accesible.",
   designDials: {
     title: "Design Dials",
@@ -58,7 +58,7 @@ export default {
   installLaneUnixShell: "WSL / macOS / Linux",
   connectRemotePanelTitle: "Conectar al gateway remoto",
   connectRemoteSubtitleHermes:
-    "Usa una URL de runtime existente cuando Agent Desktop deba conectarse a un gateway {{runtime}} en ejecución en lugar de instalarlo localmente.",
+    "Usa una URL de runtime existente cuando Cubecloud Foundry deba conectarse a un gateway {{runtime}} en ejecución en lugar de instalarlo localmente.",
   runtimeLane: "Carril de runtime",
   sshHost: "Host SSH",
   sshHostPlaceholder: "192.168.1.100 o miservidor.local",
@@ -98,7 +98,7 @@ export default {
   detectedRuntimesAuth:
     "Encontramos runtimes que requieren una clave. Elige uno para rellenar el formulario de conexión remota.",
   authRequiredHint:
-    "Estos runtimes son accesibles pero requieren una clave de API o un token de gateway antes de que Agent Desktop pueda conectarse.",
+    "Estos runtimes son accesibles pero requieren una clave de API o un token de gateway antes de que Cubecloud Foundry pueda conectarse.",
   // V2.10.77 — SSH panel title + subtitles
   connectSshPanelTitle: "Conectar por SSH",
   connectSshSubtitleHermes:

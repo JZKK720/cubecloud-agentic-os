@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ExternalLink } from "../../assets/icons";
-import cubecloudWordmark from "../../assets/cubecloud-wordmark.svg";
+import BrandWordmark from "../../components/common/BrandWordmark";
 import { PROVIDERS, LOCAL_PRESETS, OAUTH_PROVIDERS } from "../../constants";
 import { useI18n } from "../../components/useI18n";
 import VerifyWarningBanner from "../../components/VerifyWarningBanner";
@@ -202,12 +202,7 @@ function Setup({
       )}
 
       <div className="setup-brand-shell">
-        <img
-          src={cubecloudWordmark}
-          alt="Cubecloud Agent Desktop"
-          className="setup-brand-wordmark"
-        />
-        <div className="setup-brand-caption">Agent Desktop</div>
+        <BrandWordmark className="setup-brand-wordmark" />
       </div>
 
       <h1 className="setup-title">{t("setup.title")}</h1>
@@ -297,7 +292,7 @@ function Setup({
 
                 <div className="setup-cli-card-meta">
                   {detection?.resolvedPath ||
-                    "Not found on the Agent Desktop PATH"}
+                    "Not found on the Cubecloud Foundry PATH"}
                 </div>
 
                 <div className="setup-cli-card-actions">

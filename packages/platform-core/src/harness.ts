@@ -7,7 +7,7 @@
 //
 // Inspired by qm's Harness interface (src/harness/harness.ts) and
 // HarnessRouter (src/harness/harness-router.ts), adapted to the
-// Cubecloud Agent Desktop's single-user, Electron-based architecture.
+// Cubecloud Foundry's single-user, Electron-based architecture.
 
 // ── Types ─────────────────────────────────────────────────
 

@@ -188,7 +188,7 @@ describe("Layout navigation", () => {
     );
   });
 
-  it("does not expose Office in the Agent Desktop sidebar", async () => {
+  it("does not expose Office in the Cubecloud Foundry sidebar", async () => {
     installHermesAPI();
 
     render(<Layout />);
@@ -329,7 +329,7 @@ describe("Layout sidebar footer", () => {
       expect(screen.getByText("navigation.chat")).toBeInTheDocument();
     });
     // Default profile is "default" -> the rail subheading identifies the app.
-    expect(screen.getByText("Agent Desktop")).toBeInTheDocument();
+    expect(screen.getByText("Cubecloud Foundry")).toBeInTheDocument();
   });
 
   it("does not show the update button when no update is available", async () => {

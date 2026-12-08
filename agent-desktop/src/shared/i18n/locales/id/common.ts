@@ -15,7 +15,7 @@ export default {
     contextBundlePlaceholder:
       "Jelaskan arsitektur atau jalur kode yang Anda perlukan konteksnya.",
   },
-  appName: "Cubecloud Agent Desktop",
+  appName: "Cubecloud Foundry",
   continue: "Lanjutkan",
   cancel: "Batal",
   retry: "Coba lagi",

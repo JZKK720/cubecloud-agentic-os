@@ -37,7 +37,7 @@ export default {
   dockerScanning: "Docker Desktop で {{runtime}} ゲートウェイコンテナをスキャン中...",
   dockerEmpty:
     "接続可能な {{runtimes}} コンテナゲートウェイがありません。コンテナを起動しローカルポートを公開してから再スキャンしてください。",
-  localGatewayCopy: "localhost ゲートウェイが既に動作している場合は、Agent Desktop が直接利用できます。",
+  localGatewayCopy: "localhost ゲートウェイが既に動作している場合は、Cubecloud Foundry が直接利用できます。",
   localGatewayEmpty: "{{ports}} で localhost ゲートウェイが応答しませんでした。到達可能な他のゲートウェイがない場合にのみ {{runtime}} をインストールしてください。",
   designDials: {
     title: "Design Dials",
@@ -58,7 +58,7 @@ export default {
   // V2.10.44 — connect-remote-gateway と connect-ssh パネルで使用。
   connectRemotePanelTitle: "リモートゲートウェイに接続",
   connectRemoteSubtitleHermes:
-    "Agent Desktop をローカルにインストールする代わりに、稼働中の {{runtime}} ゲートウェイに接続する場合は、既存のランタイム URL を使用してください。",
+    "Cubecloud Foundry をローカルにインストールする代わりに、稼働中の {{runtime}} ゲートウェイに接続する場合は、既存のランタイム URL を使用してください。",
   // V2.10.77 — SSH パネルのタイトルとサブタイトル
   connectSshPanelTitle: "SSHで接続",
   connectSshSubtitleHermes:
@@ -102,7 +102,7 @@ export default {
   detectedRuntimesAuth:
     "キーが必要なランタイムが見つかりました。1つ選ぶとリモート接続フォームに事前入力されます。",
   authRequiredHint:
-    "これらのランタイムには到達できますが、Agent Desktop が接続する前に API サーバーキーまたはゲートウェイトークンが必要です。",
+    "これらのランタイムには到達できますが、Cubecloud Foundry が接続する前に API サーバーキーまたはゲートウェイトークンが必要です。",
   wireHermesApi: "Hermes API を接続",
   hermesViaSsh: "SSH 経由の Hermes",
   ravenViaSsh: "SSH 経由の Raven",

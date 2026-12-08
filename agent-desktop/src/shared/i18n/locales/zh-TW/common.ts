@@ -15,7 +15,7 @@ export default {
     contextBundlePlaceholder:
       "描述你需要上下文的架構或程式碼路徑。",
   },
-  appName: "Cubecloud Agent Desktop",
+  appName: "Cubecloud Foundry",
   continue: "繼續",
   cancel: "取消",
   retry: "重試",

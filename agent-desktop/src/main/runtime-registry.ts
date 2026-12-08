@@ -34,7 +34,7 @@ export async function listRuntimeProviders(): Promise<
               : null,
           actions: [],
           summary: installStatus.installed
-            ? `${definition.displayName} is installed and remains the default Agent Desktop runtime.`
+            ? `${definition.displayName} is installed and remains the default Cubecloud Foundry runtime.`
             : `${definition.displayName} is the default runtime and can be installed locally from onboarding.`,
           detail:
             connection.mode === "local"

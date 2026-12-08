@@ -5,7 +5,7 @@
 // Max 5 concurrent subagents to prevent resource exhaustion.
 //
 // Inspired by OpenOcta's Agent Swarm (蜂群协作) and our P10 subagent
-// infrastructure, adapted to the Cubecloud Agent Desktop.
+// infrastructure, adapted to the Cubecloud Cubecloud Foundry.
 
 import type { HarnessRouter } from "./harness";
 import {

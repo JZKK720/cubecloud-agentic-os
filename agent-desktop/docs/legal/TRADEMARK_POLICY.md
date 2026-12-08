@@ -53,8 +53,8 @@ of the three offered licenses). You cannot keep the marks.
 |--------------|-----------|----------------|--------|
 | **Cubecloud** | Company + product name (word form) | `README.md`, `CONTRIBUTING.md`, in-app UI | Trademark |
 | **Cubecloud** | Logotype + wordmark (SVG) | `build/branding/cubecloud-logo.svg`, `build/branding/cubecloud-mark.svg` | Trademark |
-| **Cubecloud** | In-app wordmark + splash background | `src/renderer/src/assets/cubecloud-wordmark.svg`, `cubecloud-splash-bg.svg`, `cubecloud-mark.svg` | Trademark |
-| **Agent Desktop** | Product display name | `package.json` `productName`, splash screen, installer metadata | Trademark (as applied to the Cubecloud distribution) |
+| **Cubecloud** | In-app wordmark + splash background | `src/renderer/src/assets/cubecloud-wordmark-on-dark.svg`, `src/renderer/src/assets/cubecloud-wordmark-on-light.svg`, `cubecloud-splash-bg.svg`, `cubecloud-mark.svg` | Trademark |
+| **Cubecloud Foundry** | Product display name | `package.json` `productName`, splash screen, installer metadata | Trademark (as applied to the Cubecloud distribution) |
 | **Cubecloud Contributors** | Collective copyright line | `LICENSE`, all Cubecloud-original file headers | Trademark (as applied to the Cubecloud distribution) |
 | **Cubecloud-acquired Cubecloud mark** | Splash animation, app icon set | `build/icon.ico`, `build/icon.icns`, `build/icon.png` (when regenerated from Cubecloud-owned source art) | Trademark |
 

@@ -14,13 +14,13 @@ export default {
   addOnRuntimesTitle: "Add-on runtimes",
   addOnRuntimesCopy: "LM Studio, Ollama, vLLM, Groq, DeepSeek, and more work out of the box.",
   providerGatewayTitle: "Provider & gateway",
-  providerGatewayCopy: "Choose the lane Agent Desktop will use first.",
+  providerGatewayCopy: "Choose the lane Cubecloud Foundry will use first.",
   formTitle: "Provider configuration",
   formCopy: "Credentials stay in your local Hermes profile on this machine.",
   cliSectionEmpty:
     "No agents detected yet. Install Claude Code, Codex, Gemini CLI, OpenCode, or another supported CLI, then click Rescan.",
   cliSectionPathHint:
-    "If a CLI is missing, ensure its bin directory is on the PATH inherited by Agent Desktop.",
+    "If a CLI is missing, ensure its bin directory is on the PATH inherited by Cubecloud Foundry.",
   providerCards: {
     openrouter: { name: "OpenRouter", desc: "200+ models", tag: "Recommended" },
     anthropic: { name: "Anthropic", desc: "Claude models", tag: "" },

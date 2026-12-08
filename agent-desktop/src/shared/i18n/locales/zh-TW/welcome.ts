@@ -24,7 +24,7 @@ export default {
   // 執行環境顯示名稱（例如「Hermes Agent」）。
   connectRemotePanelTitle: "連線到遠端閘道",
   connectRemoteSubtitleHermes:
-    "當 Agent Desktop 應附加到執行中的 {{runtime}} 閘道而非本機安裝時，請使用現有的執行環境 URL。",
+    "當 Cubecloud Foundry 應附加到執行中的 {{runtime}} 閘道而非本機安裝時，請使用現有的執行環境 URL。",
   runtimeLane: "執行環境通道",
   sshHost: "SSH 主機",
   sshHostPlaceholder: "192.168.1.100 或 myserver.local",
@@ -75,7 +75,7 @@ export default {
   dockerScanning: "正在掃描 Docker Desktop 中的 {{runtime}} 閘道容器…",
   dockerEmpty:
     "沒有可連線的 {{runtimes}} 容器閘道。請啟動容器並發佈本機連接埠後重新掃描。",
-  localGatewayCopy: "若 localhost 上已有執行中的閘道，Agent Desktop 可直接使用。",
+  localGatewayCopy: "若 localhost 上已有執行中的閘道，Cubecloud Foundry 可直接使用。",
   localGatewayEmpty: "在 {{ports}} 上沒有回應的本機閘道。若無其他可達的閘道，請安裝本機 {{runtime}}。",
   designDials: {
     title: "Design Dials",
@@ -99,7 +99,7 @@ export default {
   detectedRuntimesAuth:
     "我們找到需要金鑰的執行環境。選擇一個以預填遠端連線表單。",
   authRequiredHint:
-    "這些執行環境可連線，但在 Agent Desktop 附加之前需要 API 伺服器金鑰或閘道 token。",
+    "這些執行環境可連線，但在 Cubecloud Foundry 附加之前需要 API 伺服器金鑰或閘道 token。",
   // V2.10.77 — SSH 面板標題與副標題
   connectSshPanelTitle: "透過 SSH 連線",
   connectSshSubtitleHermes:

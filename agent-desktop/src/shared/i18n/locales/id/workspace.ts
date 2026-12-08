@@ -15,7 +15,7 @@ export default {
   checking: "Memeriksa...",
   notDetected: "Tidak terdeteksi",
   installHint:
-    "Agent Desktop hanya dapat mengendalikan permukaan ini ketika CLI `codegraph` tersedia di PATH mesin.",
+    "Cubecloud Foundry hanya dapat mengendalikan permukaan ini ketika CLI `codegraph` tersedia di PATH mesin.",
   installingCli: "Menginstal CLI...",
   installCodeGraphCli: "Instal CLI CodeGraph",
   chooseProjectFolder: "Pilih folder proyek",
