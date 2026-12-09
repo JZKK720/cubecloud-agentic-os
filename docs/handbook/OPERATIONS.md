@@ -99,6 +99,34 @@ For emergency rollbacks (the auto-update itself is broken), the operator can:
 2. Run the installer over the current install.
 3. The desktop's `electron-updater` is configured to roll forward on next launch; disable auto-update in Settings →Updates first.
 
+#### Rolling back the console container (rehearsed 2026-12-09)
+
+The console is a single compose service pinned by `CONSOLE_IMAGE_TAG` in the
+untracked `.env`. Rolling back is one line plus one `up`; it does not touch
+MySQL, SeaweedFS, the Helix volumes, or the site/secrets volumes.
+
+```powershell
+# 1. Point the pin at the previous release
+(Get-Content .env) -replace 'CONSOLE_IMAGE_TAG=.*','CONSOLE_IMAGE_TAG=2.10.89' |
+  Set-Content .env -Encoding utf8
+# 2. Recreate ONLY the console (no deps, no build)
+docker compose -f compose.stack.yaml --env-file .env up -d --no-deps --no-build console-backend
+# 3. Assert health before walking away
+docker inspect cubecloud-stack-console-backend-1 --format '{{.Config.Image}} {{.State.Health.Status}}'
+```
+
+Measured on 2026-12-09: 2.10.89 came up `healthy` with `capabilities=345`,
+served `foundryWorkspaces` 200, still rejected an unauthenticated call with
+401, and kept path confinement (`/../etc/passwd` -> "path must start with
+/v1/"). Promoting back to 2.10.90 was the same two steps in reverse and also
+returned `healthy`.
+
+**What this does NOT cover.** The volume copies under
+`C:\Users\1\cubecloud-agentic-os-backups\` were taken from a *running*
+MySQL/SeaweedFS, so they are not crash-consistent restore points. A data
+restore has never been rehearsed; treat image rollback and data restore as two
+separate exercises, and rehearse the latter before relying on it.
+
 #### Backup and restore
 
 The desktop's Settings →Backup produces a tar.gz containing:
