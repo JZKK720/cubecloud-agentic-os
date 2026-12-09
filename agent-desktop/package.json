@@ -1,6 +1,6 @@
 {
   "name": "cubecloud-agent-desktop",
-  "version": "2.10.94",
+  "version": "2.10.95",
   "description": "Cubecloud Foundry — desktop shell for Cubecloud Agentic OS",
   "main": "./out/main/index.js",
   "author": "Cubecloud Contributors",

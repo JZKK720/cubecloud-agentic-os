@@ -2410,6 +2410,59 @@ those without ever touching a real Hermes install or a
 real API server key.
 ---
 
+## V2.10.95 — backend-supplied text is localized on the Chinese surfaces
+
+**Scope:** `src/main/safety.ts` (emits `guardId`), `tests/i18n-renderer-keys.test.ts`
+(new dynamic-key check), and the renderer screens that paint main-process text:
+`Layout` (legal modal), `Settings` (schemas, gateway presets, runtime lanes,
+connection-mode hints, task orchestrators), `Settings/SchemasSection`,
+`Settings/CarefulTester`, and `Welcome`.
+
+**Why V2.10.94 was not the end of it:** that release fixed *locale-file* leaks
+and date formatting. A CDP sweep of the built artifact afterwards still found
+English prose on three screens — `设置`, `许可`, and parts of `运行时` — because
+those strings were never locale values at all. They arrive from the main
+process, or were hardcoded in JSX.
+
+**The design.** Every new key is keyed by a stable id that already exists in the
+main-process source of truth, and every English literal is kept as the
+`defaultValue`. So a locale that has not translated a key, or a future guard /
+pack / type that was never added, degrades to English instead of rendering a raw
+`settings.something` key.
+
+| Source of the text | Id source | Key |
+|---|---|---|
+| `checkCareful()` guard reason / safer alternative | `name` | `settings.carefulReasons.<id>`, `settings.carefulAlternatives.<id>` |
+| Schema packs | `id` | `settings.schemaPacks.<id>.{label,description}` |
+| Schema types | `id` | `settings.schemaTypes.<id>.{label,description}` |
+| Gateway presets | `id` | `settings.gatewayPresets.<id>.*` |
+| Runtime lanes | provider id | `settings.runtimeProviders.<id>.*` (Hermes: installed/missing · Raven: attached/detected/optional) |
+| Legal modal | index | `navigation.legalModalTitle`, `legalModalSubtitle`, `legalStatusPoints.*`, `legalReplacementSteps.*` |
+
+Three smaller leaks from the same sweep: the task-orchestrator summary/detail
+plus its `Status`/`command` labels, `not detected` in the runtime select, and the
+connection-mode hints that assembled English sentences by interpolation.
+
+**The gate.** `tests/i18n-renderer-keys.test.ts` previously only saw literal
+`t("a.b")` calls, so it could not catch this class at all. It now enumerates
+guard, pack, type, preset and provider ids **from their main-process source**,
+asserts that enumeration is non-empty (so a refactor cannot silently turn the
+test into a no-op), and requires zh-CN/zh-TW values to differ from English with
+an explicit proper-noun allowance. Verified red-green: reverting a single zh-CN
+reason to its English text fails with the exact key named.
+
+> The first attempt at this test was a no-op and I caught it by red-green
+> testing it: `t()` falls back to English, so asserting `t(key) !== key` passes
+> even when a non-English locale is missing the key. It now compares against the
+> English value instead.
+
+**Verified:** i18n coverage 34/34 files, 2206/2206 keys, 0 drift;
+`audit-untranslated-values` 0; mojibake gate clean; typecheck exit 0; full suite
+**2443 passed / 0 failed**; CDP sweep of the rebuilt asar reports **0 English
+prose** on 聊天 / 计划 / 运行时 / 设置 / 许可. The remaining Home/Sessions hits are
+user-authored session titles — data, not product copy — and are not translated
+by design.
+
 ## V2.10.94 — zh-CN leak sweep, and dates in the app locale
 
 **Scope:** 7 zh-CN locale files
