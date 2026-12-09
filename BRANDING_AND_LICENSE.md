@@ -2410,6 +2410,28 @@ those without ever touching a real Hermes install or a
 real API server key.
 ---
 
+## V2.10.92 — stop advertising the Hermes webhook port as a runtime
+
+**Symptom:** the Connect surface reported `运行时不可达` for
+`http://host.docker.internal:8644`, and the first chat turn failed, even
+though discovery listed that URL as `healthy: true, statusCode: 200`.
+
+**Root cause (measured):** 8644 on a standard Hermes host is the *webhook*
+receiver. It answers `/health` with 200
+(`{"status":"ok","platform":"webhook"}`) but `/v1/models` with 404, so there
+is no OpenAI-compatible surface. `diagnoseRemoteConnection` treats any
+`/health` 200 as a healthy gateway, and 8644 was listed in `SCAN_TARGETS` as
+an alternate Hermes port — so discovery advertised a webhook endpoint as a
+live runtime.
+
+**Fix:** 8644 removed from `SCAN_TARGETS`. Pinned by a test that asserts the
+port is never dialled. A pre-existing test that hard-coded 8644 as an
+expected scan target was encoding the bug and was corrected.
+
+**Out of scope (deliberate):** `diagnoseRemoteConnection` still accepts
+`/health` 200 as sufficient proof of a gateway. Tightening that to require a
+`/v1` surface is a larger behavioural change and is left as a follow-up.
+
 ## V2.10.91 — ship the localization fixes, and gate the packaged binary
 
 **Scope:** version bump in the four manifests; `tests/release-bundle.test.ts`
