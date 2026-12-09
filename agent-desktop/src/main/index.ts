@@ -3964,6 +3964,15 @@ if (process.env.ENABLE_CDP === "1") {
   );
 }
 
+// Pin the profile directory before Chromium initialises it. This is a guard,
+// not a repair: measured on Electron 3x, `app.name` below is set too late to
+// move `userData`, so today the path already resolves to this same directory.
+// Pinning makes that an explicit invariant instead of an accident of init
+// ordering. If it ever regressed, an upgrade would start writing to a fresh
+// "Cubecloud Foundry" directory while the user's theme, locale, rail pins and
+// session history stayed stranded in the old one.
+app.setPath("userData", join(app.getPath("appData"), "cubecloud-agent-desktop"));
+
 app.whenReady().then(() => {
   app.name = "Cubecloud Foundry";
   electronApp.setAppUserModelId("io.cubecloud.desktop");
