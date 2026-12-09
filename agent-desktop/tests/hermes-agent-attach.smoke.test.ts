@@ -160,6 +160,37 @@ async function pickFreePort(): Promise<number> {
   });
 }
 
+// V2.10.93 — `/health` 200 is not proof of a gateway.
+//
+// Measured on a live Hermes host: 8642 answers /health 200
+// ({"platform":"hermes-agent"}) AND /v1/models (401 without a key, 200 with),
+// while 8644 — the webhook receiver — answers /health 200
+// ({"platform":"webhook"}) but /v1/models 404. Treating any /health 200 as a
+// healthy gateway therefore advertised a webhook endpoint as a runtime and the
+// first chat turn failed. A 404 on /v1/models is the deciding signal; 401/403
+// must still count as healthy because that is what a correctly secured gateway
+// returns to an unauthenticated probe.
+describe("diagnoseRemoteConnection requires an OpenAI-compatible surface", () => {
+  it("rejects a /health 200 endpoint whose /v1/models is 404", async () => {
+    const port = await pickFreePort();
+    const server = await startFakeHermes(
+      port,
+      {
+        healthStatus: 200,
+        healthBody: JSON.stringify({ status: "ok", platform: "webhook" }),
+        openClawModelsStatus: 404,
+      },
+      { path: "", headerValue: null, queryToken: null },
+    );
+    try {
+      const diagnostic = await diagnoseRemoteConnection(`http://127.0.0.1:${port}`, "hermes");
+      expect(diagnostic.ok).toBe(false);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+});
+
 describe("Hermes Agent attach smoke (V2.10.63, credential-free)", () => {
   let server: Server | null = null;
   let baseUrl = "";
@@ -171,12 +202,17 @@ describe("Hermes Agent attach smoke (V2.10.63, credential-free)", () => {
       headerValue: null,
       queryToken: null,
     };
-    // Default: a healthy Hermes-style /health response. The probe
-    // is called with the BASE URL (no /health suffix) so that
-    // normaliseRemoteUrl + the probe's own append work correctly.
+    // Default: a healthy Hermes-style gateway. The probe is called with the
+    // BASE URL (no /health suffix) so normaliseRemoteUrl + the probe's own
+    // append work correctly.
+    //
+    // openClawModelsStatus is 401, not null: a real key-gated Hermes answers
+    // /v1/models 401 to an unauthenticated probe (measured on the live
+    // gateway). Returning 404 here would model a *webhook* endpoint, which
+    // V2.10.93 correctly rejects.
     server = await startFakeHermes(
       port,
-      { healthStatus: 200, openClawModelsStatus: null },
+      { healthStatus: 200, openClawModelsStatus: 401 },
       captured,
     );
     baseUrl = `http://127.0.0.1:${port}`;
@@ -345,7 +381,8 @@ describe("Hermes Agent attach smoke (V2.10.63, credential-free)", () => {
     };
     const authServer = await startFakeHermes(
       port,
-      { healthStatus: 200, openClawModelsStatus: null },
+      // 401 models probe = a real key-gated gateway (not a webhook, which 404s).
+      { healthStatus: 200, openClawModelsStatus: 401 },
       captured,
     );
     try {
@@ -363,9 +400,13 @@ describe("Hermes Agent attach smoke (V2.10.63, credential-free)", () => {
           undefined,
         );
         expect(captured.headerValue).toBeNull();
-        // The path must be /health (Hermes) — not /v1/models,
-        // not any other path that might leak the sentinel.
-        expect(captured.path).toBe("/health");
+        // The probe now makes two requests (/health, then /v1/models to
+        // confirm an OpenAI-compatible surface). `captured` holds the LAST
+        // one, so the invariant is no longer "the path is /health" -- it is
+        // that the sentinel never became an Authorization header on EITHER
+        // probe, and that both probes carried no credential at all.
+        expect(captured.path).toBe("/v1/models");
+        expect(captured.headerValue).toBeNull();
       } finally {
         if (previous === undefined) {
           delete process.env.HERMES_TEST_TOKEN;
@@ -392,7 +433,7 @@ describe("Hermes Agent attach smoke (V2.10.63, credential-free)", () => {
     };
     const authServer = await startFakeHermes(
       port,
-      { healthStatus: 200, openClawModelsStatus: null },
+      { healthStatus: 200, openClawModelsStatus: 401 },
       captured,
     );
     try {

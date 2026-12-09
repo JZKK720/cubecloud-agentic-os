@@ -464,6 +464,28 @@ export async function diagnoseRemoteConnection(
   const hermesResponse = await requestText(`${baseUrl}/health`, headers);
 
   if (hermesResponse?.statusCode === 200) {
+    // `/health` 200 alone is NOT proof of a gateway. Measured on a live
+    // Hermes host: 8642 answers /health 200 ({"platform":"hermes-agent"}) and
+    // /v1/models 401-without-a-key / 200-with, while 8644 — the *webhook*
+    // receiver — answers /health 200 ({"platform":"webhook"}) but /v1/models
+    // 404. Accepting /health alone advertised the webhook port as a runtime and
+    // the first chat turn failed with "unreachable".
+    //
+    // Only a 404 is disqualifying. 401/403 mean the surface exists and is
+    // correctly secured, which is what an unauthenticated probe should see on a
+    // real gateway. Network failure (null) is also not disqualifying — a
+    // second round-trip can fail transiently while the host is still a gateway.
+    const modelsProbe = await requestText(`${baseUrl}/v1/models`, headers);
+    if (modelsProbe?.statusCode === 404) {
+      return {
+        ok: false,
+        code: "wrong-port",
+        transport: "remote",
+        runtime: null,
+        statusCode: modelsProbe.statusCode,
+      };
+    }
+
     if (useCache) {
       cacheGatewayRuntime(url, "hermes");
     }
@@ -955,7 +977,8 @@ function sendMessageViaApi(
   // local install degrades to the pre-fix (fingerprint) behaviour
   // rather than 403-looping.
   let runtimeKind: GatewayRuntimeKind = "hermes";
-  let selectedModel = mc.model || "hermes-agent";  let headers: Record<string, string> = {};
+  let selectedModel = mc.model || "hermes-agent";
+  let headers: Record<string, string> = {};
   // Headroom compression stats for this turn. Populated by
   // the hook below, surfaced in onUsage. Undefined when
   // Headroom is disabled, the sidecar isn't running, the
