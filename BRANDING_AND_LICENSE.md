@@ -2410,6 +2410,42 @@ those without ever touching a real Hermes install or a
 real API server key.
 ---
 
+## V2.10.93 — require an OpenAI-compatible surface, not just `/health`
+
+**Scope:** `agent-desktop/src/main/hermes.ts`
+(`diagnoseRemoteConnection`), plus four test fixtures in
+`tests/hermes-agent-attach.smoke.test.ts` and
+`tests/remote-mode-url-and-spawn.test.ts`.
+
+**Why V2.10.92 was only half the fix:** removing 8644 from `SCAN_TARGETS`
+stopped that one port being *advertised*, but the diagnostic that decides
+"is this URL a gateway?" still accepted **any** `/health` 200. Any future
+wrong-port service that happens to expose a health route would be reported as a
+live runtime again — the same false positive, reached from a different port.
+
+**Fix:** after a `/health` 200, `diagnoseRemoteConnection` now also probes
+`${baseUrl}/v1/models` and treats **only** a 404 as disqualifying
+(`code: "wrong-port"`). Deliberately not "anything but 200":
+
+| `/v1/models` answer | Verdict | Why |
+|---|---|---|
+| 404 | unreachable / wrong port | no OpenAI-compatible surface exists |
+| 401 / 403 | healthy | secured gateway — auth is a config problem, not a wrong port |
+| network failure / `null` | healthy | transient; a network blip must not erase a working endpoint |
+| 200 | healthy | compatible surface confirmed |
+
+**Two fixtures were wrong, and the fix exposed them:** the OpenClaw, IronClaw
+and Raven cases returned `null` for `/v1/models`, which is not what those
+gateways actually do. IronClaw publishes `/v1/models` behind auth (401);
+OpenClaw answers 401 without a key. They now model the real behaviour, so the
+security test additionally asserts the probe requested `/v1/models` and sent no
+`Authorization` header.
+
+**`normaliseRemoteUrl` matters here:** it strips `/`, then `/v1`, then
+`/api/health`. IronClaw's preset URL is `http://127.0.0.1:3231/api/health`, so
+the new probe resolves to `${baseUrl}/v1/models` rather than
+`/api/health/v1/models`. Covered by a strengthened normalisation test.
+
 ## V2.10.92 — stop advertising the Hermes webhook port as a runtime
 
 **Symptom:** the Connect surface reported `运行时不可达` for
@@ -2431,6 +2467,7 @@ expected scan target was encoding the bug and was corrected.
 **Out of scope (deliberate):** `diagnoseRemoteConnection` still accepts
 `/health` 200 as sufficient proof of a gateway. Tightening that to require a
 `/v1` surface is a larger behavioural change and is left as a follow-up.
+**Closed in V2.10.93.**
 
 ## V2.10.91 — ship the localization fixes, and gate the packaged binary
 
