@@ -14,7 +14,7 @@ export default {
   "dispatch": "调度到 Kanban",
   "dispatchResult": "调度结果",
   "dispatchResultSummary": "{{count}} 个步骤已发到 Kanban 看板。",
-  "noTaskId": "(没有返回 task id)",
+  "noTaskId": "(没有返回任务 ID)",
   "emptyDetail": "在左侧选择计划,或编写新计划。",
   "owner": "负责人: {{name}}",
   "dependsOn": "依赖 {{ids}}",

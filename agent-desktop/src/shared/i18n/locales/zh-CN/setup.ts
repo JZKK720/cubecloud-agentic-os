@@ -63,7 +63,7 @@ export default {
   providerGatewayCopy: "选择 Cubecloud Foundry 首先要使用的通道。",
   formTitle: "提供商配置",
   formCopy: "凭据保存在本机的 Hermes 配置文件中。",
-  cliSectionEmpty: "未检测到任何 agent。请安装 Claude Code、Codex、Gemini CLI、OpenCode 等支持的 CLI 后点击重新扫描。",
+  cliSectionEmpty: "未检测到任何智能体。请安装 Claude Code、Codex、Gemini CLI、OpenCode 等支持的 CLI 后点击重新扫描。",
   cliSectionPathHint: "若 CLI 仍显示缺失，请确认其 bin 目录已加入 Cubecloud Foundry 继承的 PATH。",
   launching: "正在启动...",
   opening: "正在打开...",

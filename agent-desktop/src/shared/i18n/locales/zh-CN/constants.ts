@@ -193,7 +193,7 @@ export default {
   platformTelegram: "Telegram",
   platformTelegramDesc: "通过 Bot API 连接 Telegram",
   platformDiscord: "Discord",
-  platformDiscordDesc: "通过 bot token 连接 Discord",
+  platformDiscordDesc: "通过机器人令牌连接 Discord",
   platformSlack: "Slack",
   platformSlackDesc: "连接 Slack 工作区",
   platformWhatsapp: "WhatsApp",

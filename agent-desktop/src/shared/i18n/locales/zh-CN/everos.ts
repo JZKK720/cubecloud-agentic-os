@@ -4,7 +4,7 @@ export default {
   "summary": "EverOS 是基于自托管 EverCore 后端的长期记忆系统。在此处配置你的 EverOS 服务地址,让 Shell 跨会话记住用户的偏好。",
   "notWired": {
     "title": "尚未接通",
-    "body": "EverOS 集成正在补齐中。后端接口已在主进程实现,完成 preload 桥接后此界面即可使用。",
+    "body": "EverOS 集成正在补齐中。后端接口已在主进程实现，完成预加载桥接后此界面即可使用。",
     "addHarness": "添加 Harness(即将开放)"
   },
   "scope": {

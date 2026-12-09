@@ -82,7 +82,7 @@ export default {
   forceIpv4: "强制 IPv4",
   forceIpv4Hint: "禁用 IPv6 以解决某些网络上的连接超时问题",
   httpProxy: "HTTP 代理",
-  httpProxyHint: "所有 outgoing 连接的 SOCKS 或 HTTP 代理(留空则自动检测)",
+  httpProxyHint: "用于所有对外连接的 SOCKS 或 HTTP 代理（留空则自动检测）",
   saved: "已保存",
   providerHint: "选择推理提供商,或根据 API Key 自动识别",
   customProviderHint: "使用任何兼容 OpenAI 的接口(LM Studio、Ollama、vLLM 等)",
@@ -237,7 +237,7 @@ export default {
   last30DaysTitle: "Last 30 Days（研究引擎）",
   aiWorkspaceTitle: "AI 工作区（cubecloud-agent）",
   hermesApiRemote: "Hermes API（远程）",
-  carefulGuardHint: "V2 步骤 9 —— 将 shell 命令与破坏性模式列表比对。主要使用场景是 Plans 调度流程：当正文包含破坏性命令时会显示 warn 提示。此面板用于临时测试匹配器。",
+  carefulGuardHint: "V2 步骤 9 —— 将 shell 命令与破坏性模式列表比对。主要使用场景是 Plans 调度流程：当正文包含破坏性命令时会显示警告提示。此面板用于临时测试匹配器。",
   "orchestratorHint": "Hermes 仍是默认的编排器。可在此处提供可选运行时与桥接，而无需恢复已下线的 Office 界面。",
   quickWireHint: "选择一个预设以自动选定模式与运行时通道。然后设置主机地址与令牌，进行测试并保存。",
 } as const;

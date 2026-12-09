@@ -1,8 +1,8 @@
 export default {
   title: "MCP 服务器",
   subtitle:
-    "为当前 profile 配置的 Model Context Protocol 服务器。开关会写回 config.yaml。",
-  empty: "当前 profile 没有配置 MCP 服务器。",
+    "为当前配置档案设置的 Model Context Protocol 服务器。开关会写回 config.yaml。",
+  empty: "当前配置档案没有设置 MCP 服务器。",
   addTitle: "添加 MCP 服务器",
   addName: "服务器名称",
   addNamePlaceholder: "例如 github",
