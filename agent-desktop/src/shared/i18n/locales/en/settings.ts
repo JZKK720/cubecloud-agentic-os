@@ -130,6 +130,7 @@ export default {
       "Which runtime serves chat turns. Runtimes without a working adapter fall back to the Hermes gateway rather than failing.",
     noAdapter: "This runtime has no working adapter yet; chat stays on the Hermes gateway.",
     saveFailed: "Could not save the runtime choice.",
+    notDetected: "not detected",
   },
   localModel: {
     title: "Local model endpoint",
@@ -160,6 +161,8 @@ export default {
   modeLocal: "Local",
   modeRemote: "Remote",
   modeLocalHint: "Using the local runtime installed on this device",
+  modeSshGatewayHint: "Tunnel to a remote {{runtime}} gateway over SSH with no exposed ports. Save its API server key here if auth is enabled.",
+  modeRemoteGatewayHint: "Attach directly to a remote {{runtime}} gateway over HTTP. Provide the API server key if auth is enabled.",
   modeRemoteHint:
     "Connect to a Cubecloud-compatible API server on your network or cloud",
   remoteUrl: "Remote URL",
@@ -193,6 +196,10 @@ export default {
     inferPlaceholder: "people/alice.md",
     inferButton: "Infer type",
     inferResult: "Type: {{type}}",
+    flagExtractable: "extractable",
+    flagExpertRouting: "expert-routing",
+    fieldsLabel: "fields",
+    extends: "extends {{pack}}",
   },
 
   // Careful guard (V2 Step 9 — gstack /careful)
@@ -250,4 +257,78 @@ export default {
   carefulGuardHint: "V2 Step 9 — checks shell commands against the destructive-pattern list. The main use site is the Plans dispatch flow, which surfaces a warn advisory when the body contains a destructive command. This panel lets you test the matcher ad-hoc.",
   "orchestratorHint": "Hermes remains the default orchestrator. Optional runtimes and bridges can be surfaced here without reviving the retired Office surface.",
   quickWireHint: "Pick a preset to auto-select mode + runtime lane. Then set host URL and token, test, and save.",
+
+  // Guard ids emitted by checkCareful() in src/main/safety.ts.
+  carefulReasons: {
+      "rm-recursive": "Recursive delete can remove large amounts of data at once.",
+      "drop-table": "DROP TABLE / DROP DATABASE deletes the table and all its rows.",
+      "truncate": "TRUNCATE removes all rows from a table; combine with WHERE-style review.",
+      "git-push-force": "Force-push rewrites remote history; collaborators can lose commits.",
+      "git-reset-hard": "`git reset --hard` discards uncommitted changes irreversibly.",
+      "git-checkout-all": "`git checkout .` / `git restore .` discards uncommitted changes.",
+      "git-clean-fd": "`git clean -fd` removes untracked files irreversibly.",
+      "kubectl-delete": "`kubectl delete` can remove production workloads.",
+      "docker-system-prune": "`docker system prune -a` removes all stopped containers and images.",
+      "docker-rm-force": "`docker rm -f` forcibly removes a running container.",
+      "chmod-recursive-root": "Recursive chmod on system paths can lock you out of the system.",
+      "mkfs-or-dd-device": "`mkfs` or `dd of=/dev/...` writes directly to a disk device.",
+      "redirect-truncate": "A bare `> file` truncates the file to zero bytes.",
+  },
+  runtimeProviders: {
+    hermes: { summaryInstalled: "{{runtime}} is installed and remains the default Cubecloud Foundry runtime.", summaryMissing: "{{runtime}} is the default runtime and can be installed locally from onboarding." },
+    raven: {
+      summaryAttached: "{{runtime}} is currently attached through its headless gateway (health-visible; WebSocket RPC, no OpenAI /v1 surface).",
+      summaryDetected: "{{runtime}} CLI was detected on the current PATH; attach it through the Welcome screen gateway flow.",
+      summaryOptional: "{{runtime}} is optional. Install it externally when you want self-evolving memory; the gateway lane is already wired.",
+    },
+  },
+  carefulAlternatives: {
+      "rm-recursive": "Use `rm -i` (interactive) or move the directory to trash.",
+      "git-push-force": "Prefer `--force-with-lease` or coordinate with the team first.",
+      "git-reset-hard": "Use `git stash` first to keep uncommitted work recoverable.",
+      "git-checkout-all": "Use `git stash` or restore specific files only.",
+      "git-clean-fd": "Run `git clean -nd` first to preview what would be removed.",
+      "kubectl-delete": "Use `--dry-run=server` to preview, or target a namespace.",
+      "docker-system-prune": "Use `docker container prune` or `docker image prune` for a narrower cleanup.",
+      "redirect-truncate": "Use `>>` to append, or edit in place with a tool that supports undo.",
+  },
+  orchestratorStatus: "Status",
+  orchestratorCommand: "command",
+  orchestratorStates: { ready: "ready", missing: "not detected", disabled: "disabled" },
+  orchestrators: {
+    hermes: {
+      summary: "Hermes is the native task dispatch backend. The Plans screen's Dispatch button creates tasks via the Hermes CLI kanban subcommand.",
+      detail: "The board UI is the Plans screen, which lists and dispatches plan steps; Hermes dispatch creates the tasks there.",
+    },
+  },
+  schemaPacks: {
+      "cubecloud-base-v1": { label: "Cubecloud Base v1", description: "Default 6-type DRY/MECE taxonomy. Person / project / concept / decision / meeting / note." },
+      "cubecloud-recommended": { label: "Cubecloud Recommended", description: "Extends cubecloud-base-v1 with runbook, learning, experiment, and faq." },
+  },
+  schemaTypes: {
+      "person": { label: "Person", description: "A person the user works with or tracks." },
+      "project": { label: "Project", description: "A project the user is shipping or scoping." },
+      "concept": { label: "Concept", description: "A concept / idea / definition the user wants to keep." },
+      "decision": { label: "Decision", description: "A decision the user has made (or is considering)." },
+      "meeting": { label: "Meeting", description: "A meeting note, formatted for easy retrieval." },
+      "note": { label: "Note", description: "Catch-all for things that don't fit the other types." },
+      "runbook": { label: "Runbook", description: "A procedure the user runs more than once." },
+      "learning": { label: "Learning", description: "A durable insight — something the user wants to remember." },
+      "experiment": { label: "Experiment", description: "A try-it-and-see with a measurable outcome." },
+      "faq": { label: "FAQ", description: "A question the user gets asked a lot, with the canonical answer." },
+  },
+  gatewayPresets: {
+    hermes: {
+      remoteSecretLabel: "API server key",
+      remoteSecretHint: "Leave this empty if the remote Hermes gateway accepts unauthenticated requests.",
+      remoteHint: "Use the Hermes gateway base URL. If auth is enabled, provide the API_SERVER_KEY for that remote gateway.",
+      sshSecretHint: "Optional for SSH unless the remote Hermes gateway expects API_SERVER_KEY for tunneled requests.",
+    },
+    raven: {
+      remoteSecretLabel: "Bearer token (optional)",
+      remoteSecretHint: "Leave this empty if the Raven gateway accepts unauthenticated requests.",
+      remoteHint: "Use the Raven gateway base URL. If auth is enabled, provide the token for that remote gateway.",
+      sshSecretHint: "Optional for SSH unless the remote Raven gateway expects a token for tunneled requests.",
+    },
+  },
 } as const;

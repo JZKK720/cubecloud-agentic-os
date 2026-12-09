@@ -421,7 +421,9 @@ function Welcome({
           />
 
           <label className="welcome-remote-label welcome-remote-label--spaced">
-            {selectedGatewayRuntime.remoteSecretLabel}
+            {t(`settings.gatewayPresets.${selectedGatewayRuntime.id}.remoteSecretLabel`, {
+              defaultValue: selectedGatewayRuntime.remoteSecretLabel,
+            })}
           </label>
           <input
             type="password"
@@ -455,7 +457,11 @@ function Welcome({
               {remoteError}
             </p>
           )}
-          <p className="welcome-remote-hint">{selectedGatewayRuntime.remoteHint}</p>
+          <p className="welcome-remote-hint">
+            {t(`settings.gatewayPresets.${selectedGatewayRuntime.id}.remoteHint`, {
+              defaultValue: selectedGatewayRuntime.remoteHint,
+            })}
+          </p>
         </div>
 
         <button
@@ -623,7 +629,9 @@ function Welcome({
               user: sshUser || "user",
               host: sshHost || "host",
             })}{" "}
-            {selectedGatewayRuntime.sshSecretHint}
+            {t(`settings.gatewayPresets.${selectedGatewayRuntime.id}.sshSecretHint`, {
+              defaultValue: selectedGatewayRuntime.sshSecretHint,
+            })}
           </p>
         </div>
 

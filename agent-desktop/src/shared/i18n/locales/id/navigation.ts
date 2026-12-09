@@ -32,8 +32,19 @@ export default {
     operations: "Operasi",
   },
   approvals: "Persetujuan",
+  legalModalTitle: "Hak cipta, lisensi, dan status clean-room",
+  legalModalSubtitle: "Batas hukum Cubecloud",
   legalCurrentStatus: "Status saat ini",
   legalReplacementTrack: "Jalur penggantian aktif",
   legalWorkingDocuments: "Dokumen kerja",
   legalCallout: "LICENSE di root saat ini masih mengatur kode yang diwarisi. Jalan keluarnya adalah penggantian per jalur, bukan penggantian label.",
+  legalStatusPoints: {
+    "0": "Kode desktop warisan masih berada di bawah lisensi MIT repositori sampai batas penggantian dibereskan.",
+    "1": "Branding, konektor terkelola, alur kerja premium, dan lapisan layanan milik Cubecloud dapat dipertahankan dengan ketentuan Cubecloud saat ini.",
+  },
+  legalReplacementSteps: {
+    "0": "Ganti shell renderer dan perilaku layar mengikuti spesifikasi produk Cubecloud, bukan struktur upstream.",
+    "1": "Ganti kontrak main, preload, dan IPC seputar konsep runtime, hak, dan ruang kerja Cubecloud.",
+    "2": "Ganti pengujian, skrip, dan otomasi rilis di bawah pelacak asal-usul sebelum pengalihan lisensi apa pun.",
+  },
 } as const;

@@ -124,6 +124,7 @@ export default {
       "由哪个运行时处理对话请求。没有可用适配器的运行时会回退到 Hermes 网关，而不会直接报错。",
     noAdapter: "该运行时暂无可用适配器，对话仍走 Hermes 网关。",
     saveFailed: "无法保存运行时选择。",
+    notDetected: "未检测到",
   },
   localModel: {
     title: "本地模型端点",
@@ -153,6 +154,8 @@ export default {
   modeLocal: "本地",
   modeRemote: "远程",
   modeLocalHint: "使用本机安装的本地运行时",
+  modeSshGatewayHint: "通过 SSH 隧道连接远端 {{runtime}} 网关，无需暴露端口。若已启用认证，请在此保存其 API 服务器密钥。",
+  modeRemoteGatewayHint: "通过 HTTP 直接连接远端 {{runtime}} 网关。若已启用认证，请提供 API 服务器密钥。",
   modeRemoteHint: "连接到网络或云服务器上的 Cubecloud 兼容 API",
   remoteUrl: "远程服务器地址",
   remoteUrlHint:
@@ -185,6 +188,10 @@ export default {
   inferPlaceholder: "people/alice.md",
   inferButton: "推断类型",
   inferResult: "类型: {{type}}",
+    flagExtractable: "可抽取",
+    flagExpertRouting: "专家路由",
+    fieldsLabel: "字段",
+    extends: "继承自 {{pack}}",
   },
 
   // Careful guard (V2 Step 9 — gstack /careful)
@@ -240,4 +247,78 @@ export default {
   carefulGuardHint: "V2 步骤 9 —— 将 shell 命令与破坏性模式列表比对。主要使用场景是 Plans 调度流程：当正文包含破坏性命令时会显示警告提示。此面板用于临时测试匹配器。",
   "orchestratorHint": "Hermes 仍是默认的编排器。可在此处提供可选运行时与桥接，而无需恢复已下线的 Office 界面。",
   quickWireHint: "选择一个预设以自动选定模式与运行时通道。然后设置主机地址与令牌，进行测试并保存。",
+
+  // Guard ids emitted by checkCareful() in src/main/safety.ts.
+  carefulReasons: {
+      "rm-recursive": "递归删除可能一次性移除大量数据。",
+      "drop-table": "DROP TABLE / DROP DATABASE 会删除整张表及其所有数据行。",
+      "truncate": "TRUNCATE 会清空表中的所有数据行；请配合 WHERE 条件复核。",
+      "git-push-force": "强制推送会重写远端历史，协作者可能丢失提交。",
+      "git-reset-hard": "`git reset --hard` 会不可逆地丢弃未提交的改动。",
+      "git-checkout-all": "`git checkout .` / `git restore .` 会丢弃未提交的改动。",
+      "git-clean-fd": "`git clean -fd` 会不可逆地删除未跟踪的文件。",
+      "kubectl-delete": "`kubectl delete` 可能删除生产环境的工作负载。",
+      "docker-system-prune": "`docker system prune -a` 会移除所有已停止的容器与镜像。",
+      "docker-rm-force": "`docker rm -f` 会强制移除正在运行的容器。",
+      "chmod-recursive-root": "对系统路径递归执行 chmod 可能导致你无法登录系统。",
+      "mkfs-or-dd-device": "`mkfs` 或 `dd of=/dev/...` 会直接写入磁盘设备。",
+      "redirect-truncate": "单独的 `> 文件` 会把文件截断为零字节。",
+  },
+  runtimeProviders: {
+    hermes: { summaryInstalled: "{{runtime}} 已安装，仍是 Cubecloud Foundry 的默认运行时。", summaryMissing: "{{runtime}} 是默认运行时，可在引导流程中本地安装。" },
+    raven: {
+      summaryAttached: "{{runtime}} 当前已通过其无头网关接入（仅健康可见；WebSocket RPC，无 OpenAI /v1 接口）。",
+      summaryDetected: "已在当前 PATH 中检测到 {{runtime}} CLI；请通过欢迎界面的网关流程接入。",
+      summaryOptional: "{{runtime}} 为可选组件。需要自演化记忆时可在外部安装；网关通道已就绪。",
+    },
+  },
+  carefulAlternatives: {
+      "rm-recursive": "改用 `rm -i`（交互式确认），或把目录移到回收站。",
+      "git-push-force": "优先使用 `--force-with-lease`，或先与团队协商。",
+      "git-reset-hard": "先用 `git stash` 保存，让未提交的改动可恢复。",
+      "git-checkout-all": "改用 `git stash`，或只恢复指定的文件。",
+      "git-clean-fd": "先运行 `git clean -nd` 预览将要删除的内容。",
+      "kubectl-delete": "使用 `--dry-run=server` 预览，或限定到指定命名空间。",
+      "docker-system-prune": "改用 `docker container prune` 或 `docker image prune` 做更小范围的清理。",
+      "redirect-truncate": "改用 `>>` 追加写入，或使用支持撤销的编辑器就地修改。",
+  },
+  orchestratorStatus: "状态",
+  orchestratorCommand: "命令",
+  orchestratorStates: { ready: "就绪", missing: "未检测到", disabled: "已停用" },
+  orchestrators: {
+    hermes: {
+      summary: "Hermes 是原生的任务派发后端。计划界面的“派发”按钮通过 Hermes CLI 的 kanban 子命令创建任务。",
+      detail: "看板界面就是计划界面：它列出并派发计划步骤，由 Hermes 派发在那里创建任务。",
+    },
+  },
+  schemaPacks: {
+      "cubecloud-base-v1": { label: "Cubecloud 基础版 v1", description: "默认的 6 类 DRY/MECE 分类法：人物 / 项目 / 概念 / 决策 / 会议 / 笔记。" },
+      "cubecloud-recommended": { label: "Cubecloud 推荐版", description: "在 cubecloud-base-v1 基础上扩展：操作手册、经验沉淀、实验、常见问题。" },
+  },
+  schemaTypes: {
+      "person": { label: "人物", description: "用户共事或关注的人。" },
+      "project": { label: "项目", description: "用户正在交付或规划的项目。" },
+      "concept": { label: "概念", description: "用户想保留的概念、想法或定义。" },
+      "decision": { label: "决策", description: "用户已做出（或正在考虑）的决策。" },
+      "meeting": { label: "会议", description: "会议记录，已整理格式便于检索。" },
+      "note": { label: "笔记", description: "兜底类型，收纳不符合其他类型的内容。" },
+      "runbook": { label: "操作手册", description: "用户会重复执行的流程。" },
+      "learning": { label: "经验沉淀", description: "可长期保留的洞见，用户希望记住的内容。" },
+      "experiment": { label: "实验", description: "带可量化结果的尝试。" },
+      "faq": { label: "常见问题", description: "用户经常被问到的问题，附带标准答案。" },
+  },
+  gatewayPresets: {
+    hermes: {
+      remoteSecretLabel: "API 服务器密钥",
+      remoteSecretHint: "如果远端 Hermes 网关接受未认证请求，请留空。",
+      remoteHint: "填写 Hermes 网关的基础地址。若已启用认证，请提供该远端网关的 API_SERVER_KEY。",
+      sshSecretHint: "SSH 方式下可选，除非远端 Hermes 网关要求隧道请求携带 API_SERVER_KEY。",
+    },
+    raven: {
+      remoteSecretLabel: "Bearer 令牌（可选）",
+      remoteSecretHint: "如果 Raven 网关接受未认证请求，请留空。",
+      remoteHint: "填写 Raven 网关的基础地址。若已启用认证，请提供该远端网关的令牌。",
+      sshSecretHint: "SSH 方式下可选，除非远端 Raven 网关要求隧道请求携带令牌。",
+    },
+  },
 } as const;

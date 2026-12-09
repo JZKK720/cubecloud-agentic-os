@@ -726,8 +726,14 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
     connMode === "local"
       ? t("settings.modeLocalHint")
       : connMode === "ssh"
-        ? `Tunnel to a remote ${selectedGatewayRuntime.displayName} gateway over SSH with no exposed ports. Save its API server key here if auth is enabled.`
-        : `Attach directly to a remote ${selectedGatewayRuntime.displayName} gateway over HTTP. Provide the API server key if auth is enabled.`;
+        ? t("settings.modeSshGatewayHint", {
+            runtime: selectedGatewayRuntime.displayName,
+            defaultValue: `Tunnel to a remote ${selectedGatewayRuntime.displayName} gateway over SSH with no exposed ports. Save its API server key here if auth is enabled.`,
+          })
+        : t("settings.modeRemoteGatewayHint", {
+            runtime: selectedGatewayRuntime.displayName,
+            defaultValue: `Attach directly to a remote ${selectedGatewayRuntime.displayName} gateway over HTTP. Provide the API server key if auth is enabled.`,
+          });
 
   async function handleBackup(): Promise<void> {
     setBackingUp(true);
@@ -1052,7 +1058,9 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
             {runtimeProviders.map((provider) => (
               <option key={provider.definition.id} value={provider.definition.id}>
                 {provider.definition.displayName}
-                {provider.detected ? "" : " — not detected"}
+                {provider.detected
+                  ? ""
+                  : ` — ${t("settings.runtimeLane.notDetected")}`}
               </option>
             ))}
           </select>
@@ -1061,7 +1069,23 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               const active = runtimeProviders.find(
                 (p) => p.definition.id === activeRuntimeProvider,
               );
-              return active ? active.summary : "";
+              return active
+                ? t(
+                    active.definition.id === "raven"
+                      ? `settings.runtimeProviders.raven.${
+                          active.currentConnectionMode
+                            ? "summaryAttached"
+                            : active.detected
+                              ? "summaryDetected"
+                              : "summaryOptional"
+                        }`
+                      : `settings.runtimeProviders.${active.definition.id}.${active.available ? "summaryInstalled" : "summaryMissing"}`,
+                    {
+                      runtime: active.definition.displayName,
+                      defaultValue: active.summary,
+                    },
+                  )
+                : "";
             })()}
           </div>
           {(() => {
@@ -1224,21 +1248,35 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
         <div className="settings-field-hint settings-field-hint--spaced-md">
           {t("settings.orchestratorHint")}
         </div>
-        {taskOrchestrators.map((orchestrator) => (
-          <div key={orchestrator.definition.id} className="settings-field">
+        {taskOrchestrators.map((orchestrator) => {
+          const orchId = orchestrator.definition.id;
+          return (
+          <div key={orchId} className="settings-field">
             <label className="settings-field-label">
               {orchestrator.definition.displayName}
             </label>
-            <div className="settings-field-hint">{orchestrator.summary}</div>
-            <div className="settings-field-hint">{orchestrator.detail}</div>
             <div className="settings-field-hint">
-              Status: {orchestrator.status}
+              {t(`settings.orchestrators.${orchId}.summary`, {
+                defaultValue: orchestrator.summary,
+              })}
+            </div>
+            <div className="settings-field-hint">
+              {t(`settings.orchestrators.${orchId}.detail`, {
+                defaultValue: orchestrator.detail,
+              })}
+            </div>
+            <div className="settings-field-hint">
+              {t("settings.orchestratorStatus")}:{" "}
+              {t(`settings.orchestratorStates.${orchestrator.status}`, {
+                defaultValue: orchestrator.status,
+              })}
               {orchestrator.detectedCommand
-                ? ` · command: ${orchestrator.detectedCommand}`
+                ? ` · ${t("settings.orchestratorCommand")}: ${orchestrator.detectedCommand}`
                 : ""}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
       </section>
 
@@ -1378,12 +1416,16 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                 onBlur={handleSaveConnection}
               />
               <div className="settings-field-hint">
-                {selectedGatewayRuntime.remoteHint}
+                {t(`settings.gatewayPresets.${selectedGatewayRuntime.id}.remoteHint`, {
+                  defaultValue: selectedGatewayRuntime.remoteHint,
+                })}
               </div>
             </div>
             <div className="settings-field">
               <label className="settings-field-label">
-                {selectedGatewayRuntime.remoteSecretLabel}
+                {t(`settings.gatewayPresets.${selectedGatewayRuntime.id}.remoteSecretLabel`, {
+                  defaultValue: selectedGatewayRuntime.remoteSecretLabel,
+                })}
               </label>
               <input
                 className="input"
@@ -1399,7 +1441,9 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                 onBlur={handleSaveConnection}
               />
               <div className="settings-field-hint">
-                {selectedGatewayRuntime.remoteSecretHint}
+                {t(`settings.gatewayPresets.${selectedGatewayRuntime.id}.remoteSecretHint`, {
+                  defaultValue: selectedGatewayRuntime.remoteSecretHint,
+                })}
               </div>
             </div>
             <div className="settings-hermes-actions">
@@ -1539,7 +1583,9 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
                 placeholder={selectedGatewayRuntime.remoteSecretPlaceholder}
               />
               <div className="settings-field-hint">
-                {selectedGatewayRuntime.sshSecretHint}
+                {t(`settings.gatewayPresets.${selectedGatewayRuntime.id}.sshSecretHint`, {
+                  defaultValue: selectedGatewayRuntime.sshSecretHint,
+                })}
               </div>
             </div>
             <div className="settings-hermes-actions">

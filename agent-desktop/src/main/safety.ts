@@ -30,6 +30,14 @@ export interface CarefulResult {
   matchedPattern?: string;
   /** A safer rewrite of the command, present on warn. */
   softerAlternative?: string;
+  /**
+   * Stable id of the matched guard (e.g. "rm-recursive"). The renderer
+   * resolves `settings.carefulReasons.<id>` plus an optional
+   * `settings.carefulAlternatives.<id>`, so the two strings the user
+   * reads are localized while `reason`/`softerAlternative` below stay
+   * populated as the English source of truth.
+   */
+  guardId?: string;
 }
 
 interface DestructivePattern {
@@ -191,6 +199,7 @@ export function checkCareful(command: string): CarefulResult {
         reason: pattern.reason,
         matchedPattern: pattern.name,
         softerAlternative: pattern.softerAlternative,
+        guardId: pattern.name,
       };
     }
   }

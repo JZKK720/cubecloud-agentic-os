@@ -70,4 +70,126 @@ describe("renderer i18n keys", () => {
 
     expect(rawKeys).toEqual([]);
   });
+
+  // The two checks above only see literal `t("a.b")` calls. The screens that
+  // render backend-supplied text resolve *dynamic* keys instead —
+  // `t(\`settings.carefulReasons.${guardId}\`)` and friends — so a new guard,
+  // schema pack, schema type, or gateway preset could ship with its English
+  // literal visible on a zh-CN surface and neither test above would notice.
+  //
+  // Scope is `zh-CN`/`zh-TW` deliberately: "identical to English" is a false
+  // positive for the other six locales on strings like "Runbook" or "FAQ",
+  // which are the correct rendering there. For a Chinese surface it is a real
+  // defect, which is the complaint this guards.
+  it("resolves every dynamic key family on the Chinese surfaces", () => {
+    const mainSrc = resolve(__dirname, "..", "src", "main");
+    const sharedSrc = resolve(__dirname, "..", "src", "shared");
+    const readMain = (name: string) => readFileSync(join(mainSrc, name), "utf8");
+
+    // Enumerate each family from its main-process source of truth. The
+    // alternatives are derived from the guard blocks so the guard ids and the
+    // "has a safer rewrite" set cannot drift from `checkCareful()`.
+    const safetySrc = readMain("safety.ts");
+    const guardNames = [...safetySrc.matchAll(/name:\s*"([a-z0-9-]+)",/g)];
+    const guardsWithAlt: string[] = [];
+    const guardIds: string[] = [];
+    for (let i = 0; i < guardNames.length; i++) {
+      const start = guardNames[i].index!;
+      const end =
+        i + 1 < guardNames.length
+          ? guardNames[i + 1].index!
+          : safetySrc.indexOf("];", start);
+      const block = safetySrc.slice(start, end);
+      guardIds.push(guardNames[i][1]);
+      if (/softerAlternative:/.test(block)) guardsWithAlt.push(guardNames[i][1]);
+    }
+
+    const packIds = [...readMain("schemas.ts").matchAll(/\bid:\s*"([a-z0-9-]+)"/g)]
+      .map((m) => m[1])
+      .filter((id) => id.startsWith("cubecloud-"));
+    const enSettings = readFileSync(
+      join(sharedSrc, "i18n", "locales", "en", "settings.ts"),
+      "utf8",
+    );
+    const typeIds = [...enSettings.matchAll(/^      "([a-z]+)": \{ label:/gm)].map(
+      (m) => m[1],
+    );
+    const presetIds = [
+      ...readFileSync(join(sharedSrc, "gateway-runtime-presets.ts"), "utf8").matchAll(
+        /^\s{2}([a-z]+):\s*\{$/gm,
+      ),
+    ].map((m) => m[1]);
+    const providerIds = [
+      ...readFileSync(join(sharedSrc, "runtime-orchestration.ts"), "utf8").matchAll(
+        /^\s{2}([a-z]+):\s*\{$/gm,
+      ),
+    ].map((m) => m[1]);
+    // The legal modal renders two fixed lists; their indices are positional.
+    const legalPointIndices = ["0", "1"];
+    const legalStepIndices = ["0", "1", "2"];
+
+    // Guard the enumeration itself: a refactor that stops matching the source
+    // must fail here instead of silently turning this test into a no-op.
+    expect(guardIds.length).toBeGreaterThanOrEqual(13);
+    expect(guardsWithAlt.length).toBeGreaterThanOrEqual(8);
+    expect(packIds.length).toBeGreaterThanOrEqual(2);
+    expect(typeIds.length).toBeGreaterThanOrEqual(10);
+    expect(presetIds.length).toBeGreaterThanOrEqual(2);
+    expect(providerIds.length).toBeGreaterThanOrEqual(2);
+
+    const families = [
+      ...guardIds.map((id) => `settings.carefulReasons.${id}`),
+      ...guardsWithAlt.map((id) => `settings.carefulAlternatives.${id}`),
+      ...packIds.flatMap((id) => [
+        `settings.schemaPacks.${id}.label`,
+        `settings.schemaPacks.${id}.description`,
+      ]),
+      ...typeIds.flatMap((id) => [
+        `settings.schemaTypes.${id}.label`,
+        `settings.schemaTypes.${id}.description`,
+      ]),
+      ...presetIds.flatMap((id) => [
+        `settings.gatewayPresets.${id}.remoteSecretLabel`,
+        `settings.gatewayPresets.${id}.remoteSecretHint`,
+        `settings.gatewayPresets.${id}.remoteHint`,
+        `settings.gatewayPresets.${id}.sshSecretHint`,
+      ]),
+      ...providerIds.flatMap((id) =>
+        id === "raven"
+          ? [
+              `settings.runtimeProviders.raven.summaryAttached`,
+              `settings.runtimeProviders.raven.summaryDetected`,
+              `settings.runtimeProviders.raven.summaryOptional`,
+            ]
+          : [
+              `settings.runtimeProviders.${id}.summaryInstalled`,
+              `settings.runtimeProviders.${id}.summaryMissing`,
+            ],
+      ),
+      ...legalPointIndices.map((i) => `navigation.legalStatusPoints.${i}`),
+      ...legalStepIndices.map((i) => `navigation.legalReplacementSteps.${i}`),
+    ];
+
+    // Proper nouns that are correctly identical across locales.
+    const ALLOWED_IDENTICAL = new Set([
+      "settings.schemaPacks.cubecloud-base-v1.label",
+      "settings.schemaPacks.cubecloud-recommended.label",
+      "settings.schemaTypes.runbook.label",
+      "settings.schemaTypes.faq.label",
+    ]);
+
+    const untranslated: string[] = [];
+    for (const locale of ["zh-CN", "zh-TW"]) {
+      for (const key of families) {
+        const value = t(key, locale);
+        if (value === key) {
+          untranslated.push(`${locale}: ${key} (raw key)`);
+        } else if (value === t(key, "en") && !ALLOWED_IDENTICAL.has(key)) {
+          untranslated.push(`${locale}: ${key} = ${JSON.stringify(value)}`);
+        }
+      }
+    }
+
+    expect(untranslated.sort()).toEqual([]);
+  });
 });

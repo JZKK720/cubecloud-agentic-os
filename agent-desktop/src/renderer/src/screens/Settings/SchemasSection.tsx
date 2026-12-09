@@ -111,7 +111,11 @@ export function SchemasSection({
             >
               <div className="schemas-pack-header">
                 <div>
-                  <div className="schemas-pack-name">{pack.label}</div>
+                  <div className="schemas-pack-name">
+                    {t(`settings.schemaPacks.${pack.id}.label`, {
+                      defaultValue: pack.label,
+                    })}
+                  </div>
                   <div className="schemas-pack-id">
                     <code>{pack.id}</code> ·{" "}
                     {t("settings.schemas.version", {
@@ -120,7 +124,10 @@ export function SchemasSection({
                     {pack.extends && (
                       <span className="schemas-pack-extends">
                         {" "}
-                        extends {pack.extends}
+                        {t("settings.schemas.extends", {
+                          pack: pack.extends,
+                          defaultValue: `extends ${pack.extends}`,
+                        })}
                       </span>
                     )}
                   </div>
@@ -139,7 +146,11 @@ export function SchemasSection({
                   </button>
                 )}
               </div>
-              <div className="schemas-pack-desc">{pack.description}</div>
+              <div className="schemas-pack-desc">
+                {t(`settings.schemaPacks.${pack.id}.description`, {
+                  defaultValue: pack.description,
+                })}
+              </div>
               <div className="schemas-pack-types">
                 <strong>
                   {t("settings.schemas.types", {
@@ -151,20 +162,28 @@ export function SchemasSection({
                     <li key={ty.id} className="schemas-type-row">
                       <div className="schemas-type-head">
                         <code className="schemas-type-id">{ty.id}</code>
-                        <span className="schemas-type-label">{ty.label}</span>
+                        <span className="schemas-type-label">
+                          {t(`settings.schemaTypes.${ty.id}.label`, {
+                            defaultValue: ty.label,
+                          })}
+                        </span>
                         {ty.extractable && (
                           <span className="schemas-type-flag schemas-type-extract">
-                            extractable
+                            {t("settings.schemas.flagExtractable")}
                           </span>
                         )}
                         {ty.expertRouting && (
                           <span className="schemas-type-flag schemas-type-routing">
-                            expert-routing
+                            {t("settings.schemas.flagExpertRouting")}
                           </span>
                         )}
                       </div>
                       {ty.description && (
-                        <p className="schemas-type-desc">{ty.description}</p>
+                        <p className="schemas-type-desc">
+                          {t(`settings.schemaTypes.${ty.id}.description`, {
+                            defaultValue: ty.description,
+                          })}
+                        </p>
                       )}
                       {ty.pathPrefixes.length > 0 && (
                         <div className="schemas-type-prefixes">
@@ -178,7 +197,7 @@ export function SchemasSection({
                       {ty.recommendedFields &&
                         ty.recommendedFields.length > 0 && (
                           <div className="schemas-type-fields">
-                            fields:{" "}
+                            {t("settings.schemas.fieldsLabel")}:{" "}
                             {ty.recommendedFields.map((f, i) => (
                               <code key={f} className="schemas-field">
                                 {f}

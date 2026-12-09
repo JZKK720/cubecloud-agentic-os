@@ -32,8 +32,19 @@ export default {
     operations: "Operaciones",
   },
   approvals: "Aprobaciones",
+  legalModalTitle: "Derechos de autor, licencia y estado de sala limpia",
+  legalModalSubtitle: "Límite legal de Cubecloud",
   legalCurrentStatus: "Estado actual",
   legalReplacementTrack: "Vía de reemplazo activa",
   legalWorkingDocuments: "Documentos de trabajo",
   legalCallout: "La LICENSE raíz actual sigue rigiendo el código heredado. La salida es la sustitución ruta por ruta, no el cambio de etiqueta.",
+  legalStatusPoints: {
+    "0": "El código de escritorio heredado sigue bajo la licencia MIT del repositorio hasta que se despeje el límite de reemplazo.",
+    "1": "La marca, los conectores gestionados, los flujos de trabajo premium y las capas de servicio propiedad de Cubecloud pueden mantenerse hoy bajo los términos de Cubecloud.",
+  },
+  legalReplacementSteps: {
+    "0": "Reemplaza el armazón del renderizador y el comportamiento de las pantallas según las especificaciones de producto de Cubecloud, no según la estructura upstream.",
+    "1": "Reemplaza los contratos de main, preload e IPC en torno a los conceptos de runtime, derechos y espacio de trabajo de Cubecloud.",
+    "2": "Reemplaza las pruebas, los scripts y la automatización de release bajo un rastreador de procedencia antes de cualquier cambio de licencia.",
+  },
 } as const;

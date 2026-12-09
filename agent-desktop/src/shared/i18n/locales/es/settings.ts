@@ -134,6 +134,7 @@ export default {
       "Qué runtime atiende los turnos de chat. Los runtimes sin un adaptador funcional recurren al gateway de Hermes en lugar de fallar.",
     noAdapter: "Este runtime aún no tiene un adaptador funcional; el chat permanece en el gateway de Hermes.",
     saveFailed: "No se pudo guardar la elección de runtime.",
+    notDetected: "no detectado",
   },
   localModel: {
     title: "Endpoint de modelo local",
@@ -164,6 +165,8 @@ export default {
   modeLocal: "Local",
   modeRemote: "Remoto",
   modeLocalHint: "Usando el runtime local instalado en este dispositivo",
+  modeSshGatewayHint: "Tuneliza hacia una puerta de enlace {{runtime}} remota por SSH sin exponer puertos. Guarda aquí su clave del servidor de API si la autenticación está activada.",
+  modeRemoteGatewayHint: "Conéctate directamente a una puerta de enlace {{runtime}} remota por HTTP. Proporciona la clave del servidor de API si la autenticación está activada.",
   modeRemoteHint:
     "Conectarse a un servidor de API compatible con Cubecloud en tu red o en la nube",
   remoteUrl: "URL remota",
@@ -197,6 +200,10 @@ export default {
   inferPlaceholder: "personas/alice.md",
   inferButton: "Inferir tipo",
   inferResult: "Tipo: {{type}}",
+    flagExtractable: "extraíble",
+    flagExpertRouting: "enrutado experto",
+    fieldsLabel: "campos",
+    extends: "hereda de {{pack}}",
   },
 
   // Careful guard (V2 Step 9 — gstack /careful)
@@ -251,4 +258,78 @@ export default {
   carefulGuardHint: "V2 paso 9: compara los comandos de shell con la lista de patrones destructivos. El uso principal es el flujo de envío de Plans, que muestra un aviso warn cuando el cuerpo contiene un comando destructivo. Este panel permite probar el comparador al momento.",
   "orchestratorHint": "Hermes sigue siendo el orquestador predeterminado. Aquí se pueden ofrecer runtimes y puentes opcionales sin resucitar la interfaz de Office retirada.",
   quickWireHint: "Elige un preajuste para seleccionar automáticamente el modo y el carril de ejecución. Luego indica la URL del host y el token, prueba y guarda.",
+
+  // Guard ids emitted by checkCareful() in src/main/safety.ts.
+  carefulReasons: {
+      "rm-recursive": "El borrado recursivo puede eliminar grandes cantidades de datos de una vez.",
+      "drop-table": "DROP TABLE / DROP DATABASE elimina la tabla y todas sus filas.",
+      "truncate": "TRUNCATE elimina todas las filas de una tabla; combínalo con una revisión tipo WHERE.",
+      "git-push-force": "El push forzado reescribe el historial remoto; los colaboradores pueden perder commits.",
+      "git-reset-hard": "`git reset --hard` descarta los cambios sin confirmar de forma irreversible.",
+      "git-checkout-all": "`git checkout .` / `git restore .` descarta los cambios sin confirmar.",
+      "git-clean-fd": "`git clean -fd` elimina archivos no rastreados de forma irreversible.",
+      "kubectl-delete": "`kubectl delete` puede eliminar cargas de trabajo de producción.",
+      "docker-system-prune": "`docker system prune -a` elimina todos los contenedores detenidos y las imágenes.",
+      "docker-rm-force": "`docker rm -f` elimina por la fuerza un contenedor en ejecución.",
+      "chmod-recursive-root": "Un chmod recursivo en rutas del sistema puede dejarte fuera del sistema.",
+      "mkfs-or-dd-device": "`mkfs` o `dd of=/dev/...` escribe directamente en un dispositivo de disco.",
+      "redirect-truncate": "Un `> archivo` sin más trunca el archivo a cero bytes.",
+  },
+  runtimeProviders: {
+    hermes: { summaryInstalled: "{{runtime}} está instalado y sigue siendo el entorno de ejecución predeterminado de Cubecloud Foundry.", summaryMissing: "{{runtime}} es el entorno de ejecución predeterminado y puede instalarse localmente desde la incorporación." },
+    raven: {
+      summaryAttached: "{{runtime}} está conectado actualmente a través de su puerta de enlace sin interfaz (visible por salud; RPC WebSocket, sin superficie OpenAI /v1).",
+      summaryDetected: "Se detectó la CLI de {{runtime}} en el PATH actual; conéctala desde el flujo de puerta de enlace de la pantalla de bienvenida.",
+      summaryOptional: "{{runtime}} es opcional. Instálalo externamente cuando quieras memoria auto-evolutiva; la vía de puerta de enlace ya está cableada.",
+    },
+  },
+  carefulAlternatives: {
+      "rm-recursive": "Usa `rm -i` (interactivo) o mueve el directorio a la papelera.",
+      "git-push-force": "Prefiere `--force-with-lease` o coordina primero con el equipo.",
+      "git-reset-hard": "Usa `git stash` primero para que el trabajo sin confirmar sea recuperable.",
+      "git-checkout-all": "Usa `git stash` o restaura solo archivos concretos.",
+      "git-clean-fd": "Ejecuta `git clean -nd` primero para ver qué se eliminaría.",
+      "kubectl-delete": "Usa `--dry-run=server` para previsualizar, o limita a un namespace.",
+      "docker-system-prune": "Usa `docker container prune` o `docker image prune` para una limpieza más acotada.",
+      "redirect-truncate": "Usa `>>` para añadir, o edita en el lugar con una herramienta que admita deshacer.",
+  },
+  orchestratorStatus: "Estado",
+  orchestratorCommand: "comando",
+  orchestratorStates: { ready: "listo", missing: "no detectado", disabled: "deshabilitado" },
+  orchestrators: {
+    hermes: {
+      summary: "Hermes es el backend nativo de despacho de tareas. El botón Despachar de la pantalla Planes crea tareas mediante el subcomando kanban de la CLI de Hermes.",
+      detail: "La interfaz de tablero es la pantalla Planes, que lista y despacha los pasos del plan; el despacho de Hermes crea allí las tareas.",
+    },
+  },
+  schemaPacks: {
+      "cubecloud-base-v1": { label: "Cubecloud Básico v1", description: "Taxonomía DRY/MECE de 6 tipos por defecto. Persona / proyecto / concepto / decisión / reunión / nota." },
+      "cubecloud-recommended": { label: "Cubecloud Recomendado", description: "Amplía cubecloud-base-v1 con runbook, aprendizaje, experimento y FAQ." },
+  },
+  schemaTypes: {
+      "person": { label: "Persona", description: "Una persona con la que el usuario trabaja o a la que sigue." },
+      "project": { label: "Proyecto", description: "Un proyecto que el usuario está entregando o definiendo." },
+      "concept": { label: "Concepto", description: "Un concepto / idea / definición que el usuario quiere conservar." },
+      "decision": { label: "Decisión", description: "Una decisión que el usuario ha tomado (o está considerando)." },
+      "meeting": { label: "Reunión", description: "Una nota de reunión, formateada para facilitar la consulta." },
+      "note": { label: "Nota", description: "Cajón de sastre para lo que no encaja en los demás tipos." },
+      "runbook": { label: "Runbook", description: "Un procedimiento que el usuario ejecuta más de una vez." },
+      "learning": { label: "Aprendizaje", description: "Un conocimiento duradero — algo que el usuario quiere recordar." },
+      "experiment": { label: "Experimento", description: "Una prueba con un resultado medible." },
+      "faq": { label: "FAQ", description: "Una pregunta que le hacen mucho al usuario, con la respuesta canónica." },
+  },
+  gatewayPresets: {
+    hermes: {
+      remoteSecretLabel: "Clave del servidor de API",
+      remoteSecretHint: "Déjalo vacío si la puerta de enlace remota de Hermes acepta solicitudes sin autenticación.",
+      remoteHint: "Usa la URL base de la puerta de enlace de Hermes. Si la autenticación está activada, proporciona el API_SERVER_KEY de esa puerta de enlace remota.",
+      sshSecretHint: "Opcional para SSH salvo que la puerta de enlace remota de Hermes exija API_SERVER_KEY en las solicitudes tunelizadas.",
+    },
+    raven: {
+      remoteSecretLabel: "Token Bearer (opcional)",
+      remoteSecretHint: "Déjalo vacío si la puerta de enlace de Raven acepta solicitudes sin autenticación.",
+      remoteHint: "Usa la URL base de la puerta de enlace de Raven. Si la autenticación está activada, proporciona el token de esa puerta de enlace remota.",
+      sshSecretHint: "Opcional para SSH salvo que la puerta de enlace remota de Raven exija un token en las solicitudes tunelizadas.",
+    },
+  },
 } as const;

@@ -130,6 +130,15 @@ export default {
       "チャットターンを処理するランタイムを指定します。動作するアダプターがないランタイムは、失敗する代わりに Hermes ゲートウェイにフォールバックします。",
     noAdapter: "このランタイムにはまだ動作するアダプターがありません。チャットは Hermes ゲートウェイ上にとどまります。",
     saveFailed: "ランタイムの選択を保存できませんでした。",
+    notDetected: "未検出",
+  },
+  runtimeProviders: {
+    hermes: { summaryInstalled: "{{runtime}} はインストール済みで、Cubecloud Foundry の既定ランタイムのままです。", summaryMissing: "{{runtime}} は既定のランタイムです。オンボーディングからローカルにインストールできます。" },
+    raven: {
+      summaryAttached: "{{runtime}} は現在ヘッドレスゲートウェイ経由で接続されています（ヘルスのみ可視。WebSocket RPC で OpenAI /v1 サーフェスはありません）。",
+      summaryDetected: "{{runtime}} CLI が現在の PATH で検出されました。ウェルカム画面のゲートウェイ手順から接続してください。",
+      summaryOptional: "{{runtime}} は任意です。自己進化するメモリが必要なときに外部でインストールしてください。ゲートウェイ経路は配線済みです。",
+    },
   },
   localModel: {
     title: "ローカルモデルエンドポイント",
@@ -160,6 +169,8 @@ export default {
   modeLocal: "ローカル",
   modeRemote: "リモート",
   modeLocalHint: "このデバイスにインストールされたローカルランタイムを使用",
+  modeSshGatewayHint: "ポートを公開せずに SSH 経由でリモートの {{runtime}} ゲートウェイへトンネルします。認証が有効な場合は、ここに API サーバーキーを保存します。",
+  modeRemoteGatewayHint: "HTTP 経由でリモートの {{runtime}} ゲートウェイへ直接接続します。認証が有効な場合は、API サーバーキーを入力します。",
   modeRemoteHint:
     "ネットワークまたはクラウド上の Cubecloud 互換 API サーバに接続",
   remoteUrl: "リモート URL",
@@ -193,6 +204,10 @@ export default {
   inferPlaceholder: "people/alice.md",
   inferButton: "タイプを推論",
   inferResult: "タイプ: {{type}}",
+    flagExtractable: "抽出可能",
+    flagExpertRouting: "エキスパートルーティング",
+    fieldsLabel: "フィールド",
+    extends: "{{pack}} を継承",
   },
 
   // Careful guard (V2 Step 9 — gstack /careful)
@@ -247,4 +262,70 @@ export default {
   carefulGuardHint: "V2 ステップ 9 —— シェルコマンドを破壊的なパターンリストと照合します。主な使用箇所は Plans のディスパッチフローで、本文に破壊的コマンドが含まれると warn の警告を表示します。このパネルでマッチャーをその場でテストできます。",
   "orchestratorHint": "Hermes は既定のオーケストレーターのままです。廃止された Office 画面を復活させずに任意のランタイムやブリッジをここで提供できます。",
   quickWireHint: "プリセットを選ぶとモードとランタイムレーンが自動で選択されます。次にホスト URL とトークンを設定し、テストして保存します。",
+
+  // Guard ids emitted by checkCareful() in src/main/safety.ts.
+  carefulReasons: {
+      "rm-recursive": "再帰的な削除は大量のデータを一度に消す可能性があります。",
+      "drop-table": "DROP TABLE / DROP DATABASE はテーブルとその全行を削除します。",
+      "truncate": "TRUNCATE はテーブルの全行を削除します。WHERE 条件での確認と併用してください。",
+      "git-push-force": "強制プッシュはリモート履歴を書き換え、共同作業者がコミットを失う可能性があります。",
+      "git-reset-hard": "`git reset --hard` は未コミットの変更を不可逆的に破棄します。",
+      "git-checkout-all": "`git checkout .` / `git restore .` は未コミットの変更を破棄します。",
+      "git-clean-fd": "`git clean -fd` は未追跡ファイルを不可逆的に削除します。",
+      "kubectl-delete": "`kubectl delete` は本番ワークロードを削除する可能性があります。",
+      "docker-system-prune": "`docker system prune -a` は停止中の全コンテナとイメージを削除します。",
+      "docker-rm-force": "`docker rm -f` は実行中のコンテナを強制的に削除します。",
+      "chmod-recursive-root": "システムパスへの再帰的 chmod はシステムから締め出される恐れがあります。",
+      "mkfs-or-dd-device": "`mkfs` や `dd of=/dev/...` はディスクデバイスへ直接書き込みます。",
+      "redirect-truncate": "単独の `> ファイル` はファイルを 0 バイトに切り詰めます。",
+  },
+  carefulAlternatives: {
+      "rm-recursive": "`rm -i`（対話確認）を使うか、ディレクトリをゴミ箱へ移動してください。",
+      "git-push-force": "`--force-with-lease` を優先するか、事前にチームと調整してください。",
+      "git-reset-hard": "先に `git stash` で保存し、未コミットの作業を復元可能にしてください。",
+      "git-checkout-all": "`git stash` を使うか、特定のファイルのみ復元してください。",
+      "git-clean-fd": "先に `git clean -nd` で削除対象を確認してください。",
+      "kubectl-delete": "`--dry-run=server` で確認するか、名前空間を限定してください。",
+      "docker-system-prune": "より狭い範囲の `docker container prune` や `docker image prune` を使ってください。",
+      "redirect-truncate": "`>>` で追記するか、元に戻せるエディタで直接編集してください。",
+  },
+  orchestratorStatus: "ステータス",
+  orchestratorCommand: "コマンド",
+  orchestratorStates: { ready: "準備完了", missing: "未検出", disabled: "無効" },
+  orchestrators: {
+    hermes: {
+      summary: "Hermes はネイティブなタスクディスパッチ基盤です。プラン画面の「ディスパッチ」ボタンが Hermes CLI の kanban サブコマンド経由でタスクを作成します。",
+      detail: "ボード UI はプラン画面です。計画ステップを一覧表示してディスパッチし、Hermes ディスパッチがそこでタスクを作成します。",
+    },
+  },
+  schemaPacks: {
+      "cubecloud-base-v1": { label: "Cubecloud ベーシック v1", description: "既定の 6 タイプ DRY/MECE 分類。人物 / プロジェクト / 概念 / 意思決定 / 会議 / ノート。" },
+      "cubecloud-recommended": { label: "Cubecloud 推奨", description: "cubecloud-base-v1 を拡張し、ランブック・学び・実験・FAQ を追加します。" },
+  },
+  schemaTypes: {
+      "person": { label: "人物", description: "ユーザーが一緒に働く、または追跡している人物。" },
+      "project": { label: "プロジェクト", description: "ユーザーが進行中、または検討中のプロジェクト。" },
+      "concept": { label: "概念", description: "ユーザーが残したい概念・アイデア・定義。" },
+      "decision": { label: "意思決定", description: "ユーザーが下した（または検討中の）意思決定。" },
+      "meeting": { label: "会議", description: "検索しやすい形式に整えた会議メモ。" },
+      "note": { label: "ノート", description: "他の型に当てはまらないものを受け止める汎用型。" },
+      "runbook": { label: "ランブック", description: "ユーザーが繰り返し実行する手順。" },
+      "learning": { label: "学び", description: "長く残したい洞察 — ユーザーが覚えておきたいこと。" },
+      "experiment": { label: "実験", description: "測定可能な結果を伴う試行。" },
+      "faq": { label: "FAQ", description: "よく尋ねられる質問と、その標準的な回答。" },
+  },
+  gatewayPresets: {
+    hermes: {
+      remoteSecretLabel: "API サーバーキー",
+      remoteSecretHint: "リモートの Hermes ゲートウェイが未認証リクエストを受け付ける場合は空欄にします。",
+      remoteHint: "Hermes ゲートウェイのベース URL を指定します。認証が有効な場合は、そのリモートゲートウェイの API_SERVER_KEY を入力します。",
+      sshSecretHint: "トンネル経由のリクエストに API_SERVER_KEY を要求する場合を除き、SSH では任意です。",
+    },
+    raven: {
+      remoteSecretLabel: "Bearer トークン（任意）",
+      remoteSecretHint: "Raven ゲートウェイが未認証リクエストを受け付ける場合は空欄にします。",
+      remoteHint: "Raven ゲートウェイのベース URL を指定します。認証が有効な場合は、そのリモートゲートウェイのトークンを入力します。",
+      sshSecretHint: "トンネル経由のリクエストにトークンを要求する場合を除き、SSH では任意です。",
+    },
+  },
 } as const;

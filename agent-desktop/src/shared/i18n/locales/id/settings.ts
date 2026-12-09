@@ -131,6 +131,7 @@ export default {
       "Runtime yang melayani turn chat. Runtime tanpa adapter yang berfungsi akan kembali ke gateway Hermes, bukan gagal.",
     noAdapter: "Runtime ini belum memiliki adapter yang berfungsi; chat tetap berjalan di gateway Hermes.",
     saveFailed: "Tidak dapat menyimpan pilihan runtime.",
+    notDetected: "tidak terdeteksi",
   },
   localModel: {
     title: "Endpoint model lokal",
@@ -161,6 +162,8 @@ export default {
   modeLocal: "Lokal",
   modeRemote: "Remote",
   modeLocalHint: "Menggunakan runtime lokal yang terinstal di perangkat ini",
+  modeSshGatewayHint: "Terowongkan ke gateway {{runtime}} jarak jauh melalui SSH tanpa membuka port. Simpan kunci server API-nya di sini jika autentikasi aktif.",
+  modeRemoteGatewayHint: "Sambungkan langsung ke gateway {{runtime}} jarak jauh melalui HTTP. Sertakan kunci server API jika autentikasi aktif.",
   modeRemoteHint:
     "Hubungkan ke server API yang kompatibel dengan Cubecloud di jaringan atau cloud Anda",
   remoteUrl: "URL Remote",
@@ -194,6 +197,10 @@ export default {
   inferPlaceholder: "orang/alice.md",
   inferButton: "Infer tipe",
   inferResult: "Tipe: {{type}}",
+    flagExtractable: "dapat diekstrak",
+    flagExpertRouting: "perutean ahli",
+    fieldsLabel: "kolom",
+    extends: "mewarisi {{pack}}",
   },
 
   // Careful guard (V2 Step 9 — gstack /careful)
@@ -248,4 +255,78 @@ export default {
   carefulGuardHint: "Langkah 9 V2 — membandingkan perintah shell dengan daftar pola destruktif. Penggunaan utamanya adalah alur dispatch Plans, yang menampilkan peringatan warn saat isi mengandung perintah merusak. Panel ini menguji pencocok secara langsung.",
   "orchestratorHint": "Hermes tetap menjadi orkestrator bawaan. Runtime dan bridge opsional dapat disediakan di sini tanpa menghidupkan kembali tampilan Office yang sudah dihentikan.",
   quickWireHint: "Pilih prasetel untuk otomatis memilih mode + jalur runtime. Lalu atur URL host dan token, uji, dan simpan.",
+
+  // Guard ids emitted by checkCareful() in src/main/safety.ts.
+  carefulReasons: {
+      "rm-recursive": "Penghapusan rekursif dapat menghapus data dalam jumlah besar sekaligus.",
+      "drop-table": "DROP TABLE / DROP DATABASE menghapus tabel beserta seluruh barisnya.",
+      "truncate": "TRUNCATE menghapus semua baris pada tabel; padukan dengan peninjauan bergaya WHERE.",
+      "git-push-force": "Force-push menulis ulang riwayat remote; kolaborator dapat kehilangan commit.",
+      "git-reset-hard": "`git reset --hard` membuang perubahan yang belum di-commit secara permanen.",
+      "git-checkout-all": "`git checkout .` / `git restore .` membuang perubahan yang belum di-commit.",
+      "git-clean-fd": "`git clean -fd` menghapus berkas yang tidak terlacak secara permanen.",
+      "kubectl-delete": "`kubectl delete` dapat menghapus beban kerja produksi.",
+      "docker-system-prune": "`docker system prune -a` menghapus semua container yang berhenti dan image-nya.",
+      "docker-rm-force": "`docker rm -f` memaksa menghapus container yang sedang berjalan.",
+      "chmod-recursive-root": "chmod rekursif pada jalur sistem dapat membuat Anda terkunci dari sistem.",
+      "mkfs-or-dd-device": "`mkfs` atau `dd of=/dev/...` menulis langsung ke perangkat disk.",
+      "redirect-truncate": "`> berkas` tanpa tambahan memotong berkas menjadi nol byte.",
+  },
+  runtimeProviders: {
+    hermes: { summaryInstalled: "{{runtime}} sudah terpasang dan tetap menjadi runtime bawaan Cubecloud Foundry.", summaryMissing: "{{runtime}} adalah runtime bawaan dan dapat dipasang secara lokal dari proses orientasi." },
+    raven: {
+      summaryAttached: "{{runtime}} saat ini terhubung melalui gateway headless-nya (hanya terlihat lewat health; RPC WebSocket, tanpa permukaan OpenAI /v1).",
+      summaryDetected: "CLI {{runtime}} terdeteksi di PATH saat ini; hubungkan melalui alur gateway di layar selamat datang.",
+      summaryOptional: "{{runtime}} bersifat opsional. Pasang secara eksternal saat Anda ingin memori yang berevolusi sendiri; jalur gateway sudah terpasang.",
+    },
+  },
+  carefulAlternatives: {
+      "rm-recursive": "Gunakan `rm -i` (interaktif) atau pindahkan direktori ke tempat sampah.",
+      "git-push-force": "Utamakan `--force-with-lease` atau koordinasikan dengan tim terlebih dahulu.",
+      "git-reset-hard": "Gunakan `git stash` lebih dulu agar pekerjaan yang belum di-commit dapat dipulihkan.",
+      "git-checkout-all": "Gunakan `git stash` atau pulihkan hanya berkas tertentu.",
+      "git-clean-fd": "Jalankan `git clean -nd` lebih dulu untuk melihat apa yang akan dihapus.",
+      "kubectl-delete": "Gunakan `--dry-run=server` untuk pratinjau, atau batasi ke namespace tertentu.",
+      "docker-system-prune": "Gunakan `docker container prune` atau `docker image prune` untuk pembersihan yang lebih sempit.",
+      "redirect-truncate": "Gunakan `>>` untuk menambahkan, atau edit di tempat dengan alat yang mendukung undo.",
+  },
+  orchestratorStatus: "Status",
+  orchestratorCommand: "perintah",
+  orchestratorStates: { ready: "siap", missing: "tidak terdeteksi", disabled: "nonaktif" },
+  orchestrators: {
+    hermes: {
+      summary: "Hermes adalah backend pengiriman tugas native. Tombol Kirim di layar Rencana membuat tugas melalui subperintah kanban Hermes CLI.",
+      detail: "Antarmuka papan adalah layar Rencana, yang mendaftar dan mengirim langkah rencana; pengiriman Hermes membuat tugas di sana.",
+    },
+  },
+  schemaPacks: {
+      "cubecloud-base-v1": { label: "Cubecloud Dasar v1", description: "Taksonomi DRY/MECE 6 tipe bawaan. Orang / proyek / konsep / keputusan / rapat / catatan." },
+      "cubecloud-recommended": { label: "Cubecloud Rekomendasi", description: "Memperluas cubecloud-base-v1 dengan runbook, pembelajaran, eksperimen, dan FAQ." },
+  },
+  schemaTypes: {
+      "person": { label: "Orang", description: "Orang yang bekerja sama atau dipantau pengguna." },
+      "project": { label: "Proyek", description: "Proyek yang sedang dikirim atau dilingkupi pengguna." },
+      "concept": { label: "Konsep", description: "Konsep / ide / definisi yang ingin disimpan pengguna." },
+      "decision": { label: "Keputusan", description: "Keputusan yang telah diambil (atau sedang dipertimbangkan) pengguna." },
+      "meeting": { label: "Rapat", description: "Catatan rapat, diformat agar mudah ditelusuri." },
+      "note": { label: "Catatan", description: "Penampung untuk hal yang tidak cocok dengan tipe lain." },
+      "runbook": { label: "Runbook", description: "Prosedur yang dijalankan pengguna lebih dari sekali." },
+      "learning": { label: "Pembelajaran", description: "Wawasan tahan lama — sesuatu yang ingin diingat pengguna." },
+      "experiment": { label: "Eksperimen", description: "Uji coba dengan hasil yang terukur." },
+      "faq": { label: "FAQ", description: "Pertanyaan yang sering diterima pengguna, beserta jawaban bakunya." },
+  },
+  gatewayPresets: {
+    hermes: {
+      remoteSecretLabel: "Kunci server API",
+      remoteSecretHint: "Biarkan kosong jika gateway Hermes jarak jauh menerima permintaan tanpa autentikasi.",
+      remoteHint: "Gunakan URL dasar gateway Hermes. Jika autentikasi aktif, sertakan API_SERVER_KEY untuk gateway jarak jauh tersebut.",
+      sshSecretHint: "Opsional untuk SSH kecuali gateway Hermes jarak jauh meminta API_SERVER_KEY pada permintaan melalui tunnel.",
+    },
+    raven: {
+      remoteSecretLabel: "Token Bearer (opsional)",
+      remoteSecretHint: "Biarkan kosong jika gateway Raven menerima permintaan tanpa autentikasi.",
+      remoteHint: "Gunakan URL dasar gateway Raven. Jika autentikasi aktif, sertakan token untuk gateway jarak jauh tersebut.",
+      sshSecretHint: "Opsional untuk SSH kecuali gateway Raven jarak jauh meminta token pada permintaan melalui tunnel.",
+    },
+  },
 } as const;

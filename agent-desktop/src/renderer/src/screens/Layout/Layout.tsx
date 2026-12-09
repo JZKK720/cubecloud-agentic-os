@@ -114,6 +114,10 @@ const RUNTIME_VIEWS: ReadonlySet<View> = new Set<View>(
   RUNTIME_GROUPS.flatMap((group) => group.cards.map((card) => card.view)),
 );
 
+// Localized through `navigation.legalStatusPoints.<index>` and
+// `navigation.legalReplacementTrack.<index>`; the literals stay as the
+// English source of truth and as the fallback for any locale that has
+// not translated an index yet.
 const LEGAL_STATUS_POINTS = [
   "Inherited desktop code still remains under the repository MIT license until the replacement boundary is cleared.",
   "Cubecloud-owned branding, managed connectors, premium workflows, and service layers can be kept on Cubecloud terms today.",
@@ -727,8 +731,8 @@ function Layout({
             <AstryxLayout
               header={
                 <DialogHeader
-                  title="Copyright, license, and clean-room status"
-                  subtitle="Cubecloud legal boundary"
+                  title={t("navigation.legalModalTitle")}
+                  subtitle={t("navigation.legalModalSubtitle")}
                   onOpenChange={(open) => {
                     if (!open) closeLegalModal();
                   }}
@@ -743,8 +747,12 @@ function Layout({
                   <section className="legal-modal-section">
                     <h3>{t("navigation.legalCurrentStatus")}</h3>
                     <ul className="legal-modal-list">
-                      {LEGAL_STATUS_POINTS.map((item) => (
-                        <li key={item}>{item}</li>
+                      {LEGAL_STATUS_POINTS.map((item, i) => (
+                        <li key={item}>
+                          {t(`navigation.legalStatusPoints.${i}`, {
+                            defaultValue: item,
+                          })}
+                        </li>
                       ))}
                     </ul>
                   </section>
@@ -752,8 +760,12 @@ function Layout({
                   <section className="legal-modal-section">
                     <h3>{t("navigation.legalReplacementTrack")}</h3>
                     <ul className="legal-modal-list">
-                      {LEGAL_REPLACEMENT_TRACK.map((item) => (
-                        <li key={item}>{item}</li>
+                      {LEGAL_REPLACEMENT_TRACK.map((item, i) => (
+                        <li key={item}>
+                          {t(`navigation.legalReplacementSteps.${i}`, {
+                            defaultValue: item,
+                          })}
+                        </li>
                       ))}
                     </ul>
                   </section>

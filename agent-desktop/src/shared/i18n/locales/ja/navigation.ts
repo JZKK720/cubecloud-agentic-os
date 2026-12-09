@@ -32,8 +32,19 @@ export default {
     operations: "オペレーション",
   },
   approvals: "承認",
+  legalModalTitle: "著作権・ライセンス・クリーンルームの状況",
+  legalModalSubtitle: "Cubecloud の法的境界",
   legalCurrentStatus: "現在の状況",
   legalReplacementTrack: "進行中の置き換えトラック",
   legalWorkingDocuments: "作業ドキュメント",
   legalCallout: "現在のルート LICENSE は、継承されたコードを依然として管轄しています。抜け道はラベルの書き換えではなく、パスごとの置換です。",
+  legalStatusPoints: {
+    "0": "置き換えの境界が整理されるまで、引き継いだデスクトップコードはリポジトリの MIT ライセンスのままです。",
+    "1": "Cubecloud 所有のブランド、マネージドコネクタ、プレミアムワークフロー、サービス層は、現時点で Cubecloud の条件のまま保持できます。",
+  },
+  legalReplacementSteps: {
+    "0": "上流の構造ではなく Cubecloud の製品仕様に沿って、レンダラーシェルと画面の挙動を置き換えます。",
+    "1": "Cubecloud のランタイム、エンタイトルメント、ワークスペースの概念に合わせて、main・preload・IPC の契約を置き換えます。",
+    "2": "ライセンス切り替えの前に、テスト・スクリプト・リリース自動化を来歴トラッカー管理下で置き換えます。",
+  },
 } as const;

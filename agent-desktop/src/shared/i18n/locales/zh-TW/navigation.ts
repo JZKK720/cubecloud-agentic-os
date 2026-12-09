@@ -32,8 +32,19 @@ export default {
     operations: "維運",
   },
   approvals: "審批",
+  legalModalTitle: "版權、授權與淨室狀態",
+  legalModalSubtitle: "Cubecloud 法律邊界",
   legalCurrentStatus: "目前狀態",
   legalReplacementTrack: "正在進行的替換路線",
   legalWorkingDocuments: "工作文件",
   legalCallout: "目前根目錄的 LICENSE 仍管轄繼承而來的程式碼。出路是逐路徑替換，而非改寫標籤。",
+  legalStatusPoints: {
+    "0": "在替換邊界清理完成之前，繼承而來的桌面端程式碼仍受倉庫 MIT 授權約束。",
+    "1": "Cubecloud 自有品牌、託管連接器、進階工作流程與服務層，現在即可依 Cubecloud 條款保留。",
+  },
+  legalReplacementSteps: {
+    "0": "依 Cubecloud 產品規格替換渲染層外殼與介面行為，而非沿用上游結構。",
+    "1": "圍繞 Cubecloud 的執行環境、權益與工作區概念，替換主行程、預載與 IPC 契約。",
+    "2": "在完成任何授權切換之前，先在溯源追蹤器下替換測試、腳本與發佈自動化。",
+  },
 } as const;

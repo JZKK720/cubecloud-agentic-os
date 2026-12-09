@@ -32,8 +32,19 @@ export default {
     operations: "运维",
   },
   approvals: "审批",
+  legalModalTitle: "版权、许可与净室状态",
+  legalModalSubtitle: "Cubecloud 法律边界",
   legalCurrentStatus: "当前状态",
   legalReplacementTrack: "正在进行的替换路线",
   legalWorkingDocuments: "工作文档",
   legalCallout: "当前根目录的 LICENSE 仍管辖继承而来的代码。出路是逐路径替换，而非改写标签。",
+  legalStatusPoints: {
+    "0": "在替换边界清理完成之前，继承而来的桌面端代码仍受仓库 MIT 许可约束。",
+    "1": "Cubecloud 自有品牌、托管连接器、高级工作流与服务层，现在即可按 Cubecloud 条款保留。",
+  },
+  legalReplacementSteps: {
+    "0": "按 Cubecloud 产品规格替换渲染层外壳与界面行为，而非沿用上游结构。",
+    "1": "围绕 Cubecloud 的运行时、权益与工作区概念，替换主进程、预加载与 IPC 契约。",
+    "2": "在完成任何许可切换之前，先在溯源跟踪器下替换测试、脚本与发布自动化。",
+  },
 } as const;

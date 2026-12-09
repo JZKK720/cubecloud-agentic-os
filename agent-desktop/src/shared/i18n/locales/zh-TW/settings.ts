@@ -126,6 +126,15 @@ export default {
       "哪個執行環境負責處理對話輪次。沒有可用轉接器的執行環境會退回 Hermes 網關，而不會直接失敗。",
     noAdapter: "此執行環境目前沒有可用的轉接器；對話將維持在 Hermes 網關。",
     saveFailed: "無法儲存執行環境選擇。",
+    notDetected: "未偵測到",
+  },
+  runtimeProviders: {
+    hermes: { summaryInstalled: "{{runtime}} 已安裝，仍是 Cubecloud Foundry 的預設執行環境。", summaryMissing: "{{runtime}} 是預設執行環境，可在引導流程中本機安裝。" },
+    raven: {
+      summaryAttached: "{{runtime}} 目前已透過其無頭閘道接入（僅健康可見；WebSocket RPC，無 OpenAI /v1 介面）。",
+      summaryDetected: "已在目前 PATH 中偵測到 {{runtime}} CLI；請透過歡迎畫面的閘道流程接入。",
+      summaryOptional: "{{runtime}} 為選用元件。需要自演化記憶時可在外部安裝；閘道通道已就緒。",
+    },
   },
   localModel: {
     title: "本機模型端點",
@@ -156,6 +165,8 @@ export default {
   modeLocal: "本機",
   modeRemote: "遠端",
   modeLocalHint: "使用本機安裝的本機執行環境",
+  modeSshGatewayHint: "透過 SSH 通道連接遠端 {{runtime}} 閘道，無需暴露連接埠。若已啟用驗證，請在此儲存其 API 伺服器金鑰。",
+  modeRemoteGatewayHint: "透過 HTTP 直接連接遠端 {{runtime}} 閘道。若已啟用驗證，請提供 API 伺服器金鑰。",
   modeRemoteHint: "連線到網路或雲伺服器上的 Cubecloud 相容 API",
   remoteUrl: "遠端伺服器位址",
   remoteUrlHint:
@@ -188,6 +199,10 @@ export default {
   inferPlaceholder: "people/alice.md",
   inferButton: "推斷類型",
   inferResult: "類型: {{type}}",
+    flagExtractable: "可擷取",
+    flagExpertRouting: "專家路由",
+    fieldsLabel: "欄位",
+    extends: "繼承自 {{pack}}",
   },
 
   // Careful guard (V2 Step 9 — gstack /careful)
@@ -242,4 +257,70 @@ export default {
   carefulGuardHint: "V2 步驟 9 —— 將 shell 命令與破壞性模式清單比對。主要使用場景是 Plans 排程流程：當內文包含破壞性命令時會顯示 warn 提示。此面板用於暫時測試比對器。",
   "orchestratorHint": "Hermes 仍是預設的協調器。可在此處提供選用執行階段與橋接，而無需恢復已下線的 Office 介面。",
   quickWireHint: "選擇一個預設以自動選定模式與執行階段通道。然後設定主機位址與權杖，進行測試並儲存。",
+
+  // Guard ids emitted by checkCareful() in src/main/safety.ts.
+  carefulReasons: {
+      "rm-recursive": "遞迴刪除可能一次移除大量資料。",
+      "drop-table": "DROP TABLE / DROP DATABASE 會刪除整張表及其所有資料列。",
+      "truncate": "TRUNCATE 會清空表中的所有資料列；請配合 WHERE 條件複核。",
+      "git-push-force": "強制推送會改寫遠端歷史，協作者可能遺失提交。",
+      "git-reset-hard": "`git reset --hard` 會不可逆地捨棄未提交的變更。",
+      "git-checkout-all": "`git checkout .` / `git restore .` 會捨棄未提交的變更。",
+      "git-clean-fd": "`git clean -fd` 會不可逆地刪除未追蹤的檔案。",
+      "kubectl-delete": "`kubectl delete` 可能刪除生產環境的工作負載。",
+      "docker-system-prune": "`docker system prune -a` 會移除所有已停止的容器與映像。",
+      "docker-rm-force": "`docker rm -f` 會強制移除執行中的容器。",
+      "chmod-recursive-root": "對系統路徑遞迴執行 chmod 可能導致你無法登入系統。",
+      "mkfs-or-dd-device": "`mkfs` 或 `dd of=/dev/...` 會直接寫入磁碟裝置。",
+      "redirect-truncate": "單獨的 `> 檔案` 會把檔案截斷為零位元組。",
+  },
+  carefulAlternatives: {
+      "rm-recursive": "改用 `rm -i`（互動式確認），或把目錄移到資源回收筒。",
+      "git-push-force": "優先使用 `--force-with-lease`，或先與團隊協商。",
+      "git-reset-hard": "先用 `git stash` 保存，讓未提交的變更可回復。",
+      "git-checkout-all": "改用 `git stash`，或只還原指定的檔案。",
+      "git-clean-fd": "先執行 `git clean -nd` 預覽將要刪除的內容。",
+      "kubectl-delete": "使用 `--dry-run=server` 預覽，或限定到指定命名空間。",
+      "docker-system-prune": "改用 `docker container prune` 或 `docker image prune` 做較小範圍的清理。",
+      "redirect-truncate": "改用 `>>` 追加寫入，或使用支援復原的編輯器就地修改。",
+  },
+  orchestratorStatus: "狀態",
+  orchestratorCommand: "指令",
+  orchestratorStates: { ready: "就緒", missing: "未偵測到", disabled: "已停用" },
+  orchestrators: {
+    hermes: {
+      summary: "Hermes 是原生的任務派發後端。計畫畫面的「派發」按鈕透過 Hermes CLI 的 kanban 子命令建立任務。",
+      detail: "看板畫面就是計畫畫面：它列出並派發計畫步驟，由 Hermes 派發在那裡建立任務。",
+    },
+  },
+  schemaPacks: {
+      "cubecloud-base-v1": { label: "Cubecloud 基礎版 v1", description: "預設的 6 類 DRY/MECE 分類法：人物 / 專案 / 概念 / 決策 / 會議 / 筆記。" },
+      "cubecloud-recommended": { label: "Cubecloud 推薦版", description: "在 cubecloud-base-v1 基礎上擴充：操作手冊、經驗沉澱、實驗、常見問題。" },
+  },
+  schemaTypes: {
+      "person": { label: "人物", description: "使用者共事或關注的人。" },
+      "project": { label: "專案", description: "使用者正在交付或規劃的專案。" },
+      "concept": { label: "概念", description: "使用者想保留的概念、想法或定義。" },
+      "decision": { label: "決策", description: "使用者已做出（或正在考慮）的決策。" },
+      "meeting": { label: "會議", description: "會議記錄，已整理格式便於檢索。" },
+      "note": { label: "筆記", description: "兜底類型，收納不符合其他類型的內容。" },
+      "runbook": { label: "操作手冊", description: "使用者會重複執行的流程。" },
+      "learning": { label: "經驗沉澱", description: "可長期保留的洞見，使用者希望記住的內容。" },
+      "experiment": { label: "實驗", description: "帶可量化結果的嘗試。" },
+      "faq": { label: "常見問題", description: "使用者經常被問到的問題，附帶標準答案。" },
+  },
+  gatewayPresets: {
+    hermes: {
+      remoteSecretLabel: "API 伺服器金鑰",
+      remoteSecretHint: "如果遠端 Hermes 閘道接受未驗證請求，請留空。",
+      remoteHint: "填寫 Hermes 閘道的基礎位址。若已啟用驗證，請提供該遠端閘道的 API_SERVER_KEY。",
+      sshSecretHint: "SSH 方式下可選，除非遠端 Hermes 閘道要求通道請求攜帶 API_SERVER_KEY。",
+    },
+    raven: {
+      remoteSecretLabel: "Bearer 權杖（可選）",
+      remoteSecretHint: "如果 Raven 閘道接受未驗證請求，請留空。",
+      remoteHint: "填寫 Raven 閘道的基礎位址。若已啟用驗證，請提供該遠端閘道的權杖。",
+      sshSecretHint: "SSH 方式下可選，除非遠端 Raven 閘道要求通道請求攜帶權杖。",
+    },
+  },
 } as const;

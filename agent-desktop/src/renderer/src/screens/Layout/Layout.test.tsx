@@ -216,9 +216,12 @@ describe("Layout navigation", () => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
-    expect(
-      screen.getByText("Copyright, license, and clean-room status"),
-    ).toBeInTheDocument();
+    // Asserted by key, matching how every other string in this suite is
+    // asserted: the test harness has no locale resources loaded, so `t()`
+    // returns the key verbatim. The copy itself lives in the locale files and
+    // is covered by tests/i18n-renderer-keys.test.ts.
+    expect(screen.getByText("navigation.legalModalTitle")).toBeInTheDocument();
+    expect(screen.getByText("navigation.legalModalSubtitle")).toBeInTheDocument();
     expect(screen.queryByText("settings-screen")).not.toBeInTheDocument();
   });
 });

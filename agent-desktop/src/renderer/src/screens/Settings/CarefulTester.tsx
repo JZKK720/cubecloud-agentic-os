@@ -7,6 +7,8 @@ interface CarefulResult {
   reason?: string;
   matchedPattern?: string;
   softerAlternative?: string;
+  /** Stable guard id, resolved to a localized reason/alternative. */
+  guardId?: string;
 }
 
 interface CarefulTesterProps {
@@ -171,7 +173,11 @@ function CarefulVerdict({
       {result.reason && (
         <p>
           <span className="careful-verdict-label">{t("settings.carefulWhy")}</span>{" "}
-          {result.reason}
+          {result.guardId
+            ? t(`settings.carefulReasons.${result.guardId}`, {
+                defaultValue: result.reason,
+              })
+            : result.reason}
         </p>
       )}
       {result.softerAlternative && (
@@ -179,7 +185,13 @@ function CarefulVerdict({
           <span className="careful-verdict-label">
               {t("settings.carefulSaferAlternative")}
             </span>{" "}
-          <code>{result.softerAlternative}</code>
+          <code>
+            {result.guardId
+              ? t(`settings.carefulAlternatives.${result.guardId}`, {
+                  defaultValue: result.softerAlternative,
+                })
+              : result.softerAlternative}
+          </code>
         </p>
       )}
     </div>

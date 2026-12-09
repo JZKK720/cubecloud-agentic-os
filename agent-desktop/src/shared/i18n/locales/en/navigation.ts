@@ -32,8 +32,19 @@ export default {
     runtime: "Runtime & tools",
     operations: "Operations",
   },
+  legalModalTitle: "Copyright, license, and clean-room status",
+  legalModalSubtitle: "Cubecloud legal boundary",
   legalCurrentStatus: "Current status",
   legalReplacementTrack: "Active replacement track",
   legalWorkingDocuments: "Working documents",
   legalCallout: "The current root LICENSE still governs inherited code. The way out is path-by-path replacement, not relabeling.",
+  legalStatusPoints: {
+    "0": "Inherited desktop code still remains under the repository MIT license until the replacement boundary is cleared.",
+    "1": "Cubecloud-owned branding, managed connectors, premium workflows, and service layers can be kept on Cubecloud terms today.",
+  },
+  legalReplacementSteps: {
+    "0": "Replace renderer shell and screen behavior from Cubecloud product specs instead of upstream structure.",
+    "1": "Replace main, preload, and IPC contracts around Cubecloud runtime, entitlement, and workspace concepts.",
+    "2": "Replace tests, scripts, and release automation under a provenance tracker before any license cutover.",
+  },
 } as const;
