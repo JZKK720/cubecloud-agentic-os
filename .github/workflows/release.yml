@@ -153,6 +153,19 @@ jobs:
       - name: Package Windows artifacts
         run: npx electron-builder --project . --win nsis portable --x64 --publish never
 
+      # Assert the binary we are about to publish actually contains THIS tree.
+      # `release-bundle.test.ts` skips itself when no asar is present, so in CI
+      # it historically ran zero assertions and reported green. Packaging leaves
+      # dist/win-unpacked/resources/app.asar behind, so running the suite here
+      # turns it into a real gate: it fails on a stale version or a missing
+      # brand asset instead of passing silently.
+      - name: Verify packaged bundle contents
+        # REQUIRE_RELEASE_BUNDLE makes a missing asar a red result instead of a
+        # silent skip, so this step cannot pass while verifying nothing.
+        env:
+          REQUIRE_RELEASE_BUNDLE: "1"
+        run: npx vitest run tests/release-bundle.test.ts
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:

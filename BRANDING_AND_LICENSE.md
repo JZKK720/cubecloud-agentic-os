@@ -2410,6 +2410,35 @@ those without ever touching a real Hermes install or a
 real API server key.
 ---
 
+## V2.10.91 — ship the localization fixes, and gate the packaged binary
+
+**Scope:** version bump in the four manifests; `tests/release-bundle.test.ts`
+(version-aware + brand-asset assertions + an explicit "asar required" guard);
+`.github/workflows/release.yml` (new "Verify packaged bundle contents" step).
+
+**Why this release exists:** V2.10.90 was tagged before the zh-CN/zh-TW/ja
+localization sweep landed, so the released installer and `2.10.90` GHCR tags
+still contained English strings in Chinese surfaces while `edge` had the fix.
+2.10.91 carries the same source with those fixes included.
+
+**The gate gap it also closes:** `release-bundle.test.ts` only described *a*
+build. A leftover 2.10.86 asar in `dist/` satisfied every assertion, and in CI
+`dist/win-unpacked` is gitignored so all of the suite self-skipped and the job
+reported green having asserted nothing. Now the suite:
+
+- fails when the asar's `version` does not equal the `package.json` version
+  being released (verified red on the stale 2.10.86 asar, green after a rebuild);
+- fails when the themed wordmarks are absent or a pre-rename wordmark is still
+  bundled;
+- fails on a missing asar when `REQUIRE_RELEASE_BUNDLE=1`, which the release
+  workflow sets, so the step cannot pass by skipping.
+
+**Still not covered (deliberate):** nothing boots the packaged installer, so the
+install-and-upgrade path — including `productName`/`app.name` and the
+`%APPDATA%` profile directory — remains manually verified only. The container
+rollback rehearsal and its limits are recorded in
+`docs/handbook/OPERATIONS.md`.
+
 ## V2.10.90 — product display name is now "Cubecloud Foundry"
 
 **Scope:** `agent-desktop/` renderer assets

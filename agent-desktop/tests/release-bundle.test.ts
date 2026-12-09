@@ -21,7 +21,7 @@
 //   npm run build:unpack && npm run verify:bundle
 
 import { describe, expect, it, beforeAll } from "vitest";
-import { existsSync, statSync } from "fs";
+import { existsSync, statSync, readFileSync } from "fs";
 import { join } from "path";
 import * as asar from "asar";
 
@@ -29,25 +29,60 @@ import * as asar from "asar";
 // so dist/win-unpacked/resources/app.asar is the right path.
 const ASAR_PATH = join(process.cwd(), "dist", "win-unpacked", "resources", "app.asar");
 
+// The version this tree is about to ship. Bound from the package.json the
+// release job builds from, so "the asar is stale" is a hard failure rather
+// than something a human has to notice. Without this, a leftover asar from an
+// older build satisfied every assertion below and the gate passed on content
+// that was never going to be published.
+const SOURCE_VERSION: string = JSON.parse(
+  readFileSync(join(process.cwd(), "package.json"), "utf-8"),
+).version as string;
+
 // Skip the test if no asar is present. The size guard that used to
 // require > 1 MB has been removed: the integrity assertions cover
 // the case where the asar is too small or wrong, which is itself a
 // regression signal.
 const hasAsar = existsSync(ASAR_PATH);
-const skipReason = hasAsar
-  ? null
-  : `No asar found at ${ASAR_PATH}. Run 'npm run build:unpack' first.`;
 
-describe.skipIf(skipReason !== null)("release bundle integrity (V2.10.43a regression)", () => {
+// A silent skip is how this suite once reported green while verifying nothing.
+// When the caller declares an asar is expected (the release job packages one
+// immediately before running this), a missing asar is a failure, not a skip.
+const REQUIRE_ASAR = process.env.REQUIRE_RELEASE_BUNDLE === "1";
+const missingAsarMessage = `No asar found at ${ASAR_PATH}. Run 'npm run build:unpack' first.`;
+
+describe.skipIf(!hasAsar)("release bundle integrity (V2.10.43a regression)", () => {
   let list: string[];
   let topLevel: string[];
+  let normalised: string[];
 
   beforeAll(() => {
     list = asar.listPackage(ASAR_PATH);
     // asar.listPackage returns backslash-separated paths on Windows;
     // normalise to forward slashes and strip any leading slash.
-    const norm = list.map((p) => p.replace(/\\/g, "/").replace(/^\/+/, ""));
-    topLevel = [...new Set(norm.map((p) => p.split("/")[0]))].sort();
+    normalised = list.map((p) => p.replace(/\\/g, "/").replace(/^\/+/, ""));
+    topLevel = [...new Set(normalised.map((p) => p.split("/")[0]))].sort();
+  });
+
+  it("asar is not stale — it was built from the version in this tree", () => {
+    // Guards the whole file: every other assertion describes *a* build, not
+    // necessarily the one about to ship. A 2.10.86 asar sitting in dist/
+    // passed this suite while 2.10.90 was being released.
+    const raw = asar.extractFile(ASAR_PATH, "package.json").toString("utf-8");
+    const pkg = JSON.parse(raw);
+    expect(pkg.version).toBe(SOURCE_VERSION);
+  });
+
+  it("asar carries the current brand assets, not a previous wordmark", () => {
+    // The rename replaced a single cubecloud-wordmark.svg with themed
+    // on-dark/on-light variants. If the asar still holds the old single
+    // wordmark, the packaged app is showing the pre-rename artwork.
+    const hasOnDark = normalised.some((p) => /cubecloud-wordmark-on-dark.*\.svg$/i.test(p));
+    const hasOnLight = normalised.some((p) => /cubecloud-wordmark-on-light.*\.svg$/i.test(p));
+    expect(hasOnDark).toBe(true);
+    expect(hasOnLight).toBe(true);
+
+    const legacy = normalised.filter((p) => /cubecloud-wordmark-[A-Za-z0-9_-]+\.svg$/i.test(p) && !/-on-(dark|light)/i.test(p));
+    expect(legacy, `stale wordmark(s) in asar: ${legacy.join(", ")}`).toEqual([]);
   });
 
   it("asar has the inner app's package.json (not the monorepo root's)", () => {
@@ -114,4 +149,10 @@ describe.skipIf(skipReason !== null)("release bundle integrity (V2.10.43a regres
     // output look like (the other tests), not the top-level count.
     expect(topLevel.length).toBeLessThan(50);
   });
+});
+
+// Runs whether or not an asar exists, so "expected an asar, found none" is a
+// red result rather than vitest's green "all tests skipped".
+it.runIf(REQUIRE_ASAR)("release bundle is present when one is required", () => {
+  expect(hasAsar, missingAsarMessage).toBe(true);
 });
