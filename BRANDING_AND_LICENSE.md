@@ -2410,6 +2410,65 @@ those without ever touching a real Hermes install or a
 real API server key.
 ---
 
+## V2.10.94 — zh-CN leak sweep, and dates in the app locale
+
+**Scope:** 7 zh-CN locale files
+(`settings`, `setup`, `everos`, `plans`, `constants`, `mcp`) plus 7 renderer
+screens (`Sessions`, `Schedules`, `EverOS`, `Plans`, `Gateway`, `Memory/Wiki`,
+`WorkspaceConsole/IdentityPanel`).
+
+**How these were found:** not by reading source, and not by the existing audit.
+The installed 2.10.93 binary was launched with `--remote-debugging-port` and
+every *visible* text node was walked over CDP, once for Chinese passages
+containing Latin words and once for pure-English passages. Both scans ran across
+all seven nav surfaces.
+
+**Two distinct defect classes.**
+
+*Partly-translated strings.* `audit-untranslated-values.cjs` only flags values
+**identical to the English source**. Seven zh-CN strings were partly translated,
+so the English fragments survived every existing check while remaining unreadable:
+
+| key | left as | now |
+|---|---|---|
+| `settings.httpProxyHint` | `所有 outgoing 连接` | `用于所有对外连接` |
+| `settings.carefulGuardHint` | `会显示 warn 提示` | `会显示警告提示` |
+| `setup.cliSectionEmpty` | `未检测到任何 agent` | `未检测到任何智能体` |
+| `everos.notWired.body` | `完成 preload 桥接` | `完成预加载桥接` |
+| `plans.noTaskId` | `没有返回 task id` | `没有返回任务 ID` |
+| `constants.platformDiscordDesc` | `通过 bot token 连接` | `通过机器人令牌连接` |
+| `mcp.subtitle` / `mcp.empty` | `当前 profile` | `当前配置档案` |
+
+*Dates formatted in the OS locale.* `Sessions` rendered `Nov 16, 09:32 PM`
+inside an otherwise-Chinese surface because the formatters passed an empty array
+(or `undefined`) to `toLocaleDateString`, which means "use the operating system
+locale" rather than the language chosen in the app. Measured directly:
+
+```
+toLocaleDateString([],      {month:'short',day:'numeric'})  ->  Nov 16
+toLocaleDateString('zh-CN', {month:'short',day:'numeric'})  ->  11月16日
+```
+
+The app locale is now threaded into every affected formatter: `Sessions`,
+`Schedules`, `EverOS`, `Plans`, `Gateway`, `Memory/Wiki`, and
+`WorkspaceConsole/IdentityPanel`. `Sessions` also had a hardcoded
+`"New conversation"` fallback and now uses the existing
+`sessions.newConversation` key, which already carries that exact English text in
+all 34 locale files.
+
+**Verified against a rebuilt asar, not against source:** Sessions card times read
+`11月16日, 21:32`, the EN-month/12-hour pattern returns zero hits, all seven
+leaked fragments are absent, and both corrected strings are present. Bundle gate
+green at 2.10.94; typecheck exit 0; full suite 2442 passed / 0 failed; i18n
+coverage 34/34 files, 2100/2100 keys, 0 drift.
+
+**Still open (deliberate):** main-process English that renders verbatim —
+`schema` labels/descriptions (`src/main/schemas.ts`) and guard reasons
+(`src/main/safety.ts`) — plus the long Settings/Gateway/Licensing prose blocks.
+These need a decision on how backend-supplied text gets locale keys before they
+can be translated; translating ~30 strings across 8 locales without that scheme
+would be half-done.
+
 ## V2.10.93 — require an OpenAI-compatible surface, not just `/health`
 
 **Scope:** `agent-desktop/src/main/hermes.ts`
