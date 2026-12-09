@@ -44,9 +44,17 @@ const SCAN_TARGETS: Array<{
   runtime: GatewayRuntimePresetId;
   port: number;
 }> = [
-  // Hermes — multiple known ports (8642 default, 8644 alt, 8789 container)
+  // Hermes — multiple known ports (8642 default, 8789 container).
+  //
+  // 8644 is deliberately NOT probed. On a standard Hermes host it is the
+  // *webhook* receiver: it answers `/health` with 200
+  // ({"status":"ok","platform":"webhook"}) but `/v1/models` with 404, so
+  // there is no OpenAI-compatible surface there. Because
+  // `diagnoseRemoteConnection` treats any `/health` 200 as a healthy
+  // gateway, probing it advertised `host.docker.internal:8644` as a live
+  // Hermes runtime and the first real chat turn then failed with a
+  // "runtime unreachable" banner. See tests/auto-discovery.test.ts.
   { runtime: "hermes", port: DEFAULT_LOCAL_GATEWAY_PORT },
-  { runtime: "hermes", port: 8644 },
   { runtime: "hermes", port: 8789 },
 ];
 

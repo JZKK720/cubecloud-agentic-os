@@ -63,8 +63,11 @@ describe("scanLocalhostRuntimes host resolution", () => {
     expect(urls.length).toBeGreaterThan(0);
     // The fix: the host from the override, on each scan target's own port.
     expect(urls).toContain("http://host.docker.internal:8642");
-    expect(urls).toContain("http://host.docker.internal:8644");
     expect(urls.some((u) => u.startsWith("http://host.docker.internal:"))).toBe(true);
+    // 8644 is the webhook receiver (no /v1 surface) and was removed from the
+    // scan targets in V2.10.92 — asserting it here is what let the false
+    // positive through in the first place.
+    expect(urls).not.toContain("http://host.docker.internal:8644");
   });
 
   it("takes only the host from the override, not its port", async () => {
@@ -151,5 +154,41 @@ describe("scanLocalhostRuntimes host resolution", () => {
     expect(
       dialledUrls().every((u) => u.startsWith("http://127.0.0.1:")),
     ).toBe(true);
+  });
+});
+
+// V2.10.92 — the webhook-port false positive.
+//
+// Measured on the live stack: port 8644 on the Hermes host is the *webhook*
+// receiver, not a gateway. It answers `/health` with 200
+// ({"status":"ok","platform":"webhook"}) but `/v1/models` with 404, so there
+// is no OpenAI-compatible surface there. Because `diagnoseRemoteConnection`
+// treats any `/health` 200 as a healthy gateway, discovery advertised
+// `host.docker.internal:8644` as a healthy Hermes runtime and the UI then
+// showed a "runtime unreachable" banner once a real chat request was made.
+//
+// 8644 is a plausible webhook port (Slack/Stripe style), so probing it at all
+// is what produces the wrong answer. It must not be a scan target.
+describe("scanLocalhostRuntimes target ports", () => {
+  const originalEnv = process.env.CONSOLE_RUNTIME_BASE_URL;
+
+  beforeEach(() => {
+    diagnoseSpy.mockReset();
+    diagnoseSpy.mockResolvedValue({
+      ok: false,
+      runtime: "hermes",
+      code: "unreachable",
+      statusCode: null,
+    } as never);
+  });
+
+  afterEach(() => {
+    if (originalEnv === undefined) delete process.env.CONSOLE_RUNTIME_BASE_URL;
+    else process.env.CONSOLE_RUNTIME_BASE_URL = originalEnv;
+  });
+
+  it("never probes 8644 (the webhook receiver, which has no /v1 surface)", async () => {
+    await scanLocalhostRuntimes();
+    expect(dialledUrls().filter((u) => u.endsWith(":8644"))).toEqual([]);
   });
 });
