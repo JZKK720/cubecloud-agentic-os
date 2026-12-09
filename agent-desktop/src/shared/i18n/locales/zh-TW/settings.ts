@@ -131,8 +131,8 @@ export default {
     title: "本機模型端點",
     hint:
       "DeepSeek Harness 通道會透過 OpenAI 相容伺服器執行模型。預設使用 Ollama；LM Studio、llama.cpp 與 vLLM 的運作方式相同。本機伺服器不需要 API 金鑰。若要改用託管端點，請輸入 base URL 並在下方加入金鑰 — 也可以稍後再加。",
-    baseUrl: "Base URL",
-    model: "Model id",
+    baseUrl: "介面位址",
+    model: "模型 ID",
     modelHint:
       "留空則使用伺服器宣告的第一個模型。",
     apiKey: "API 金鑰（選填）",

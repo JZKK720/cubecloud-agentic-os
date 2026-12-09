@@ -87,7 +87,7 @@ export default {
   workspaceDesc: "儲存庫、產物與程式碼檢視器",
   workspaceConsole: "AI 工作區",
   workspaceConsoleDesc: "瀏覽器中的 AI 工作區",
-  swarm: "Swarm",
+  swarm: "集群",
   swarmDesc: "多代理執行",
   sandboxtasks: "沙箱任務",
   sandboxtasksDesc: "隔離的 Shell 與腳本執行",

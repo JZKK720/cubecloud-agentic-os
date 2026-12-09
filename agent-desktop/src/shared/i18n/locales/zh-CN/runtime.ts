@@ -87,7 +87,7 @@ export default {
   workspaceDesc: "仓库、产物与代码查看器",
   workspaceConsole: "AI 工作区",
   workspaceConsoleDesc: "浏览器中的 AI 工作区",
-  swarm: "Swarm",
+  swarm: "集群",
   swarmDesc: "多智能体执行",
   sandboxtasks: "沙箱任务",
   sandboxtasksDesc: "隔离的 Shell 与脚本执行",

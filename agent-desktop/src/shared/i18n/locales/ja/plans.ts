@@ -1,5 +1,5 @@
 export default {
-  "title": "Plans",
+  "title": "プラン",
   "subtitle": "markdownでRFCの下書きをします。見出しがディスパッチ時にKanbanタスクになります。",
   "savedPlans": "保存済みプラン",
   "empty": "まだプランがありません。右側で作成してください。",
@@ -37,4 +37,28 @@ export default {
   carefulVerdict: "判定: {{verdict}}",
   carefulReason: "{{reason}}",
   carefulReview: "コマンドを確認",
-  carefulDismiss: "閉じる",} as const;
+  carefulDismiss: "閉じる",  samplePlan: `# ようこそプラン
+
+これはアイデアを実行可能なステップに整理するためのスタータープランです。
+下の markdown を編集し、**解析** をクリックするとステップ一覧が更新されます。
+
+## 概要
+オーケストレーター画面の簡単なツアーです。ここでは普通の markdown を使います。
+各見出しが 1 つのステップになります。\`Owner:\` と \`Depends on:\` の行で
+担当者と依存順序を指定します。\`#mvp\` のようなタグはボード上のフィルタとして
+表示されます。
+
+## ようこそ画面を作る
+Owner: joey
+ようこそダイアログをオンボーディングに組み込む小さなステップです。
+初回実行時に design-taste-frontend スキルから 3 つのダイヤルを初期化します #mvp。
+
+## ダイヤルのスライダーを接続する
+Depends on: ようこそ画面を作る
+変化度 / 構造度 / 密度をプロファイル配下の JSON に保存し、システムプロンプトに
+注入します。
+
+## ようこそモーダルをレイアウトに組み込む
+このモーダルは、プロファイルごとに非表示を記憶できる画面の 1 つにします。
+`,
+} as const;

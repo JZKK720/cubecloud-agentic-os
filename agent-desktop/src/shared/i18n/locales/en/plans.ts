@@ -38,4 +38,28 @@ export default {
   carefulReason: "{{reason}}",
   carefulReview: "Review command",
   carefulDismiss: "Dismiss",
+  samplePlan: `# Welcome plan
+
+This is a starter plan to help you shape ideas into actionable steps. Edit
+the markdown below and click **Parse** to refresh the step list.
+
+## Overview
+A quick tour of the orchestrator surface. We use plain markdown: every
+heading becomes a step. Use the \`Owner:\` and \`Depends on:\` lines to attach
+ownership and ordering. Tags like \`#mvp\` are surfaced as filters on the board.
+
+## Set up the welcome screen
+Owner: joey
+This is a small step that wires the welcome dialog into the onboarding flow.
+The first run seeds the dials from the design-taste-frontend skill #mvp.
+
+## Wire the dial sliders
+Depends on: Set up the welcome screen
+Persist variance / motion / density to a JSON file under the profile and
+inject them into the system prompt.
+
+## Roll the welcome modal into the layout
+The modal should be one of the surfaces the user can dismiss-and-remember
+per profile.
+`,
 } as const;

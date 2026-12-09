@@ -58,7 +58,7 @@ export default {
   config: {
     title: "连接",
     body: "将 Headroom 指向正在运行的代理服务，或在下方启动本地 sidecar。数据不会离开本机。",
-    baseUrl: "Base URL",
+    baseUrl: "接口地址",
     apiKey: "API 密钥",
     mode: "模式",
     save: "保存",

@@ -27,9 +27,9 @@ export default {
     firstRunTitle: "初回セットアップ",
     firstRunBody:
       "Headroom はローカルのコンテキスト圧縮プロキシです。モードを選んで始めてください。",
-    modeAudit: "Audit",
+    modeAudit: "監査",
     modeAuditHint: "計測のみ — リクエストは書き換えません。",
-    modeOptimize: "Optimize",
+    modeOptimize: "最適化",
     modeOptimizeHint: "節約効果が確認できたら変換を適用します。",
     dismiss: "このカードを隠す",
     reset: "クイックスタートをリセット",
@@ -61,7 +61,7 @@ export default {
     title: "接続",
     body:
       "Headroom を稼働中のプロキシに向けるか、下のローカルサイドカーを起動してください。データがマシンの外に出ることはありません。",
-    baseUrl: "Base URL",
+    baseUrl: "ベース URL",
     apiKey: "API キー",
     mode: "モード",
     save: "保存",

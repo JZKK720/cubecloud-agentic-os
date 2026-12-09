@@ -63,39 +63,13 @@ interface PlansProps {
   visible?: boolean;
 }
 
-const SAMPLE_PLAN = `# Welcome plan
-
-This is a starter plan to help you shape ideas into actionable steps. Edit
-the markdown below and click **Parse** to refresh the step list.
-
-## Overview
-A quick tour of the orchestrator surface. We use plain markdown: every
-\##\` heading becomes a step. Use the \`Owner:\` and \`Depends on:\` lines
-to attach ownership and ordering. Tags like \`#mvp\` are surfaced as
-filters on the board.
-
-## Set up the welcome screen
-Owner: joey
-This is a small step that wires the welcome dialog into the onboarding
-flow. The first run should seed the dials from the design-taste-frontend
-skill #mvp.
-
-## Wire the dial sliders
-Depends on: Set up the welcome screen
-We persist variance / motion / density to a JSON file under the profile
-and inject them into the system prompt. The setter takes \`Partial<DesignDials>\`.
-
-## Roll the welcome modal into the layout
-The modal should be one of the surfaces the user can dismiss-and-remember
-per profile.
-`;
 
 function Plans({ profile, visible }: PlansProps): React.JSX.Element {
   const { t } = useI18n();
   const [plans, setPlans] = useState<PlanShape[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
-  const [draftMarkdown, setDraftMarkdown] = useState(SAMPLE_PLAN);
+  const [draftMarkdown, setDraftMarkdown] = useState(() => t("plans.samplePlan"));
   const [parsed, setParsed] = useState<PlanShape | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -155,7 +129,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
       )) as PlanShape;
       setParsed(null);
       setDraftTitle("");
-      setDraftMarkdown(SAMPLE_PLAN);
+      setDraftMarkdown(t("plans.samplePlan"));
       await reload();
       setSelectedId(saved.id);
     } catch (err) {

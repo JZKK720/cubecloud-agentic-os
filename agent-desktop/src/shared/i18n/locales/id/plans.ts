@@ -1,5 +1,5 @@
 export default {
-  "title": "Plans",
+  "title": "Rencana",
   "subtitle": "Buat sketsa RFC dalam markdown. Tiap heading menjadi tugas Kanban saat dispatch.",
   "savedPlans": "Plan tersimpan",
   "empty": "Belum ada plan. Buat di sisi kanan.",
@@ -37,4 +37,31 @@ export default {
   carefulVerdict: "Putusan: {{verdict}}",
   carefulReason: "{{reason}}",
   carefulReview: "Tinjau perintah",
-  carefulDismiss: "Abaikan",} as const;
+  carefulDismiss: "Abaikan",  samplePlan: `# Rencana selamat datang
+
+Ini adalah rencana awal untuk membantu Anda mengubah ide menjadi langkah yang
+bisa dijalankan. Edit markdown di bawah lalu klik **Parse** untuk menyegarkan
+daftar langkah.
+
+## Ringkasan
+Tur singkat antarmuka orkestrator. Di sini kami memakai markdown biasa: setiap
+judul menjadi satu langkah. Gunakan baris \`Owner:\` dan \`Depends on:\` untuk
+menandai penanggung jawab dan urutan. Tag seperti \`#mvp\` tampil sebagai filter
+di papan.
+
+## Siapkan layar selamat datang
+Owner: joey
+Langkah kecil yang menghubungkan dialog selamat datang ke alur orientasi.
+Saat pertama dijalankan, tiga tombol pengatur diinisialisasi dari skill
+design-taste-frontend #mvp.
+
+## Sambungkan penggeser pengatur
+Depends on: Siapkan layar selamat datang
+Simpan variasi / struktur / kepadatan ke berkas JSON di profil dan suntikkan ke
+system prompt.
+
+## Gabungkan modal selamat datang ke tata letak
+Modal ini sebaiknya menjadi salah satu antarmuka yang bisa disembunyikan dan
+diingat per profil.
+`,
+} as const;

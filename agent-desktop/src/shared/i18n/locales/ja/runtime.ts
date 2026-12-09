@@ -90,7 +90,7 @@ export default {
   workspaceDesc: "リポジトリ、成果物、コードビューア",
   workspaceConsole: "AI Workspace",
   workspaceConsoleDesc: "ブラウザ上の AI ワークスペース",
-  swarm: "Swarm",
+  swarm: "スウォーム",
   swarmDesc: "マルチエージェントの実行",
   sandboxtasks: "サンドボックスタスク",
   sandboxtasksDesc: "隔離されたシェルとスクリプト実行",

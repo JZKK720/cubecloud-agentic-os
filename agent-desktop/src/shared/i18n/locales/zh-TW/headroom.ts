@@ -28,9 +28,9 @@ export default {
     firstRunTitle: "首次設定",
     firstRunBody:
       "Headroom 是本機的上下文壓縮 Proxy。選擇一種模式即可開始。",
-    modeAudit: "Audit",
+    modeAudit: "稽核",
     modeAuditHint: "僅測量 — 不改寫請求。",
-    modeOptimize: "Optimize",
+    modeOptimize: "最佳化",
     modeOptimizeHint: "確認節省效果後再套用轉換。",
     dismiss: "隱藏此卡片",
     reset: "重設快速開始",
@@ -62,7 +62,7 @@ export default {
     title: "連線",
     body:
       "將 Headroom 指向正在執行的 Proxy，或啟動下方的本機 sidecar。任何資料都不會離開這台機器。",
-    baseUrl: "Base URL",
+    baseUrl: "介面位址",
     apiKey: "API 金鑰",
     mode: "模式",
     save: "儲存",

@@ -135,8 +135,8 @@ export default {
     title: "ローカルモデルエンドポイント",
     hint:
       "DeepSeek Harness レーンは、OpenAI 互換サーバー経由でモデルを実行します。既定は Ollama です。LM Studio、llama.cpp、vLLM も同様に動作します。ローカルサーバーに API キーは不要です。ホスト型エンドポイントを使う場合は、その base URL を入力し、下にキーを追加してください — 後から追加できます。",
-    baseUrl: "Base URL",
-    model: "Model id",
+    baseUrl: "ベース URL",
+    model: "モデル ID",
     modelHint:
       "空欄のままにすると、サーバーが最初に提示するモデルを使います。",
     apiKey: "API キー（省略可）",

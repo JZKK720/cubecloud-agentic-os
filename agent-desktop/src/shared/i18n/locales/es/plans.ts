@@ -1,5 +1,5 @@
 export default {
-  "title": "Plans",
+  "title": "Planes",
   "subtitle": "Esboza un RFC en markdown. Cada encabezado se convierte en una tarea de Kanban al despachar.",
   "savedPlans": "Plans guardados",
   "empty": "Aún no hay plans. Compón uno a la derecha.",
@@ -37,4 +37,30 @@ export default {
   carefulVerdict: "Veredicto: {{verdict}}",
   carefulReason: "{{reason}}",
   carefulReview: "Revisar comando",
-  carefulDismiss: "Descartar",} as const;
+  carefulDismiss: "Descartar",  samplePlan: `# Plan de bienvenida
+
+Este es un plan inicial para ayudarte a convertir ideas en pasos accionables.
+Edita el markdown de abajo y pulsa **Analizar** para actualizar la lista de pasos.
+
+## Descripción general
+Un recorrido rápido por la superficie del orquestador. Usamos markdown simple:
+cada encabezado se convierte en un paso. Usa las líneas \`Owner:\` y
+\`Depends on:\` para asignar responsabilidad y orden. Etiquetas como \`#mvp\`
+aparecen como filtros en el tablero.
+
+## Preparar la pantalla de bienvenida
+Owner: joey
+Un paso pequeño que conecta el diálogo de bienvenida con el flujo de
+incorporación. La primera ejecución inicializa los controles desde la
+skill design-taste-frontend #mvp.
+
+## Conectar los deslizadores
+Depends on: Preparar la pantalla de bienvenida
+Guardamos variación / estructura / densidad en un archivo JSON del perfil y los
+inyectamos en el prompt del sistema.
+
+## Integrar el modal de bienvenida en el diseño
+El modal debe ser una de las superficies que el usuario puede descartar y
+recordar por perfil.
+`,
+} as const;

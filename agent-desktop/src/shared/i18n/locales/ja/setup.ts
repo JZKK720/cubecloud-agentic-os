@@ -28,7 +28,7 @@ export default {
   serverPreset: "サーバプリセット",
   localGroupLabel: "ローカルサーバ",
   remoteGroupLabel: "リモート OpenAI 互換 API",
-  serverUrl: "Base URL",
+  serverUrl: "ベース URL",
   modelName: "モデル名",
   localServerHint:
     "続行する前にローカルサーバが起動していることを確認してください",

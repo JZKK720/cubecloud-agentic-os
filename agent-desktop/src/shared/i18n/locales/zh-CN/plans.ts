@@ -1,5 +1,5 @@
 export default {
-  "title": "Plans",
+  "title": "计划",
   "subtitle": "用 markdown 起草 RFC。每个标题都会在调度时变成一个 Kanban 任务。",
   "savedPlans": "已保存的计划",
   "empty": "还没有计划。在右侧编写。",
@@ -37,4 +37,26 @@ export default {
   carefulVerdict: "判定: {{verdict}}",
   carefulReason: "{{reason}}",
   carefulReview: "查看命令",
-  carefulDismiss: "忽略",} as const;
+  carefulDismiss: "忽略",  samplePlan: `# 欢迎计划
+
+这是一份起始计划，帮助你把手头的想法整理成可执行步骤。编辑下面的
+markdown，然后点击 **解析** 刷新步骤列表。
+
+## 概览
+快速了解编排界面的用法。这里用的是普通 markdown：每个标题都会变成一个
+步骤。用 \`Owner:\` 与 \`Depends on:\` 行来标注负责人和依赖顺序。像 \`#mvp\`
+这样的标签会显示为看板上的筛选条件。
+
+## 搭建欢迎界面
+Owner: joey
+这是一个小步骤，把欢迎对话框接入引导流程。首次运行会用
+design-taste-frontend 技能初始化那三个调节旋钮 #mvp。
+
+## 接通调节滑块
+Depends on: 搭建欢迎界面
+把变化度 / 结构度 / 密度持久化到该配置下的 JSON 文件，并注入到系统提示中。
+
+## 把欢迎弹窗并入整体布局
+这个弹窗应当成为用户可按配置忽略并记住的界面之一。
+`,
+} as const;

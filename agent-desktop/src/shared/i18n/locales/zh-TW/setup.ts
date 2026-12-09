@@ -28,7 +28,7 @@ export default {
   serverPreset: "伺服器預設",
   localGroupLabel: "本機服務",
   remoteGroupLabel: "遠端 OpenAI 相容 API",
-  serverUrl: "Base URL",
+  serverUrl: "介面位址",
   modelName: "模型名稱",
   localServerHint: "繼續前請確認本機服務已經啟動",
   customServerHint: "選擇預設或貼上任意 OpenAI 相容的 Base URL",

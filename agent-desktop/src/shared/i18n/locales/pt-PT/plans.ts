@@ -1,5 +1,5 @@
 export default {
-  "title": "Plans",
+  "title": "Planos",
   "subtitle": "Esboce um RFC em markdown. Cada título torna-se uma tarefa do Kanban ao despachar.",
   "savedPlans": "Plans guardados",
   "empty": "Ainda sem plans. Componha um à direita.",
@@ -37,4 +37,30 @@ export default {
   carefulVerdict: "Veredicto: {{verdict}}",
   carefulReason: "{{reason}}",
   carefulReview: "Rever comando",
-  carefulDismiss: "Dispensar",} as const;
+  carefulDismiss: "Dispensar",  samplePlan: `# Plano de boas-vindas
+
+Este é um plano inicial para ajudar você a transformar ideias em passos
+acionáveis. Edite o markdown abaixo e clique em **Analisar** para atualizar a
+lista de passos.
+
+## Visão geral
+Um tour rápido pela superfície do orquestrador. Usamos markdown simples: cada
+título se torna um passo. Use as linhas \`Owner:\` e \`Depends on:\` para indicar
+responsável e ordem. Tags como \`#mvp\` aparecem como filtros no quadro.
+
+## Preparar a tela de boas-vindas
+Owner: joey
+Um passo pequeno que liga o diálogo de boas-vindas ao fluxo de integração. Na
+primeira execução, os controles são inicializados a partir da skill
+design-taste-frontend #mvp.
+
+## Conectar os controles deslizantes
+Depends on: Preparar a tela de boas-vindas
+Gravamos variação / estrutura / densidade em um arquivo JSON do perfil e os
+injetamos no prompt do sistema.
+
+## Integrar o modal de boas-vindas ao layout
+O modal deve ser uma das superfícies que o usuário pode dispensar e memorizar
+por perfil.
+`,
+} as const;

@@ -50,7 +50,7 @@ export default {
   settings: "設定",
   provider: "プロバイダー",
   model: "モデル",
-  baseUrl: "Base URL",
+  baseUrl: "ベース URL",
   port: "ポート",
   home: "ホーム",
   released: "リリース済み",

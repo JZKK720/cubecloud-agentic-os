@@ -23,7 +23,7 @@ export default {
     label: "コード実行",
     description: "Python とシェルコードを直接実行",
   },
-  vision: { label: "Vision", description: "画像と視覚コンテンツを分析" },
+  vision: { label: "画像認識", description: "画像と視覚コンテンツを分析" },
   image_gen: {
     label: "画像生成",
     description: "DALL-E など各種モデルで画像を生成",
