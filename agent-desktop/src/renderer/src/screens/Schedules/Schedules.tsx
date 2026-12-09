@@ -54,7 +54,7 @@ interface SchedulesProps {
 }
 
 function Schedules({ profile }: SchedulesProps): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [jobs, setJobs] = useState<CronJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -228,12 +228,12 @@ function Schedules({ profile }: SchedulesProps): React.JSX.Element {
     }
   }
 
-  function formatTime(iso: string | null): string {
+  function formatTime(iso: string | null, locale: string): string {
     if (!iso) return "--";
     try {
       const d = new Date(iso);
       if (isNaN(d.getTime())) return iso;
-      return d.toLocaleString(undefined, {
+      return d.toLocaleString(locale, {
         month: "short",
         day: "numeric",
         hour: "2-digit",
@@ -616,11 +616,11 @@ function Schedules({ profile }: SchedulesProps): React.JSX.Element {
 
               <div className="schedules-card-meta">
                 <span>
-                  {t("schedules.nextRun")}: {formatTime(job.next_run_at)}
+                  {t("schedules.nextRun")}: {formatTime(job.next_run_at, locale)}
                 </span>
                 {job.last_run_at && (
                   <span>
-                    {t("schedules.lastRun")}: {formatTime(job.last_run_at)}
+                    {t("schedules.lastRun")}: {formatTime(job.last_run_at, locale)}
                     {job.last_status && job.last_status !== "ok" && (
                       <span className="schedules-card-error-icon">
                         <Alert size={12} />

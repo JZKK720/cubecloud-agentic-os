@@ -37,7 +37,7 @@ export default function IdentityPanel({
 }: {
   data: WorkspaceConsoleState;
 }): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [phase, setPhase] = useState<Phase>("idle");
   const [pending, setPending] = useState<PendingDevice | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -167,7 +167,7 @@ export default function IdentityPanel({
             <span className="workspace-console-muted">
               {" — "}
               {t("workspaceConsole.identityExpires", { defaultValue: "expires" })}{" "}
-              {new Date(data.identity.expiresAt).toLocaleTimeString()}
+              {new Date(data.identity.expiresAt).toLocaleTimeString(locale)}
             </span>
           ) : null}
         </dd>

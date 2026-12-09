@@ -85,17 +85,17 @@ interface EverOSProps {
   visible?: boolean;
 }
 
-function formatTimestamp(ts: number | null): string {
+function formatTimestamp(ts: number | null, locale: string): string {
   if (!ts) return "--";
   try {
-    return new Date(ts).toLocaleString();
+    return new Date(ts).toLocaleString(locale);
   } catch {
     return "--";
   }
 }
 
 function EverOS({ visible: _visible }: EverOSProps = {}): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isWindows = isWindowsPlatform();
   const [config, setConfig] = useState<EverOsConfig | null>(null);
   const [health, setHealth] = useState<EverOsHealthStatus | null>(null);
@@ -587,7 +587,7 @@ function EverOS({ visible: _visible }: EverOSProps = {}): React.JSX.Element {
               </div>
               <div className="operator-field">
                 <span>{t("everos.health.scannedAt")}</span>
-                <strong>{formatTimestamp(Date.parse(health.scannedAt))}</strong>
+                <strong>{formatTimestamp(Date.parse(health.scannedAt), locale)}</strong>
               </div>
             </div>
           )}
@@ -665,7 +665,7 @@ function EverOS({ visible: _visible }: EverOSProps = {}): React.JSX.Element {
                   <div className="everos-episode-meta">
                     <span className="badge">{ep.episodeId.slice(0, 12)}…</span>
                     <span className="pill">score {ep.score.toFixed(3)}</span>
-                    <span className="pill">{formatTimestamp(ep.createdAt)}</span>
+                    <span className="pill">{formatTimestamp(ep.createdAt, locale)}</span>
                   </div>
                   <p>{ep.content}</p>
                 </li>
@@ -689,7 +689,7 @@ function EverOS({ visible: _visible }: EverOSProps = {}): React.JSX.Element {
               {recent.map((r) => (
                 <li key={r.id} className="everos-recent">
                   <span className="everos-recent-time">
-                    {formatTimestamp(r.createdAt)}
+                    {formatTimestamp(r.createdAt, locale)}
                   </span>
                   <p>{r.content}</p>
                 </li>

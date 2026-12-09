@@ -65,7 +65,7 @@ interface PlansProps {
 
 
 function Plans({ profile, visible }: PlansProps): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [plans, setPlans] = useState<PlanShape[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
@@ -446,7 +446,7 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
               {selected.dispatchedAt && (
                 <p className="plans-meta">
                   {t("plans.dispatchedAt", {
-                    when: new Date(selected.dispatchedAt).toLocaleString(),
+                    when: new Date(selected.dispatchedAt).toLocaleString(locale),
                   })}
                 </p>
               )}

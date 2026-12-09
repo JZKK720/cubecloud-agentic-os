@@ -36,7 +36,7 @@ interface WikiPage {
  * editor for the agent's wiki entries.
  */
 export function Wiki({ profile }: WikiProps): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [status, setStatus] = useState<WikiStatus | null>(null);
   const [index, setIndex] = useState<WikiIndex | null>(null);
   const [log, setLog] = useState<WikiLog | null>(null);
@@ -325,7 +325,7 @@ export function Wiki({ profile }: WikiProps): React.JSX.Element {
                           </span>
                           <span className="wiki-catalog-summary">
                             {src.size} bytes ·{" "}
-                            {new Date(src.lastModified * 1000).toLocaleString()}
+                            {new Date(src.lastModified * 1000).toLocaleString(locale)}
                           </span>
                         </button>
                       </li>

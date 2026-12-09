@@ -9,7 +9,7 @@ import {
   LOCAL_GATEWAY_CANDIDATE_PORTS,
 } from "../../../../shared/runtime-defaults";
 function Gateway({ profile }: { profile?: string }): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [gatewayRunning, setGatewayRunning] = useState(false);
   const [env, setEnv] = useState<Record<string, string>>({});
   const [platformEnabled, setPlatformEnabled] = useState<
@@ -599,7 +599,7 @@ function Gateway({ profile }: { profile?: string }): React.JSX.Element {
                 <>
                   {" · "}
                   {t("gateway.container.scannedAt", {
-                    value: new Date(dockerDiscovery.scannedAt).toLocaleString(),
+                    value: new Date(dockerDiscovery.scannedAt).toLocaleString(locale),
                   })}
                 </>
               )}

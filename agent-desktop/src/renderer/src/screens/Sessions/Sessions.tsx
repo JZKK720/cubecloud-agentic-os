@@ -29,17 +29,17 @@ interface SessionsProps {
   visible: boolean;
 }
 
-function formatTime(ts: number): string {
+function formatTime(ts: number, locale: string): string {
   const d = new Date(ts * 1000);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 }
 
-function formatFullDate(ts: number): string {
+function formatFullDate(ts: number, locale: string): string {
   const d = new Date(ts * 1000);
   return (
-    d.toLocaleDateString([], { month: "short", day: "numeric" }) +
+    d.toLocaleDateString(locale, { month: "short", day: "numeric" }) +
     ", " +
-    d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
   );
 }
 
@@ -110,6 +110,7 @@ const SessionCard = memo(function SessionCard({
   session,
   isActive,
   showFullDate,
+  locale,
   onClick,
   onDelete,
   deleteTitle,
@@ -117,11 +118,13 @@ const SessionCard = memo(function SessionCard({
   session: CachedSession;
   isActive: boolean;
   showFullDate: boolean;
+  locale: string;
   onClick: () => void;
   // When provided, renders a trash icon button on the card. Closes #408.
   onDelete?: (id: string) => void;
   deleteTitle?: string;
 }) {
+  const { t } = useI18n();
   // `div` instead of `button` because nesting a button-inside-button is
   // invalid HTML and many a11y / interaction layers (focus trap, keyboard
   // navigation) break on it. Click + Enter/Space behavior matches the
@@ -141,12 +144,12 @@ const SessionCard = memo(function SessionCard({
     >
       <div className="sessions-card-main">
         <span className="sessions-card-title">
-          {session.title || "New conversation"}
+          {session.title || t("sessions.newConversation")}
         </span>
         <span className="sessions-card-time">
           {showFullDate
-            ? formatFullDate(session.startedAt)
-            : formatTime(session.startedAt)}
+            ? formatFullDate(session.startedAt, locale)
+            : formatTime(session.startedAt, locale)}
         </span>
       </div>
       <div className="sessions-card-tags">
@@ -197,7 +200,7 @@ function Sessions({
   currentSessionId,
   visible,
 }: SessionsProps): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [sessions, setSessions] = useState<CachedSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -411,7 +414,7 @@ function Sessions({
                       `${t("sessions.title")} ${r.sessionId.slice(-6)}`}
                   </span>
                   <span className="sessions-card-time">
-                    {formatFullDate(r.startedAt)}
+                    {formatFullDate(r.startedAt, locale)}
                   </span>
                 </div>
                 {r.snippet && (
@@ -473,6 +476,7 @@ function Sessions({
                   showFullDate={
                     group.label === "thisWeek" || group.label === "earlier"
                   }
+                  locale={locale}
                   onClick={() => onResumeSession(s.id)}
                   onDelete={handleDelete}
                   deleteTitle={t("sessions.delete")}
