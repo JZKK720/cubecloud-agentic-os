@@ -2640,6 +2640,30 @@ security test additionally asserts the probe requested `/v1/models` and sent no
 the new probe resolves to `${baseUrl}/v1/models` rather than
 `/api/health/v1/models`. Covered by a strengthened normalisation test.
 
+## Unreleased — product mark restored to the canonical brand-pack symbol
+
+**Symptom:** the shipped app icon and the in-app mark were a generic
+isometric cube with a forge spark, not the Cubecloud "cube + plus" symbol
+in `docs/logos/logo.svg/`.
+
+**Root cause:** `scripts/brand/build-foundry-icons.py` drew its own
+geometry (`mark_paths()` / `spark_path()`) under a "keeps the Cubecloud
+cube geometry" comment, and wrote that artwork over
+`cubecloud-mark.svg`. Nothing compared the generated asset to the pack, so
+the drift was invisible to every gate — `release-bundle.test.ts` only
+checked that *a* themed wordmark was present and that no pre-rename
+wordmark lingered.
+
+**Fix:** `MARK_SYMBOL` is now a verbatim copy of the six symbol paths from
+`512X512 常规.svg`; the script only fits, tints and writes that geometry.
+`cubecloud-mark.svg`, `cubecloud-mark-ondark.svg`, both wordmarks, and the
+raster set (`icon.png` / `icon.ico` / `icon.icns` + the three PNG copies)
+were regenerated from it.
+
+**New gate:** `agent-desktop/tests/brand-mark-canonical.test.ts` asserts
+every path `d` in the generated mark appears verbatim in the pack file.
+Verified red against the previous generic mark and green after the fix.
+
 ## V2.10.92 — stop advertising the Hermes webhook port as a runtime
 
 **Symptom:** the Connect surface reported `运行时不可达` for

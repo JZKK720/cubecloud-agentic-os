@@ -89,3 +89,41 @@ describe("workspace console embed (P2, main-process half)", () => {
     expect(nav.preventDefault).toHaveBeenCalled();
   });
 });
+
+// The embed used to call `normalizeWorkspaceOrigin(null)`, which always
+// returns null, so the persisted setting / SSH tunnel / CUBECLOUD_AGENT_URL
+// were silently discarded and the console pointed at :6767 forever.
+describe("resolveWorkspaceConsoleUrl", () => {
+  const FALLBACK = "http://127.0.0.1:6767";
+
+  it("uses a resolved loopback target instead of the default", async () => {
+    const { resolveWorkspaceConsoleUrl } = await import("../src/main/workspace-console");
+    const { normalizeWorkspaceOrigin } = await import("../src/main/cubecloud-agent-probe");
+    expect(
+      resolveWorkspaceConsoleUrl(
+        () => "http://127.0.0.1:6769",
+        normalizeWorkspaceOrigin,
+        FALLBACK,
+      ),
+    ).toBe("http://127.0.0.1:6769");
+  });
+
+  it("falls back when the resolved origin is not embeddable", async () => {
+    const { resolveWorkspaceConsoleUrl } = await import("../src/main/workspace-console");
+    const { normalizeWorkspaceOrigin } = await import("../src/main/cubecloud-agent-probe");
+    // An operator env value may be a container DNS name; the hardened
+    // webview allow-list only accepts loopback, so it must clamp.
+    expect(
+      resolveWorkspaceConsoleUrl(
+        () => "http://agent-meow-server:6767",
+        normalizeWorkspaceOrigin,
+        FALLBACK,
+      ),
+    ).toBe(FALLBACK);
+  });
+
+  it("falls back when resolution itself is unusable", async () => {
+    const { resolveWorkspaceConsoleUrl } = await import("../src/main/workspace-console");
+    expect(resolveWorkspaceConsoleUrl(() => "", () => null, FALLBACK)).toBe(FALLBACK);
+  });
+});

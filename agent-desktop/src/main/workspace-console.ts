@@ -43,6 +43,27 @@ export function isAllowedWorkspaceConsoleUrl(rawUrl: unknown): rawUrl is string 
   return Number.isInteger(port) && port >= 1024 && port <= 65535;
 }
 
+/**
+ * The origin the embed receives.
+ *
+ * `resolveWorkspaceTarget()` is the ONE answer to "which workspace am I
+ * talking to?" — SSH tunnel, then persisted setting, then operator env, then
+ * loopback :6767. Its result is then clamped to the embed allow-list, because
+ * an operator `CUBECLOUD_AGENT_URL` may be a container DNS name that this
+ * hardened webview correctly refuses.
+ *
+ * This used to call `normalizeWorkspaceOrigin(null)` directly, which always
+ * returns null (it rejects non-strings), so every configured source was
+ * discarded and the embed silently pointed at :6767 no matter what.
+ */
+export function resolveWorkspaceConsoleUrl(
+  resolveTarget: () => string,
+  normalize: (raw: string | null | undefined) => string | null,
+  fallback: string,
+): string {
+  return normalize(resolveTarget()) ?? fallback;
+}
+
 /** Strip preload and force the hardened guest preferences for the embed. */
 export function hardenWebviewPreferences(
   webPreferences: WebPreferences,

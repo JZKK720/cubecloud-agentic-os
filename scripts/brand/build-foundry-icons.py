@@ -2,18 +2,32 @@
 # Generates the Cubecloud Foundry brand assets from vector masters.
 # Run from repo root:  python scripts/brand/build-foundry-icons.py
 #
+# THE SYMBOL IS NOT DRAWN HERE. `MARK_SYMBOL` below is a verbatim copy of the
+# six symbol paths in the canonical brand pack (`docs/logos/logo.svg/`), which
+# is the source of truth per BRANDING_AND_LICENSE.md § 6.1 of AGENTS.md. This
+# script only fits, tints, and writes that geometry. Do not "redraw" it: a
+# previous revision hand-rolled an isometric cube plus a forge spark, and the
+# shipped product icon silently stopped matching the brand pack.
+#
 # Outputs:
 #   agent-desktop/src/renderer/src/assets/cubecloud-mark.svg          (on-light mark, transparent)
+#   agent-desktop/src/renderer/src/assets/cubecloud-mark-ondark.svg   (navy-rail variant)
 #   agent-desktop/src/renderer/src/assets/cubecloud-wordmark-on-dark.svg  (light-on-dark lockup: PAPER ink + ember)
 #   agent-desktop/src/renderer/src/assets/cubecloud-wordmark-on-light.svg (dark-on-light lockup: INK ink + deep ember)
 #
-# The on-dark mark and the raster icons are committed separately:
-#   agent-desktop/src/renderer/src/assets/cubecloud-mark-ondark.svg (navy-rail variant)
-#   agent-desktop/build/icon.ico, build/icon.png, build/icon.icns, resources/icon.png
-# Regenerate the rasters with ImageMagick + icnsutil from app_icon_svg(); see the
-# header history for exact commands. icon.ico packs 16-256, icon.icns packs icp4/icp5/ic12/ic07/ic13/ic09/ic10.
+# The raster icons are committed separately; regenerate them from app_icon_svg()
+# (this script writes it to `.tmp-brand/app-icon.svg`) with:
 #
-import os, sys, math, subprocess, sys as _sys
+#   magick -background none .tmp-brand/app-icon.svg -resize 512x512 \
+#     -depth 8 -colorspace sRGB agent-desktop/build/icon.png
+#     then copy build/icon.png over resources/icon.png,
+#     src/renderer/public/icon.png and src/renderer/src/assets/icon.png
+#
+#   icon.ico  — magick <16,24,32,48,64,128,256 renders> build/icon.ico
+#   icon.icns — python: icnsutil.IcnsFile().add_media(key, file=...)
+#               for icp4/icp5/ic12/ic07/ic13/ic09/ic10
+#
+import os, subprocess, sys as _sys
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -25,58 +39,64 @@ ASSETS = os.path.join(AD, "src", "renderer", "src", "assets")
 TMP = os.path.join(ROOT, ".tmp-brand")
 os.makedirs(TMP, exist_ok=True)
 
-BLUE_HI = "#4C8DFF"      # lit face
-BLUE = "#3277F6"         # primary brand blue
-BLUE_DEEP = "#1E5FD0"    # shaded face
-EMBER = "#FFB020"        # forge spark
-EMBER_DEEP = "#F5851F"   # spark core
+EMBER = "#FFB020"        # wordmark "FOUNDRY" line, dark background
+EMBER_DEEP = "#F5851F"   # wordmark "FOUNDRY" line, light background
 INK = "#0F1B2D"          # light-background wordmark ink
 PAPER = "#F5F7FB"        # dark-background wordmark ink
 
-# ---------------------------------------------------------------- mark geometry
-# Isometric-ish cube drawn from three rhombi around a shared centre, with a
-# forge spark above the top vertex. Coordinates in a 0..100 box.
-CX = 50.0
-TOP_Y = 20.0      # back (top) vertex of the top rhombus
-RISE = 19.0       # vertical offset of side vertices below back vertex
-HALF_W = 33.0     # half width of the cube at its widest
-WALL = 37.0       # vertical height of the side walls
-SIDE_Y = TOP_Y + RISE          # left/right vertices of the top rhombus
-FRONT_TOP = TOP_Y + 2 * RISE   # front vertex of the top rhombus
-SIDE_BOT = SIDE_Y + WALL       # bottom-back of side walls
-FRONT_BOT = FRONT_TOP + WALL   # bottom-front vertex
+# ── THE CANONICAL SYMBOL — copied verbatim from the brand pack ─────────
+#
+# Source of truth: `docs/logos/logo.svg/512X512 常规.svg`, the six trailing
+# paths that form the rounded "cube + plus" symbol (the rest of that file is
+# the outlined CUBECLOUD / 智方云 wordmark). These coordinates must not be
+# re-drawn or approximated; see the header note.
+#
+# Native bounds of the six paths: x 0..152.725, y 194..318 (w 152.725, h 124).
+MARK_VIEWBOX = (0.0, 194.0, 152.725, 124.0)
 
-def mark_paths():
-    """Return list of (svg_path_d, fill)."""
-    left   = f"M{CX},{FRONT_TOP} L{CX-HALF_W},{SIDE_Y} L{CX-HALF_W},{SIDE_BOT} L{CX},{FRONT_BOT} Z"
-    right  = f"M{CX},{FRONT_TOP} L{CX+HALF_W},{SIDE_Y} L{CX+HALF_W},{SIDE_BOT} L{CX},{FRONT_BOT} Z"
-    top    = f"M{CX},{TOP_Y} L{CX+HALF_W},{SIDE_Y} L{CX},{FRONT_TOP} L{CX-HALF_W},{SIDE_Y} Z"
-    return [(top, BLUE_HI), (left, BLUE), (right, BLUE_DEEP)]
+# (path data, layer) — layer 0 is the deep blue, layer 1 the light blue.
+MARK_SYMBOL = [
+    ("M0 215.228C0 203.504 9.48856 194 21.1933 194H53.1514V241.174C53.1514 247.129 "
+     "48.3318 251.957 42.3866 251.957H0V215.228Z", 0),
+    ("M114.377 215.228C114.377 203.504 104.888 194 93.1837 194H61.2255V231.065H114.377V215.228Z", 1),
+    ("M152.725 249.261H102.937V262.739H152.725V249.261Z", 0),
+    ("M134.563 280.935L134.563 231.065L121.107 231.065L121.107 280.935L134.563 280.935Z", 0),
+    ("M114.377 296.772C114.377 308.496 104.888 318 93.1837 318H61.2255V280.935H114.377V296.772Z", 1),
+    ("M0 296.772C0 308.496 9.48856 318 21.1933 318H53.1514V270.826C53.1514 264.871 "
+     "48.3318 260.043 42.3866 260.043H0V296.772Z", 0),
+]
 
-def spark_path():
-    """Four-point forge spark centred above the cube's top vertex."""
-    cx, cy, r_out, r_in = CX, 10.5, 6.0, 1.45
-    p = []
-    for i in range(8):
-        ang = math.pi / 2 + i * (math.pi / 4)
-        r = r_out if i % 2 == 0 else r_in
-        # vertical axis stretched for a spark silhouette
-        ry = r * (1.55 if i % 2 == 0 else 1.15)
-        p.append((cx + r * math.cos(ang), cy - ry * math.sin(ang)))
-    return "M" + " L".join(f"{x:.3f},{y:.3f}" for x, y in p) + " Z"
+# Treatment fills. `regular` is the pack's own pair; `on-dark` lifts both
+# layers so the symbol still reads against the navy rail.
+MARK_FILLS = {
+    "regular": ("#3277F6", "#53AFF8"),
+    "on-dark": ("#4C8DFF", "#8FBCFF"),
+}
 
-def mark_svg(size=None, id_prefix="m"):
-    parts = []
-    for d, fill in mark_paths():
-        parts.append(f'<path d="{d}" fill="{fill}"/>')
-    sp = spark_path()
-    parts.append(f'<defs><linearGradient id="{id_prefix}-ember" x1="0" y1="0" x2="0" y2="1">'
-                 f'<stop offset="0" stop-color="{EMBER}"/><stop offset="1" stop-color="{EMBER_DEEP}"/>'
-                 f'</linearGradient></defs>')
-    parts.append(f'<path d="{sp}" fill="url(#{id_prefix}-ember)"/>')
+def mark_paths(treatment="regular"):
+    """Return list of (svg_path_d, fill) for the canonical symbol."""
+    deep, light = MARK_FILLS[treatment]
+    return [(d, light if layer else deep) for d, layer in MARK_SYMBOL]
+
+def mark_transform(box_size=100.0, padding=0.10):
+    """Uniform transform that fits the canonical symbol into a square box."""
+    _, _, w, h = MARK_VIEWBOX
+    cx, cy = MARK_VIEWBOX[0] + w / 2, MARK_VIEWBOX[1] + h / 2
+    target = box_size * (1.0 - 2.0 * padding)
+    scale = target / max(w, h)
+    return (
+        f"translate({box_size / 2:.4f},{box_size / 2:.4f}) "
+        f"scale({scale:.6f}) translate({-cx:.4f},{-cy:.4f})"
+    )
+
+def mark_svg(size=None, treatment="regular"):
+    parts = [f'<path d="{d}" fill="{fill}"/>' for d, fill in mark_paths(treatment)]
     wh = f' width="{size}" height="{size}"' if size else ''
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"{wh} role="img" '
-            f'aria-label="Cubecloud Foundry">\n  ' + "\n  ".join(parts) + '\n</svg>\n')
+            f'aria-label="Cubecloud Foundry">\n'
+            f'  <g transform="{mark_transform()}">\n    '
+            + "\n    ".join(parts)
+            + "\n  </g>\n</svg>\n")
 
 # ---------------------------------------------------------------- text -> paths
 _font_cache = {}
@@ -117,27 +137,36 @@ def text_paths(text, font_file, size, tracking=0.0):
         x += pos.x_advance * scale + tracking
     return "".join(out), x - (tracking if text else 0.0), asc, desc
 
+def mark_group(x, y, size, treatment="regular"):
+    """Wrap the canonical symbol in a `<g>` fitted inside a `size` square."""
+    bx, by, w, h = MARK_VIEWBOX
+    scale = size / max(w, h)
+    dx = (size - w * scale) / 2.0
+    dy = (size - h * scale) / 2.0
+    tf = (
+        f"translate({x + dx:.3f},{y + dy:.3f}) scale({scale:.6f}) "
+        f"translate({-bx:.3f},{-by:.3f})"
+    )
+    parts = [f'<path d="{d}" fill="{fill}"/>' for d, fill in mark_paths(treatment)]
+    return f'<g transform="{tf}">{"".join(parts)}</g>'
+
 def wordmark_svg(ink, sub):
-    """Horizontal lockup: mark + CUBECLOUD / FOUNDRY two-line wordmark."""
+    """Horizontal lockup: canonical mark + CUBECLOUD / FOUNDRY two-line wordmark."""
     size = 15.0
     track = size * 0.16
     l1, w1, a1, d1 = text_paths("CUBECLOUD", "GoogleSans-Medium.ttf", size, track)
     l2, w2, a2, d2 = text_paths("FOUNDRY", "GoogleSans-Bold.ttf", size, size * 0.34)
-    text_x = 100.0
+    mark_size = 62.0
+    text_x = mark_size + 14.0
     base1 = 35.0
     base2 = 64.0
     w = text_x + max(w1, w2) + 14.0
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.2f} 84" role="img" aria-label="Cubecloud Foundry">
-  <g transform="translate(4,4) scale(0.78)">{mark_inner()}</g>
+  {mark_group(4.0, (84.0 - mark_size) / 2.0, mark_size)}
   <g fill="{ink}" transform="translate({text_x:.2f},{base1:.2f})">{l1}</g>
   <g fill="{sub}" transform="translate({text_x:.2f},{base2:.2f})">{l2}</g>
 </svg>
 ''', w
-
-def mark_inner():
-    parts = [f'<path d="{d}" fill="{f}"/>' for d, f in mark_paths()]
-    parts.append(f'<path d="{spark_path()}" fill="{EMBER}"/>')
-    return "".join(parts)
 
 def app_icon_svg():
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
@@ -147,24 +176,23 @@ def app_icon_svg():
       <stop offset="0.62" stop-color="#0D1626"/>
       <stop offset="1" stop-color="#070B14"/>
     </radialGradient>
-    <linearGradient id="ember" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="{EMBER}"/><stop offset="1" stop-color="{EMBER_DEEP}"/>
-    </linearGradient>
   </defs>
   <rect width="512" height="512" rx="116" fill="url(#bg)"/>
   <rect x="1.5" y="1.5" width="509" height="509" rx="114.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.055" stroke-width="3"/>
-  <g transform="translate(256,268) scale(3.35) translate(-50,-52)">
-    <path d="{mark_paths()[0][0]}" fill="{BLUE_HI}"/>
-    <path d="{mark_paths()[1][0]}" fill="{BLUE}"/>
-    <path d="{mark_paths()[2][0]}" fill="{BLUE_DEEP}"/>
-    <path d="{spark_path()}" fill="url(#ember)"/>
-  </g>
+  {mark_group(96.0, 176.0, 320.0, "on-dark")}
 </svg>
 '''
 
 if __name__ == "__main__":
-    with open(os.path.join(ASSETS, "cubecloud-mark.svg"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(mark_svg())
+    targets = [
+        # The two marks the app renders. The on-dark variant lifts both symbol
+        # layers so the mark keeps contrast on the navy rail.
+        (ASSETS, "cubecloud-mark.svg", lambda: mark_svg(treatment="regular")),
+        (ASSETS, "cubecloud-mark-ondark.svg", lambda: mark_svg(treatment="on-dark")),
+    ]
+    for directory, name, build in targets:
+        with open(os.path.join(directory, name), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(build())
     for name, ink, sub in (("cubecloud-wordmark-on-dark.svg", PAPER, EMBER), ("cubecloud-wordmark-on-light.svg", INK, EMBER_DEEP)):
         svg, w = wordmark_svg(ink, sub)
         with open(os.path.join(ASSETS, name), "w", encoding="utf-8", newline="\n") as fh:
