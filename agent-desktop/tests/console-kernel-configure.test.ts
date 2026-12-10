@@ -152,8 +152,33 @@ describe("Tier-A configure verbs are bridged, not stubbed", () => {
   });
 });
 
-describe("XERJ configured probe bridge", () => {
-  it("does not forward or return the stored authorization on another origin", async () => {
+describe("generateApiServerKey is a real bridge, not a dead stub", () => {
+  // Settings calls `generateApiServerKey` behind a "Generate & save a key for
+  // me" button and, on any resolved promise, hides the banner and shows
+  // "API key generated". The kernel answered the unmapped-manual stub
+  // `{ success: false, notBridged: true }`, so in the browser shell the button
+  // reported success and wrote nothing. The handler is manual (it calls
+  // setEnvValue twice plus a gateway restart), so it needs a hand-mapped
+  // kernel handler like the Tier-A verbs above.
+  it("does not answer with the notBridged stub envelope", async () => {
+    const registry = await seededRegistry();
+    const outcome = await registry.call("generateApiServerKey", []);
+    expect(JSON.stringify(outcome)).not.toContain("notBridged");
+  });
+
+  it("writes the generated key to the profile .env", async () => {
+    const registry = await seededRegistry();
+    const result = (await registry.call("generateApiServerKey", [
+      "default",
+    ])) as { key?: string };
+    expect(result.key).toMatch(/^desk-[0-9a-f-]{36}$/);
+
+    const { readEnv } = await import("../src/main/config");
+    expect(readEnv("default").API_SERVER_KEY).toBe(result.key);
+  });
+});
+
+describe("XERJ configured probe bridge", () => {  it("does not forward or return the stored authorization on another origin", async () => {
     const storedSecret = "ApiKey kernel-must-not-forward";
     const sentHeaders: Array<string | null> = [];
     const tools = await import("../src/main/managed-apps/tools");

@@ -15,11 +15,24 @@
 // artifacts are outputs of two different scripts and must be regenerated
 // together. This test fails if either artifact is stale, so the next
 // person hits a clear message instead of a confusing parity failure.
+//
+// V2.10.96 — dispatch-table.json freshness. The 2026-12-08 change to
+// `gateway-status` (a bare `() => isGatewayRunning()` delegate became a
+// three-branch mode router) was never regenerated into the table, so the
+// kernel kept calling the LOCAL process check for a REMOTE connection and
+// answered `false`. Measured live: gatewayStatus → false while
+// diagnoseRemoteConnection → ok:true. No existing check could see it:
+// parity-check-v2 proves a channel EXISTS, and audit-delegate-exports
+// proves its target RESOLVES — neither compares classification to source.
+// This test regenerates the table and diffs it, so ANY future handler
+// change that alters classification fails here.
 
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 const requireCjs = createRequire(import.meta.url);
 const consoleBackend = join(process.cwd(), "console-backend");
@@ -34,6 +47,25 @@ function runGenerator(script: string): string {
 
 function committed(name: string): any {
   return JSON.parse(readFileSync(join(consoleBackend, name), "utf8"));
+}
+
+/**
+ * Regenerate the dispatch table into a temp file and return the parsed result.
+ * `generatedAt` is a timestamp and is excluded from every comparison.
+ */
+function regenerateDispatchTable(): any {
+  const dir = mkdtempSync(join(tmpdir(), "dispatch-table-"));
+  const outPath = join(dir, "dispatch-table.json");
+  try {
+    execFileSync(
+      process.execPath,
+      [join(consoleBackend, "extract-dispatch-table.cjs"), "--out", outPath],
+      { cwd: process.cwd(), stdio: "pipe" },
+    );
+    return JSON.parse(readFileSync(outPath, "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 describe("generated console-backend artifacts are not stale", () => {
@@ -122,6 +154,49 @@ describe("generated console-backend artifacts are not stale", () => {
       .map((m) => m.channel as string)
       .filter((c) => !tableChannels.has(c));
     expect(missing, `channels missing from dispatch-table.json: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("dispatch-table.json matches a fresh extraction from src/main/index.ts", () => {
+    const fresh = regenerateDispatchTable();
+    const stored = committed("dispatch-table.json");
+
+    // Compare the CLASSIFICATION only. `generatedAt` is a timestamp, so the
+    // entries array is what "stale" means here — a change to how index.ts
+    // classifies a handler must be regenerated into the committed table.
+    const byChannel = (t: any): Map<string, any> =>
+      new Map(t.entries.map((e: any) => [e.channel, e]));
+
+    const freshMap = byChannel(fresh);
+    const storedMap = byChannel(stored);
+
+    const missing = [...freshMap.keys()].filter((c) => !storedMap.has(c));
+    const extra = [...storedMap.keys()].filter((c) => !freshMap.has(c));
+    expect(
+      missing,
+      `handlers in index.ts with no dispatch-table entry: ${missing.join(", ")}`,
+    ).toEqual([]);
+    expect(
+      extra,
+      `dispatch-table entries with no handler in index.ts: ${extra.join(", ")}`,
+    ).toEqual([]);
+
+    const stale: string[] = [];
+    for (const [channel, freshEntry] of freshMap) {
+      const storedEntry = storedMap.get(channel);
+      if (JSON.stringify(freshEntry) !== JSON.stringify(storedEntry)) {
+        stale.push(
+          `${channel}\n    committed:   ${JSON.stringify(storedEntry)}\n    regenerated: ${JSON.stringify(freshEntry)}`,
+        );
+      }
+    }
+    expect(
+      stale,
+      "dispatch-table.json is stale — regenerate with `node " +
+        "console-backend/extract-dispatch-table.cjs` (cwd agent-desktop):\n  " +
+        stale.join("\n  "),
+    ).toEqual([]);
+
+    expect(stored.totals).toEqual(fresh.totals);
   });
 });
 

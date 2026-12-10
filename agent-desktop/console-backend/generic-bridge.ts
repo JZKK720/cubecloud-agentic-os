@@ -306,6 +306,13 @@ export async function seedGenericBridge(
 /** The two fields these handlers read off the persisted connection config. */
 type ConnMode = { mode?: string; ssh?: { host?: string } | null };
 
+/** The fields `gateway-status` needs to pick the right status source. */
+type GatewayStatusConn = ConnMode & {
+  remoteUrl?: string;
+  apiKey?: string;
+  gatewayRuntimePreset?: string;
+};
+
 function manualHandler(
   channel: string,
   pushSinks: PushSinks,
@@ -373,6 +380,72 @@ function manualHandler(
     case "approval-list":
     case "approval-has-pending":
       return approvalHandlers(channel);
+    // ── Runtime status ──
+    // Must follow the CONNECTION MODE, not the local process table. `index.ts`
+    // probes the configured endpoint in remote mode; the dispatch-table
+    // generator classified this channel as a plain delegate to
+    // `isGatewayRunning()`, so the kernel ran the LOCAL PID/image check against
+    // a remote connection and always answered `false`. The Home deck then
+    // rendered 运行时不可达 / 远程：http://host.docker.internal:8642 for a
+    // gateway that answers /health 200. Measured live 2026-12-09:
+    // diagnoseRemoteConnection → ok:true while gatewayStatus → false.
+    case "gateway-status":
+      return async () => {
+        const { getConnectionConfig } = await importMain("./config");
+        const conn = (getConnectionConfig as () => GatewayStatusConn)();
+        if (conn.mode === "ssh" && conn.ssh?.host) {
+          const { sshGatewayStatus } = await importMain("./ssh-remote");
+          return (sshGatewayStatus as (c: unknown) => Promise<boolean>)(conn.ssh);
+        }
+        if (conn.mode === "remote" && conn.remoteUrl?.trim()) {
+          const { diagnoseRemoteConnection } = await importMain("./hermes");
+          const diagnostic = await (
+            diagnoseRemoteConnection as (
+              url: string,
+              preset?: string,
+              apiKey?: string,
+            ) => Promise<{ ok: boolean }>
+          )(conn.remoteUrl, conn.gatewayRuntimePreset, conn.apiKey?.trim() || undefined);
+          return diagnostic.ok;
+        }
+        const { isGatewayRunning } = await importMain("./hermes");
+        return (isGatewayRunning as () => boolean)();
+      };
+    // API_SERVER_KEY generation. Settings offers a "Generate & save a key for
+    // me" button and hides the banner on any resolved promise, so the unmapped
+    // stub `{ success: false, notBridged: true }` read to the operator as
+    // success while nothing was written. The body calls setEnvValue twice plus
+    // a local gateway restart, so it cannot be a one-function delegate.
+    // Remote/SSH never reach this button (Settings gates it to local mode), and
+    // the restart is already a no-op because startGateway refuses outside local
+    // mode — mirror that rather than re-implementing it.
+    case "generate-api-server-key":
+      return async (args: unknown[]) => {
+        const profile = typeof args[0] === "string" ? args[0] : undefined;
+        const { randomUUID } = await import("crypto");
+        const { setEnvValue } = await importMain("./config");
+        const { isGatewayRunning, startGateway, stopGateway } = await importMain(
+          "./hermes",
+        );
+        const key = `desk-${randomUUID()}`;
+        (setEnvValue as (k: string, v: string, p?: string) => void)(
+          "API_SERVER_KEY",
+          key,
+          profile,
+        );
+        if (profile && profile !== "default") {
+          (setEnvValue as (k: string, v: string, p?: string) => void)(
+            "API_SERVER_KEY",
+            key,
+          );
+        }
+        if ((isGatewayRunning as () => boolean)()) {
+          (stopGateway as () => void)();
+          await new Promise<void>((r) => setTimeout(r, 800));
+          (startGateway as (p?: string) => void)(profile);
+        }
+        return { key };
+      };
     // ── Tier-A configure verbs ──
     // The kernel could READ a profile but never CONFIGURE one: these six
     // were unmapped stubs even though the pure functions they wrap all

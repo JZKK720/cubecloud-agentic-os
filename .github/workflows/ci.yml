@@ -399,6 +399,98 @@ jobs:
             || { echo "::error::the API-server health gate does not use the env-aware URL"; exit 1; }
           echo "ok: runtime targeting is configuration-driven"
 
+      # A green /health and a healthy route table say nothing about whether a
+      # capability was wired to the SAME logic the Electron path uses. Measured
+      # 2026-12-09: `gateway-status` was classified as a plain delegate to the
+      # LOCAL process check, so a reachable REMOTE gateway was reported down
+      # (`运行时不可达`) while `diagnoseRemoteConnection` answered ok:true. The
+      # turn still worked — only the status card lied.
+      #
+      # This step asserts the capability answers a real boolean instead of the
+      # unmapped-manual stub, and that it reports DOWN truthfully when the
+      # configured endpoint is unreachable (no runtime is attached on a runner,
+      # so `false` is the correct answer, but it must be a `false` FROM the
+      # probe rather than a stub envelope).
+      #
+      # The decisive assertion is the third one: a boolean `false` and a closed
+      # port BOTH pass on the broken code (the local process check also answers
+      # `false` when nothing is spawned). Only a reachable remote endpoint
+      # reporting `true` proves the probe is the thing being consulted. Verified
+      # 2026-12-10: the unfixed image answers `false` for a REACHABLE 8642.
+      - name: Assert gatewayStatus is bridged and tells the truth
+        run: |
+          set -euo pipefail
+          probe() {
+            curl -sS -X POST "http://127.0.0.1:6770/api/console/gatewayStatus" \
+              -H 'content-type: application/json' \
+              -H 'x-console-token: ci-smoke-token' \
+              -H 'origin: http://127.0.0.1:6770' \
+              -d '[]'
+          }
+          set_remote() {
+            docker compose -p ci-smoke -f compose.console.yaml exec -T console-backend \
+              node -e '
+                const fs = require("fs");
+                const p = (process.env.HERMES_HOME || "/data/hermes") + "/desktop.json";
+                const cfg = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : {};
+                cfg.connectionMode = "remote";
+                cfg.remoteUrl = process.argv[1];
+                fs.writeFileSync(p, JSON.stringify(cfg));
+              ' "$1"
+          }
+
+          # 1. A bridged status is a BOOLEAN; the unmapped-manual stub is an
+          #    object. Catches a regression back to `notBridged`.
+          status=$(probe)
+          echo "gatewayStatus -> $status"
+          case "$status" in
+            true|false) ;;
+            *)
+              echo "::error::gatewayStatus is not a bridged boolean — got: $status"
+              echo "::error::re-run: node console-backend/extract-dispatch-table.cjs"
+              exit 1
+              ;;
+          esac
+
+          # 2. A closed port must report `false` from the probe, not throw.
+          set_remote "http://127.0.0.1:1"
+          unreachable=$(probe)
+          echo "gatewayStatus(closed port) -> $unreachable"
+          test "$unreachable" = "false" \
+            || { echo "::error::an unreachable endpoint must report false, got: $unreachable"; exit 1; }
+
+          # 3. THE DECISIVE CASE. Serve a minimal gateway that answers /health
+          #    200 with the hermes-agent marker (and 401 on /v1, which
+          #    diagnoseRemoteConnection accepts as "surface exists"). The fixed
+          #    kernel MUST report true. The buggy kernel — which runs the local
+          #    PID/image check — reports false here, so this is the only
+          #    assertion that would have caught the original defect.
+          docker compose -p ci-smoke -f compose.console.yaml exec -T console-backend \
+            sh -c 'cat > /tmp/stub-gw.cjs <<"EOF"
+          const http = require("http");
+          const port = Number(process.argv[2]);
+          http.createServer((req, res) => {
+            if (req.url === "/health") {
+              res.writeHead(200, { "content-type": "application/json" });
+              res.end(JSON.stringify({ status: "ok", platform: "hermes-agent" }));
+              return;
+            }
+            res.writeHead(401, { "content-type": "application/json" });
+            res.end(JSON.stringify({ error: "gateway_auth_failed" }));
+          }).listen(port, "127.0.0.1");
+          EOF
+          nohup node /tmp/stub-gw.cjs 8643 >/tmp/stub-gw.log 2>&1 &
+          sleep 1
+          node -e "fetch(\"http://127.0.0.1:8643/health\").then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"'
+
+          set_remote "http://127.0.0.1:8643"
+          reachable=$(probe)
+          echo "gatewayStatus(remote, REACHABLE stub) -> $reachable"
+          test "$reachable" = "true" \
+            || { echo "::error::a reachable remote gateway must report TRUE — got: $reachable"; \
+                 echo "::error::the kernel is not probing the configured endpoint (stale dispatch-table.json)"; exit 1; }
+          echo "ok: gatewayStatus is bridged, follows the configured endpoint, and reports a reachable gateway as up"
+
       - name: Tear down
         if: always()
         run: docker compose -p ci-smoke -f compose.console.yaml down -v
