@@ -116,4 +116,84 @@ describe("cubecloud-agent supervisor", () => {
 
     expect(getWorkspaceSupervisorStatus().running).toBe(true);
   });
+
+  // The command contract belongs to the upstream CLI, not to us.
+  //
+  // Measured against agent-meow's own parser (`agent_meow/cli.py`):
+  //   `omni server start --help` lists exactly one option, `--help`.
+  //   `omni server start --port 6767` exits 2 with
+  //     "Click CLI error: No such option '--port'."
+  //
+  // So the supervisor was spawning a command that can only fail, while
+  // treating the spawned child as the server. The CLI picks its own free
+  // loopback port and prints `Started background server at <url>`; the
+  // supervisor has to read that line to learn where the server is.
+  it("spawns `server start` with no port flag, because the CLI rejects one", async () => {
+    spawnSyncMock.mockImplementation((cmd: unknown, args: unknown[]) => {
+      if (Array.isArray(args) && args[0] === "cubecloud-agent") {
+        return { error: null, status: 0, stdout: "C:\\mock\\cubecloud-agent.exe\n" };
+      }
+      return { error: null, status: 0, stdout: "C:\\mock-cwd\\nothing\n" };
+    });
+    const child = new EventEmitter() as EventEmitter & {
+      pid: number;
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+    };
+    child.pid = 4242;
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    spawnMock.mockReturnValue(child);
+    fetchMock.mockResolvedValue(jsonResponse({ status: "ok" }));
+
+    const { startWorkspaceSupervisor } = await import(
+      "../src/main/cubecloud-agent-supervisor"
+    );
+    void startWorkspaceSupervisor({ port: 6767 });
+
+    const [command, argv] = spawnMock.mock.calls[0] as [string, string[]];
+    expect(command).toBe("C:\\mock\\cubecloud-agent.exe");
+    expect(argv.slice(0, 2)).toEqual(["server", "start"]);
+    // The CLI has no `--port` option; passing one is an immediate usage error.
+    expect(argv).not.toContain("--port");
+    expect(argv).not.toContain("6767");
+  });
+
+  it("adopts the URL the CLI prints instead of assuming the requested port", async () => {
+    spawnSyncMock.mockImplementation((cmd: unknown, args: unknown[]) => {
+      if (Array.isArray(args) && args[0] === "cubecloud-agent") {
+        return { error: null, status: 0, stdout: "C:\\mock\\cubecloud-agent.exe\n" };
+      }
+      return { error: null, status: 0, stdout: "C:\\mock-cwd\\nothing\n" };
+    });
+    const child = new EventEmitter() as EventEmitter & {
+      pid: number;
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+    };
+    child.pid = 4242;
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    spawnMock.mockReturnValue(child);
+    // Nothing is listening on the requested port; the CLI's real port answers.
+    fetchMock.mockImplementation(async (url: string) =>
+      url.startsWith("http://127.0.0.1:54321")
+        ? jsonResponse({ status: "ok" })
+        : Promise.reject(new Error("ECONNREFUSED")),
+    );
+
+    const { startWorkspaceSupervisor, getWorkspaceSupervisorStatus } =
+      await import("../src/main/cubecloud-agent-supervisor");
+    const pending = startWorkspaceSupervisor({ port: 6767 });
+
+    // The CLI's actual output line, verbatim from `server_start()`.
+    child.stdout.emit(
+      "data",
+      Buffer.from("Started background server at http://127.0.0.1:54321\n"),
+    );
+
+    const result = await pending;
+    expect(result.state).toBe("running");
+    expect(getWorkspaceSupervisorStatus().port).toBe(54321);
+  });
 });
