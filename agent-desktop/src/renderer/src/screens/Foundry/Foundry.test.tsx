@@ -99,7 +99,8 @@ const STANDALONE_RUNNING: Discovery = {
   containers: [
     {
       service: "site",
-      image: "ghcr.io/helixdb/foundry-site:0.1.2",
+      image:
+        "ghcr.io/helixdb/foundry-site:0.1.10@sha256:a8867f5963d608fcfb54fdba9cf9ffe1437fe2923d08863d0dd8bf069aca3dea",
       state: "running",
       status: "Up 2 minutes (healthy)",
     },
