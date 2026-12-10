@@ -19,9 +19,12 @@
 // Output: console-backend/dispatch-table.json + summary to stdout.
 //
 // Run: node console-backend/extract-dispatch-table.cjs (from agent-desktop/)
+//      node console-backend/extract-dispatch-table.cjs --out <path>
+//        (the freshness test regenerates to a temp file and diffs it against
+//         the committed table instead of rewriting the tracked artifact)
 
 const { readFileSync, writeFileSync } = require("fs");
-const { join, dirname } = require("path");
+const { join, dirname, resolve } = require("path");
 
 const here = __dirname;
 const src = readFileSync(join(here, "..", "src", "main", "index.ts"), "utf8");
@@ -200,7 +203,14 @@ const out = {
   totals: { handlers: entries.length, ...byKind },
   entries,
 };
-writeFileSync(join(here, "dispatch-table.json"), JSON.stringify(out, null, 2));
+// `--out <path>` exists so the freshness test can regenerate into a temp file
+// and diff against the committed table without rewriting the tracked artifact.
+const outFlag = process.argv.indexOf("--out");
+const outPath =
+  outFlag !== -1 && process.argv[outFlag + 1]
+    ? resolve(process.argv[outFlag + 1])
+    : join(here, "dispatch-table.json");
+writeFileSync(outPath, JSON.stringify(out, null, 2));
 
 console.log(`ipcMain.handle handlers parsed: ${entries.length}`);
 console.log(`  delegate:    ${byKind.delegate} (kernel calls the module fn directly)`);
