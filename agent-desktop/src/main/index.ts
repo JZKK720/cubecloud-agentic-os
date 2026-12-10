@@ -140,6 +140,7 @@ import {
   workspaceCredentialPath,
 } from "./workspace-client";
 import { resolveWorkspaceTarget } from "./workspace-target";
+import { resolveWorkspaceConsoleUrl } from "./workspace-console";
 import {
   preScreenApproval,
   triageStagedSkill,
@@ -3011,10 +3012,20 @@ function setupIPC(): void {
   // WorkspaceConsole screen gets the loopback origin here; navigation
   // gating for attached webviews rides the will-attach handler already
   // installed at window creation (`isAllowedWebviewUrl`).
-  ipcMain.handle("workspace-console-url", (): string => {
-    const normalized = normalizeWorkspaceOrigin(null);
-    return normalized ?? CUBECLOUD_AGENT_DEFAULT_URL;
-  });
+  //
+  // This resolves through `workspace-target.ts` (same order as
+  // `workspace-probe-url`) and then clamps to loopback, because the embed
+  // allow-list only accepts loopback. Passing `null` straight to
+  // `normalizeWorkspaceOrigin` — as this did — always returns null, so the
+  // persisted setting, the SSH tunnel and `CUBECLOUD_AGENT_URL` were all
+  // ignored and the embed would have pointed at :6767 forever.
+  ipcMain.handle("workspace-console-url", (): string =>
+    resolveWorkspaceConsoleUrl(
+      () => resolveWorkspaceTarget().baseUrl,
+      normalizeWorkspaceOrigin,
+      CUBECLOUD_AGENT_DEFAULT_URL,
+    ),
+  );
 
   // Laya decision-engine probe — DM0 (decision-core replan §D3.3).
   // Presence/version via CLI.

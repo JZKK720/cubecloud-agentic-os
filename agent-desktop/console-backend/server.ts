@@ -85,6 +85,27 @@ async function main(): Promise<void> {
       return resolveWorkspaceTarget().baseUrl;
     },
   });
+  registry.register({
+    name: "workspaceConsoleUrl",
+    ipcChannel: "workspace-console-url",
+    handler: async () => {
+      // Same resolution as the desktop, then clamped to the loopback
+      // embed allow-list: an operator CUBECLOUD_AGENT_URL may be a
+      // container DNS name that the hardened webview correctly refuses.
+      const [{ resolveWorkspaceTarget }, { resolveWorkspaceConsoleUrl }] =
+        await Promise.all([
+          import("../src/main/workspace-target.ts"),
+          import("../src/main/workspace-console.ts"),
+        ]);
+      const { normalizeWorkspaceOrigin, CUBECLOUD_AGENT_DEFAULT_URL } =
+        await import("../src/main/cubecloud-agent-probe.ts");
+      return resolveWorkspaceConsoleUrl(
+        () => resolveWorkspaceTarget().baseUrl,
+        normalizeWorkspaceOrigin,
+        CUBECLOUD_AGENT_DEFAULT_URL,
+      );
+    },
+  });
 
   // Row B (supervisor) — mirrors workspace-supervisor-* IPC
   registry.register({

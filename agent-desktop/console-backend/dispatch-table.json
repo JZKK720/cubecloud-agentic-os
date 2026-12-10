@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-10T00:22:09.138Z",
+  "generatedAt": "2026-12-10T08:04:56.209Z",
   "totals": {
     "handlers": 314,
-    "delegate": 218,
+    "delegate": 217,
     "desktopOnly": 11,
-    "manual": 85
+    "manual": 86
   },
   "entries": [
     {
@@ -1574,10 +1574,11 @@
     },
     {
       "channel": "workspace-console-url",
-      "kind": "delegate",
-      "fn": "normalizeWorkspaceOrigin",
-      "module": "./cubecloud-agent-probe",
-      "sshDegrade": false
+      "kind": "manual",
+      "calledFns": [
+        "resolveWorkspaceConsoleUrl",
+        "resolveWorkspaceTarget"
+      ]
     },
     {
       "channel": "laya-probe",
