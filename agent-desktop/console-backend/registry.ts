@@ -396,7 +396,36 @@ export function createConsoleServer(
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(c as Buffer);
       const raw = Buffer.concat(chunks).toString("utf8");
-      const args: unknown[] = raw ? (JSON.parse(raw) as unknown[]) : [];
+      // Two distinct refusals, kept separate so a caller can tell a broken
+      // request from a broken shape:
+      //   - unparseable JSON
+      //   - valid JSON that is not the args ARRAY every handler expects
+      //
+      // Without the shape check a body like `{}` reaches the handler as an
+      // object and the first `args[0]` throws inside the handler's own spread,
+      // which surfaced as a 500 naming "Spread syntax requires ...iterable" —
+      // reading as a defect in the capability rather than in the request.
+      let parsed: unknown = [];
+      if (raw) {
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ success: false, error: "invalid JSON body" }));
+          return;
+        }
+      }
+      if (!Array.isArray(parsed)) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: "request body must be a JSON args array, e.g. [ ]",
+          }),
+        );
+        return;
+      }
+      const args: unknown[] = parsed;
       const result = await cap.handler(args);
       // Only an ABSENT return (undefined) becomes a transport ack. A
       // `null` is a value the caller asked for and must survive: the
