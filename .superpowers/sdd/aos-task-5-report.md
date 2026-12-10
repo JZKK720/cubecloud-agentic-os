@@ -54,3 +54,11 @@ combined root README PDF was regenerated.
 None in the Task 5 change. The existing inner operations shadow is a separate
 file rather than a materialized hardlink in this worktree, so the canonical
 outer source was updated without changing that unrelated shadow.
+
+## Review fix
+
+- Corrected the Operations inventory note: the outer
+  `docs/handbook/OPERATIONS.md` is canonical and the inner
+  `agent-desktop/docs/handbook/OPERATIONS.md` copy is separate.
+- Preserved the paired `OPERATIONS.zh-CN.md` relationship and the existing
+  status and maintainer fields.
