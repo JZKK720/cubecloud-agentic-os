@@ -1,0 +1,919 @@
+# Runtime Stack Backup, Cutover, and E2E Verification Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Upgrade the live Cubecloud Console, Hermes, AI Workspace, and Foundry stack to the exact source/image pins from the two source plans, migrate legacy `cubecloud-stack_*` volumes to the canonical `cubecloud-foundry_*` family after a clean migration rehearsal, and finish with a real cross-stack turn plus persistent-data checks.
+
+**Architecture:** Preserve data before changing containers. Rehearse the Foundry 0.0.12 to 0.0.22 migration on restored copies of the five-volume set, because upstream marks this rewrite as forward-only. Deploy Hermes first, Workspace second, Console core third, and the joined full stack last. Every stage has an identity check, health check, and exact rollback point.
+
+**Tech Stack:** Docker Desktop 29, Docker Compose 5, Windows PowerShell, local bind mounts, GHCR OCI indexes, Node 22, Python 3.12, Vitest, pytest.
+
+## Global Constraints
+
+- Complete `2026-12-10-agentic-os-console-foundry-upgrade.md` and `2026-12-10-owned-runtimes-image-lock.md` before this cutover.
+- Do not start Foundry's new images against a volume without a verified backup of `secrets`, `mysql`, `storage`, `helix`, and `work` from the same stopped moment.
+- Never test migration by mounting the live Foundry volumes into old and new versions at once.
+- Never run `docker compose down -v` on the production project.
+- The exact old live image refs and the new exact image refs must be recorded before recreation.
+- Keep all backup paths outside Git. Protect the archive directory as user-only.
+- Do not print token or `.env` values.
+- A failed Foundry migration rolls back to restored old volumes plus the old images. Old images must never run on migrated volumes.
+- OpenClaw, Raven, IronClaw, and Laya remain opt-in and do not block the owned runtime cutover when they are absent.
+
+## Current Runtime Baseline
+
+- Agentic OS checkout: 108 commits behind `origin/main` at cutover design time.
+- Console live image: local digest `d6a1a0260f09657da1067d60f43707142bed012607fad6c22b3edaa155cfbf90`.
+- Console route table: 327 routes; old shell lacks favicon, manifest, and AG-UI.
+- Console profile mount: `C:/Users/joeyz/AppData/Local/hermes`, while Hermes serves `D:\users\joeyzh\github-pr\hermes-agent\data`.
+- Exact console 2.10.98 canary: 345 routes; 29 checks passed, 1 truthful auth skip, 0 failed.
+- Hermes live: source `8421742`, digest `a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167`, health 200, version 0.23.5.
+- Hermes target: source `251d267`, digest `a7bc6e57af887845da86f1fcc1564ecce6eb51f3d01d4b3b88bb74a7b21f204a`.
+- Workspace live: source release `v0.18.17`, server 0.18.17, 40/40 stack audit checks pass.
+- Foundry live: site 0.1.2, backend 0.1.1, ontology-agent 0.1.0, HelixDB 0.0.12, all health checks green.
+- Foundry target migration: site 0.1.10, backend 0.1.9, ontology-agent 0.1.6, HelixDB 0.0.22.
+- The live project uses legacy volumes `cubecloud-stack_secrets`, `cubecloud-stack_work`, `cubecloud-stack_storage`, `cubecloud-stack_mysql`, and `cubecloud-stack_helix`.
+- The operator refuses to run full mode while any legacy application volume exists and requires the canonical `cubecloud-foundry_*` family.
+- Workspace L0-L7 baseline: 40/40 passed, including voice round-trip, a real agent turn, terminal execution, shared workspace artifact visibility, and AG-UI.
+- Current live Hermes Weixin adapter reports repeated session-expired errors; treat this as a pre-existing platform-session condition and do not expose or rotate its token during the cutover.
+
+## File and Data Structure
+
+- `D:\backups\cubecloud-runtime\2026-12-10-cutover`: access-controlled host backup directory, never committed.
+- `cubecloud-stack_*`: old live Foundry volume family.
+- `cubecloud-foundry_*`: canonical Foundry volume family required by the supported operator.
+- `cc_console-data`: canonical console volume; it is created for operator completeness while the upgraded console explicitly adopts `D:\users\joeyzh\github-pr\hermes-agent\data`.
+- `D:\users\joeyzh\github-pr\hermes-agent\data`: Hermes bind-mounted profile and secrets.
+- `C:\Users\joeyz\cubecloud-workspace`: shared Hermes/Workspace working tree.
+- `cubecloud-agent-full_*`: Workspace persistent data volumes.
+
+---
+
+### Task 1: Capturing a no-secret preflight manifest
+
+**Files:**
+- Create outside the repo: `D:\backups\cubecloud-runtime\2026-12-10-cutover\preflight`
+- Verify: all three repositories
+
+**Interfaces:**
+- Consumes: the live containers and source trees
+- Produces: a record sufficient to identify source commits, image digests, Compose ownership, and volume names during rollback
+
+- [ ] **Step 1: Create and protect the cutover directory**
+
+  ```powershell
+  $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
+  New-Item -ItemType Directory -Force "$BackupRoot\preflight" | Out-Null
+  icacls $BackupRoot /inheritance:r /grant:r "$($env:USERNAME):(OI)(CI)F"
+  ```
+
+  Expected: the directory exists and only the current user receives inherited access.
+
+- [ ] **Step 2: Record Git identities**
+
+  ```powershell
+  git -C D:\users\joeyzh\github-pr\cubecloud-agentic-os rev-parse HEAD > "$BackupRoot\preflight\agentic-os-head.txt"
+  git -C D:\users\joeyzh\github-pr\cubecloud-agent rev-parse HEAD > "$BackupRoot\preflight\workspace-head.txt"
+  git -C D:\users\joeyzh\github-pr\hermes-agent rev-parse HEAD > "$BackupRoot\preflight\hermes-head.txt"
+  git -C D:\users\joeyzh\github-pr\cubecloud-agentic-os --no-pager status --short --branch > "$BackupRoot\preflight\agentic-os-status.txt"
+  git -C D:\users\joeyzh\github-pr\cubecloud-agent --no-pager status --short --branch > "$BackupRoot\preflight\workspace-status.txt"
+  git -C D:\users\joeyzh\github-pr\hermes-agent --no-pager status --short --branch > "$BackupRoot\preflight\hermes-status.txt"
+  git -C D:\users\joeyzh\github-pr\cubecloud-agentic-os rev-parse HEAD > "$BackupRoot\preflight\agentic-os-image-pin-commit.txt"
+  git -C D:\users\joeyzh\github-pr\cubecloud-agent rev-parse HEAD > "$BackupRoot\preflight\workspace-image-pin-commit.txt"
+  git -C D:\users\joeyzh\github-pr\hermes-agent rev-parse HEAD > "$BackupRoot\preflight\hermes-image-pin-commit.txt"
+  docker pull alpine:3.22
+  ```
+
+  Expected: files exist and source identities match the completed source plans.
+
+- [ ] **Step 3: Record image and Compose identity without environment values**
+
+  ```powershell
+  docker ps -a --no-trunc > "$BackupRoot\preflight\containers.txt"
+  docker image ls --digests > "$BackupRoot\preflight\images.txt"
+  docker volume ls > "$BackupRoot\preflight\volumes.txt"
+  docker inspect cubecloud-stack-console-backend-1 --format "{{.Config.Image}}|{{.Image}}" > "$BackupRoot\preflight\console-image.txt"
+  docker inspect cubecloud-stack-console-backend-1 --format '{{range .Mounts}}{{.Destination}}={{.Source}}{{println}}{{end}}' > "$BackupRoot\preflight\console-mounts.txt"
+  docker inspect hermes-gateway --format "{{.Config.Image}}|{{.Image}}" > "$BackupRoot\preflight\hermes-image.txt"
+  docker inspect cubecloud-agent-full-cubecloud-agent-server-1 --format "{{.Config.Image}}|{{.Image}}" > "$BackupRoot\preflight\workspace-server-image.txt"
+  ```
+
+  Expected: all identities match the measured baseline section.
+
+- [ ] **Step 4: Re-run the current health baseline**
+
+  ```powershell
+  Invoke-RestMethod http://127.0.0.1:6770/health
+  Invoke-RestMethod http://127.0.0.1:6767/health
+  Invoke-RestMethod http://127.0.0.1:8642/health
+  Invoke-RestMethod http://127.0.0.1:18001/health
+  Invoke-RestMethod http://127.0.0.1:18889/health
+  ```
+
+  Expected: every endpoint returns a successful JSON status.
+
+- [ ] **Step 5: Record the representative Foundry data sample**
+
+  In the UI, select one existing workspace, one existing document, and one existing ontology query. Record only non-secret identifiers, the expected owner/workspace count, and the expected representative result in:
+
+  ```powershell
+  New-Item -ItemType Directory -Force "$BackupRoot\preflight" | Out-Null
+  $sample = [ordered]@{
+    workspace = Read-Host "Existing workspace name"
+    document = Read-Host "Existing document title"
+    ontologyQuery = Read-Host "Existing read-only ontology query"
+    expectedOwnerCount = 1
+    expectedWorkspaceCount = [int](Read-Host "Current workspace count")
+    expectedRepresentativeResult = Read-Host "Stable non-secret representative result"
+  }
+  $sample | ConvertTo-Json | Set-Content `
+    "$BackupRoot\preflight\foundry-sample.json" `
+    -Encoding utf8
+  ```
+
+  Expected: the JSON file contains no bearer token, connector credential, document body, or API key. The operator fills the five observed values from the live UI before backup.
+
+---
+
+### Task 2: Backing up all persistent state
+
+**Files:**
+- Create outside the repo: `D:\backups\cubecloud-runtime\2026-12-10-cutover\foundry\*`
+- Create outside the repo: `D:\backups\cubecloud-runtime\2026-12-10-cutover\workspace\*`
+- Create outside the repo: `D:\backups\cubecloud-runtime\2026-12-10-cutover\hermes-data\*`
+
+**Interfaces:**
+- Consumes: stopped production volumes
+- Produces: tested archives that can restore the old runtime byte-for-byte
+
+- [ ] **Step 1: Stop every state writer without deleting volumes**
+
+  Use the saved pre-sync Compose file:
+
+  ```powershell
+  docker compose -p cubecloud-stack -f D:\backups\cubecloud-runtime\2026-12-10-pre-sync\compose.stack.legacy.yaml stop
+  docker compose `
+    -f D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\docker-compose.quickstart.yaml `
+    -f D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\docker-compose.override.yml `
+    -f D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\docker-compose.asr.yml `
+    stop
+  docker compose -f D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml stop
+  docker ps --filter label=com.docker.compose.project=cubecloud-stack --format "{{.Names}} {{.Status}}"
+  docker ps --filter label=com.docker.compose.project=cubecloud-agent-full --format "{{.Names}} {{.Status}}"
+  docker ps --filter label=com.docker.compose.project=hermes-agent --format "{{.Names}} {{.Status}}"
+  ```
+
+  Expected: all three projects report `Exited` containers, and no command includes `down -v`.
+
+- [ ] **Step 2: Archive the five Foundry volumes together**
+
+  ```powershell
+  $FoundryBackup = "$BackupRoot\foundry"
+  New-Item -ItemType Directory -Force $FoundryBackup | Out-Null
+  $FoundryVolumes = @(
+    "cubecloud-stack_secrets",
+    "cubecloud-stack_work",
+    "cubecloud-stack_storage",
+    "cubecloud-stack_mysql",
+    "cubecloud-stack_helix"
+  )
+  foreach ($volume in $FoundryVolumes) {
+    docker run --rm `
+      -v "${volume}:/from:ro" `
+      -v "${FoundryBackup}:/backup" `
+      alpine:3.22 `
+      sh -lc "tar -czf /backup/$volume.tar.gz -C /from ."
+    if ($LASTEXITCODE -ne 0) { throw "Failed to archive $volume" }
+  }
+  foreach ($volume in $FoundryVolumes) {
+    docker run --rm -v "${FoundryBackup}:/backup" alpine:3.22 `
+      sh -lc "gzip -t /backup/$volume.tar.gz"
+  }
+  ```
+
+  Expected: five archives exist and all `gzip -t` calls exit 0.
+
+- [ ] **Step 3: Archive the Workspace state volumes**
+
+  ```powershell
+  $WorkspaceBackup = "$BackupRoot\workspace"
+  New-Item -ItemType Directory -Force $WorkspaceBackup | Out-Null
+  $WorkspaceVolumes = @(
+    "cubecloud-agent-full_postgres-data",
+    "cubecloud-agent-full_server-data",
+    "cubecloud-agent-full_host-data",
+    "cubecloud-agent-full_artifact-data",
+    "cubecloud-agent-full_skills-data"
+  )
+  foreach ($volume in $WorkspaceVolumes) {
+    docker run --rm `
+      -v "${volume}:/from:ro" `
+      -v "${WorkspaceBackup}:/backup" `
+      alpine:3.22 `
+      sh -lc "tar -czf /backup/$volume.tar.gz -C /from ."
+    if ($LASTEXITCODE -ne 0) { throw "Failed to archive $volume" }
+  }
+  ```
+
+  Expected: five Workspace state archives exist. Do not archive TTS/ASR model caches; they can be repulled.
+
+- [ ] **Step 4: Copy the stopped Hermes profile and shared workspace**
+
+  ```powershell
+  robocopy D:\users\joeyzh\github-pr\hermes-agent\data "$BackupRoot\hermes-data" /MIR /R:2 /W:2
+  if ($LASTEXITCODE -ge 8) { throw "Hermes profile copy failed" }
+  robocopy C:\Users\joeyz\cubecloud-workspace "$BackupRoot\shared-workspace" /MIR /R:2 /W:2
+  if ($LASTEXITCODE -ge 8) { throw "Workspace copy failed" }
+  ```
+
+  Expected: robocopy exits 0-7, which represent successful copy classifications.
+
+---
+
+### Task 3: Rehearsing the Foundry forward-only migration
+
+**Files:**
+- Verify only
+- Temporary project: `cubecloud-foundry-canary`
+
+**Interfaces:**
+- Consumes: restored copies of the five old Foundry volume archives
+- Produces: a migrated canary project with preserved owner/workspace data
+
+- [ ] **Step 1: Create the canary volumes**
+
+  ```powershell
+  $CanaryVolumes = @(
+    "cubecloud-foundry-canary_secrets",
+    "cubecloud-foundry-canary_work",
+    "cubecloud-foundry-canary_storage",
+    "cubecloud-foundry-canary_mysql",
+    "cubecloud-foundry-canary_helix"
+  )
+  foreach ($volume in $CanaryVolumes) {
+    docker volume create $volume | Out-Null
+  }
+  ```
+
+- [ ] **Step 2: Restore the old archives into the canary volumes**
+
+  ```powershell
+  $VolumeMap = @{
+    "cubecloud-stack_secrets" = "cubecloud-foundry-canary_secrets"
+    "cubecloud-stack_work" = "cubecloud-foundry-canary_work"
+    "cubecloud-stack_storage" = "cubecloud-foundry-canary_storage"
+    "cubecloud-stack_mysql" = "cubecloud-foundry-canary_mysql"
+    "cubecloud-stack_helix" = "cubecloud-foundry-canary_helix"
+  }
+  foreach ($pair in $VolumeMap.GetEnumerator()) {
+    $oldVolume = $pair.Key
+    $newVolume = $pair.Value
+    docker run --rm `
+      -v "${newVolume}:/restore" `
+      -v "$BackupRoot\foundry:/backup:ro" `
+      alpine:3.22 `
+      sh -lc "tar -xzf /backup/$oldVolume.tar.gz -C /restore"
+    if ($LASTEXITCODE -ne 0) { throw "Failed to restore $oldVolume into $newVolume" }
+  }
+  ```
+
+- [ ] **Step 3: Start the exact new standalone release on shifted ports**
+
+  From `D:\users\joeyzh\github-pr\cubecloud-agentic-os`:
+
+  ```powershell
+  $env:FOUNDRY_PORT = "3901"
+  $env:FOUNDRY_API_PORT = "18082"
+  docker compose -p cubecloud-foundry-canary `
+    -f agent-desktop\resources\foundry\compose.yaml `
+    up -d --wait
+  ```
+
+  Expected: every service becomes running/healthy and `init-secrets` exits successfully with retained secrets, not regenerated secrets.
+
+- [ ] **Step 4: Prove migration completed**
+
+  ```powershell
+  docker compose -p cubecloud-foundry-canary `
+    -f agent-desktop\resources\foundry\compose.yaml `
+    logs init-secrets
+  docker compose -p cubecloud-foundry-canary `
+    -f agent-desktop\resources\foundry\compose.yaml `
+    ps
+  docker exec cubecloud-foundry-canary-foundry-1 sh -lc `
+    "curl -fsS http://127.0.0.1:8083/readyz >/dev/null && echo ready"
+  Invoke-WebRequest -UseBasicParsing http://localhost:3901
+  ```
+
+  Expected: init-secrets says `kept` for existing secret files, readiness prints `ready`, and the site returns 200. Inspect Foundry logs for migration progress until no forward rewrite/load replay remains in progress.
+
+- [ ] **Step 5: Verify preserved identity and workspace data**
+
+  From the canary site container, call Foundry without printing the site token:
+
+  ```powershell
+  $whoamiProbe = @'
+  const fs = require("node:fs");
+  const token = fs.readFileSync("/secrets/site-token", "utf8").trim();
+  fetch("http://pod:8081/v1/whoami", {
+    headers: { authorization: `Bearer ${token}` }
+  }).then(async (response) => {
+    if (!response.ok) throw new Error(`whoami returned ${response.status}`);
+    const body = await response.json();
+    if (!body.user || !Array.isArray(body.workspaces)) {
+      throw new Error("owner or workspace inventory missing");
+    }
+    console.log(JSON.stringify({
+      ownerCount: 1,
+      workspaceCount: body.workspaces.length
+    }));
+  }).catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+  '@
+  docker exec cubecloud-foundry-canary-site-1 node -e $whoamiProbe
+  ```
+
+  Compare the counts with `$BackupRoot\preflight\foundry-sample.json`, then open the recorded document and run the recorded read-only ontology query in the canary UI. Write the result to the gate only after every comparison matches:
+
+  ```powershell
+  Set-Content "$BackupRoot\preflight\foundry-canary.pass" `
+    -Encoding utf8 `
+    -Value "owner, workspaces, document, and ontology sample verified"
+  ```
+
+- [ ] **Step 6: Stop the canary and retain production data unchanged**
+
+  ```powershell
+  docker compose -p cubecloud-foundry-canary `
+    -f agent-desktop\resources\foundry\compose.yaml `
+    stop
+  Remove-Item Env:FOUNDRY_PORT -ErrorAction SilentlyContinue
+  Remove-Item Env:FOUNDRY_API_PORT -ErrorAction SilentlyContinue
+  ```
+
+  Expected: production `cubecloud-stack_*` archives remain untouched and production Foundry is still stopped.
+
+---
+
+### Task 4: Deploying the new Hermes image
+
+**Files:**
+- Modify outside Git: `D:\users\joeyzh\github-pr\hermes-agent\.env`
+
+**Interfaces:**
+- Consumes: the exact `sha-251d267` digest
+- Produces: healthy Hermes web/gateway containers on the same data bind mounts
+
+- [ ] **Step 1: Replace the one image line without touching other env values**
+
+  Use a PowerShell script that never prints file content:
+
+  ```powershell
+  $envFile = "D:\users\joeyzh\github-pr\hermes-agent\.env"
+  $newPin = "ghcr.io/jzkk720/hermes-agent:sha-251d267@sha256:a7bc6e57af887845da86f1fcc1564ecce6eb51f3d01d4b3b88bb74a7b21f204a"
+  $lines = Get-Content $envFile
+  $found = $false
+  $updated = $lines | ForEach-Object {
+    if ($_ -match '^HERMES_FORK_IMAGE=') {
+      $found = $true
+      "HERMES_FORK_IMAGE=$newPin"
+    } else {
+      $_
+    }
+  }
+  if (-not $found) { $updated += "HERMES_FORK_IMAGE=$newPin" }
+  Set-Content -Path $envFile -Value $updated -Encoding utf8
+  ```
+
+- [ ] **Step 2: Pull and recreate through the supported compose file**
+
+  ```powershell
+  docker compose -f D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml pull
+  docker compose -f D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml up -d --force-recreate
+  ```
+
+- [ ] **Step 3: Verify image identity, health, ports, and auth**
+
+  ```powershell
+  docker inspect hermes-gateway --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect hermes-web --format "{{.Config.Image}}|{{.Image}}"
+  docker compose -f D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml ps
+  Invoke-RestMethod http://127.0.0.1:8642/health
+  Invoke-RestMethod http://127.0.0.1:9119/api/status
+  node D:\users\joeyzh\github-pr\cubecloud-agentic-os\scripts\hermes-agent-attach.smoke.cjs
+  ```
+
+  Expected: both containers use the `a7bc6e` image ID, both are healthy, 8642 and 9119 answer, and the Hermes smoke exits 0.
+
+- [ ] **Step 4: Verify authenticated model discovery without printing the key**
+
+  ```powershell
+  $key = (Get-Content D:\users\joeyzh\github-pr\hermes-agent\data\.env |
+    Where-Object { $_ -match '^API_SERVER_KEY=' } |
+    Select-Object -First 1) -replace '^API_SERVER_KEY=', ''
+  $models = Invoke-RestMethod `
+    -Uri http://127.0.0.1:8642/v1/models `
+    -Headers @{ Authorization = "Bearer $key" }
+  if (-not $models.data) { throw "Hermes returned no models" }
+  Remove-Variable key, models
+  ```
+
+  Expected: command exits 0 and prints no token.
+
+---
+
+### Task 5: Recreating the AI Workspace on exact release digests
+
+**Files:**
+- Verify only: `D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker`
+
+**Interfaces:**
+- Consumes: the source plan's four GHCR pins and the upgraded Hermes runtime
+- Produces: the same Workspace 0.18.17 data on immutable image identities
+
+- [ ] **Step 1: Resolve and pull every image**
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker
+  try {
+    docker compose `
+      -f docker-compose.quickstart.yaml `
+      -f docker-compose.override.yml `
+      -f docker-compose.asr.yml `
+      config --quiet
+    docker compose `
+      -f docker-compose.quickstart.yaml `
+      -f docker-compose.override.yml `
+      -f docker-compose.asr.yml `
+      pull
+  } finally {
+    Pop-Location
+  }
+  ```
+
+- [ ] **Step 2: Recreate the project and remove the stale one-shot container**
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker
+  try {
+    docker compose `
+      -f docker-compose.quickstart.yaml `
+      -f docker-compose.override.yml `
+      -f docker-compose.asr.yml `
+      up -d --force-recreate --remove-orphans
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: the v0.18.14 `qwen3-asr-download` container is removed as an orphan, all active services are v0.18.17, and named data volumes are not recreated.
+
+- [ ] **Step 3: Verify all service image IDs**
+
+  ```powershell
+  docker inspect cubecloud-agent-full-cubecloud-agent-server-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-agent-full-cubecloud-agent-host-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-agent-asr --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-agent-full-qwen3-tts-1 --format "{{.Config.Image}}|{{.Image}}"
+  ```
+
+  Expected: the four image IDs match `42e303f085c4`, `463b4239e9f7`, `bef1755d9ff9`, and `bb0b4f230ff4`.
+
+- [ ] **Step 4: Run the fast Workspace audit**
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agent
+  try {
+    python scripts/e2e_stack_audit.py --skip-turn
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: all L0-L3 checks pass.
+
+---
+
+### Task 6: Promoting legacy Foundry volumes
+
+**Files:**
+- Modify only Docker volumes
+
+**Interfaces:**
+- Consumes: the completed backup and successful isolated migration canary
+- Produces: canonical `cubecloud-foundry_*` volumes containing the old, not-yet-migrated bytes
+
+- [ ] **Step 1: Reconfirm the canary gate**
+
+  Verify this gate file before continuing:
+
+  ```powershell
+  $gate = @(
+    (Test-Path "$BackupRoot\preflight\foundry-canary.pass"),
+    (Test-Path "$BackupRoot\foundry\cubecloud-stack_secrets.tar.gz"),
+    (Test-Path "$BackupRoot\foundry\cubecloud-stack_work.tar.gz"),
+    (Test-Path "$BackupRoot\foundry\cubecloud-stack_storage.tar.gz"),
+    (Test-Path "$BackupRoot\foundry\cubecloud-stack_mysql.tar.gz"),
+    (Test-Path "$BackupRoot\foundry\cubecloud-stack_helix.tar.gz")
+  )
+  if ($gate -contains $false) { throw "Foundry backup or canary gate is incomplete" }
+  ```
+
+- [ ] **Step 2: Create the canonical volume family and restore from backup**
+
+  ```powershell
+  $CanonicalMap = @{
+    "cubecloud-stack_secrets" = "cubecloud-foundry_secrets"
+    "cubecloud-stack_work" = "cubecloud-foundry_work"
+    "cubecloud-stack_storage" = "cubecloud-foundry_storage"
+    "cubecloud-stack_mysql" = "cubecloud-foundry_mysql"
+    "cubecloud-stack_helix" = "cubecloud-foundry_helix"
+  }
+  foreach ($pair in $CanonicalMap.GetEnumerator()) {
+    docker volume create $pair.Value | Out-Null
+    docker run --rm `
+      -v "$($pair.Value):/restore" `
+      -v "$BackupRoot\foundry:/backup:ro" `
+      alpine:3.22 `
+      sh -lc "tar -xzf /backup/$($pair.Key).tar.gz -C /restore"
+    if ($LASTEXITCODE -ne 0) { throw "Failed to restore $($pair.Value)" }
+  }
+  docker volume create cc_console-data | Out-Null
+  ```
+
+- [ ] **Step 3: Remove only the exact legacy volumes after archive verification**
+
+  This step is intentionally destructive and happens only after all five backup files passed `gzip -t` and the canary passed.
+
+  ```powershell
+  docker volume rm `
+    cubecloud-stack_secrets `
+    cubecloud-stack_work `
+    cubecloud-stack_storage `
+    cubecloud-stack_mysql `
+    cubecloud-stack_helix
+  ```
+
+  Expected: each exact old volume is removed. If any command refuses, stop and find the remaining container mount instead of using force.
+
+- [ ] **Step 4: Verify the operator volume plan is now usable**
+
+  From `D:\users\joeyzh\github-pr\cubecloud-agentic-os`:
+
+  ```powershell
+  node -e "const s=require('./scripts/agentic-os-stack.cjs'); const o=require('child_process').execFileSync('docker',['volume','ls','--format','{{.Name}}'],{encoding:'utf8'}).trim().split(/\\r?\\n/); console.log(JSON.stringify(s.planVolumes(o)))"
+  ```
+
+  Expected: `{"ok":true,"create":[]}`.
+
+---
+
+### Task 7: Deploying the console and full joined stack
+
+**Files:**
+- Verify only
+
+**Interfaces:**
+- Consumes: canonical volumes, updated source, upgraded Hermes, upgraded Workspace
+- Produces: the exact console 2.10.98 image joined to migrated Foundry 0.1.10
+
+- [ ] **Step 1: Start core mode on the exact console release**
+
+  Keep this PowerShell session open through Task 8:
+
+  ```powershell
+  $consoleEnvFile = "D:\users\joeyzh\github-pr\cubecloud-agentic-os\.env"
+  $hermesKeyLine = Get-Content D:\users\joeyzh\github-pr\hermes-agent\data\.env |
+    Where-Object { $_ -match '^API_SERVER_KEY=' } |
+    Select-Object -First 1
+  if (-not $hermesKeyLine) { throw "Hermes API_SERVER_KEY is missing" }
+  $consoleSettings = [ordered]@{
+    CONSOLE_IMAGE = "ghcr.io/jzkk720/cubecloud-console-backend"
+    CONSOLE_IMAGE_TAG = "2.10.98@sha256:cba1a1b23dec05dcada8e603230e15815608f6f2b392c3500a64e85e402de165"
+    CONSOLE_PULL = "missing"
+    CONSOLE_HERMES_HOME = "D:/users/joeyzh/github-pr/hermes-agent/data"
+    HERMES_API_SERVER_KEY = $hermesKeyLine -replace '^API_SERVER_KEY=', ''
+  }
+  $remaining = Get-Content $consoleEnvFile | Where-Object {
+    $_ -notmatch '^(CONSOLE_IMAGE|CONSOLE_IMAGE_TAG|CONSOLE_PULL|CONSOLE_HERMES_HOME|HERMES_API_SERVER_KEY)='
+  }
+  $lines = @($remaining)
+  foreach ($entry in $consoleSettings.GetEnumerator()) {
+    $lines += "$($entry.Key)=$($entry.Value)"
+  }
+  Set-Content $consoleEnvFile $lines -Encoding utf8
+  $env:CONSOLE_IMAGE = $consoleSettings.CONSOLE_IMAGE
+  $env:CONSOLE_IMAGE_TAG = $consoleSettings.CONSOLE_IMAGE_TAG
+  $env:CONSOLE_PULL = $consoleSettings.CONSOLE_PULL
+  $env:CONSOLE_HERMES_HOME = $consoleSettings.CONSOLE_HERMES_HOME
+  $env:HERMES_API_SERVER_KEY = $consoleSettings.HERMES_API_SERVER_KEY
+  $consoleToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+  $env:CONSOLE_KERNEL_TOKEN = $consoleToken
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
+  try {
+    npm.cmd run stack:core
+    npm.cmd run stack:status
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: only project `cc` is active, and the console is healthy on loopback 6770.
+
+- [ ] **Step 2: Run the console E2E with an operator token**
+
+  ```powershell
+  if ([string]::IsNullOrWhiteSpace($env:CONSOLE_KERNEL_TOKEN)) {
+    throw "CONSOLE_KERNEL_TOKEN must remain set from Step 1"
+  }
+  $env:CONSOLE_E2E_EXPECT_TEXT = "1"
+  node D:\users\joeyzh\github-pr\cubecloud-agentic-os\agent-desktop\console-backend\e2e-container.cjs
+  Remove-Item Env:CONSOLE_E2E_EXPECT_TEXT -ErrorAction SilentlyContinue
+  ```
+
+  Expected: 30 checks pass and 0 fail because the production console receives the real Hermes key.
+
+- [ ] **Step 3: Switch to full mode through the operator**
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
+  try {
+    npm.cmd run stack:full
+    npm.cmd run stack:status
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: the operator stops core safely, starts `cubecloud-stack`, reuses canonical state, waits for Foundry migration readiness, and reports full mode only after the readiness probes pass.
+
+- [ ] **Step 4: Assert exact production identities**
+
+  ```powershell
+  docker inspect cubecloud-stack-console-backend-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-site-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-foundry-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-ontology-agent-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-helix-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-storage-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-mysql-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-loki-1 --format "{{.Config.Image}}|{{.Image}}"
+  docker inspect cubecloud-stack-vector-1 --format "{{.Config.Image}}|{{.Image}}"
+  $consoleMounts = docker inspect cubecloud-stack-console-backend-1 --format '{{range .Mounts}}{{.Destination}}={{.Source}}{{println}}{{end}}'
+  if ($consoleMounts -notmatch '/data/hermes=D:\\users\\joeyzh\\github-pr\\hermes-agent\\data') {
+    throw "Console is not attached to the Hermes profile"
+  }
+  ```
+
+  Expected: every `.Config.Image` exactly matches the full tag+digest in the source plans. The platform manifest in `.Image` may differ by host architecture, so compare each full reference rather than hard-coding a platform manifest.
+
+- [ ] **Step 5: Verify Foundry migration completion**
+
+  ```powershell
+  docker exec cubecloud-stack-foundry-1 sh -lc "curl -fsS http://127.0.0.1:8083/readyz >/dev/null && echo ready"
+  Invoke-WebRequest -UseBasicParsing http://localhost:3900
+  docker compose -p cubecloud-stack -f compose.stack.yaml -f compose.observability.yaml ps
+  docker compose -p cubecloud-stack -f compose.stack.yaml -f compose.observability.yaml logs --since 30m foundry helix ontology-agent storage mysql
+  ```
+
+  Expected: readiness returns 200, the site returns 200, all required services are healthy, and logs contain no active migration failure, contract mismatch, or failed load replay.
+
+---
+
+### Task 8: Running the complete cross-stack E2E ladder
+
+**Files:**
+- Verify only
+
+**Interfaces:**
+- Consumes: all upgraded and migrated runtime components
+- Produces: final release evidence or an explicit rollback trigger
+
+- [ ] **Step 1: Run the complete Workspace audit**
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agent
+  try {
+    python scripts/e2e_stack_audit.py
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: 40/40 checks pass, including a real agent turn, tool execution, and artifact visibility.
+
+- [ ] **Step 2: Run console E2E again against the joined stack**
+
+  ```powershell
+  $env:CONSOLE_E2E_URL = "http://127.0.0.1:6770"
+  if ([string]::IsNullOrWhiteSpace($env:CONSOLE_KERNEL_TOKEN)) {
+    throw "Run Task 7 and Task 8 in the same secured PowerShell session"
+  }
+  $env:CONSOLE_E2E_EXPECT_TEXT = "1"
+  node D:\users\joeyzh\github-pr\cubecloud-agentic-os\agent-desktop\console-backend\e2e-container.cjs
+  Remove-Item Env:CONSOLE_E2E_URL -ErrorAction SilentlyContinue
+  Remove-Item Env:CONSOLE_E2E_EXPECT_TEXT -ErrorAction SilentlyContinue
+  Remove-Item Env:CONSOLE_KERNEL_TOKEN -ErrorAction SilentlyContinue
+  Remove-Item Env:CONSOLE_IMAGE -ErrorAction SilentlyContinue
+  Remove-Item Env:CONSOLE_IMAGE_TAG -ErrorAction SilentlyContinue
+  Remove-Item Env:CONSOLE_PULL -ErrorAction SilentlyContinue
+  Remove-Item Env:HERMES_API_SERVER_KEY -ErrorAction SilentlyContinue
+  Remove-Item Env:CONSOLE_HERMES_HOME -ErrorAction SilentlyContinue
+  Remove-Variable consoleToken, hermesKeyLine, consoleSettings -ErrorAction SilentlyContinue
+  ```
+
+  The token and API key stay only in the secured operator shell and container environment. Expected: 30 checks pass and 0 fail.
+
+- [ ] **Step 3: Run the runtime smoke matrix**
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
+  try {
+    node scripts/hermes-agent-attach.smoke.cjs
+    node scripts/runtime-gateways.smoke.cjs
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: Hermes passes; OpenClaw and Raven are skipped while absent. Do not report the opt-in absences as regressions.
+
+- [ ] **Step 4: Run Foundry data checks**
+
+  Verify:
+
+  - the owner and workspace count through the operator's authenticated probe;
+  - an existing connector still decrypts and syncs;
+  - an existing document opens;
+  - an existing ontology query returns the same representative row as before.
+
+  Do not merely check the site 200 response.
+
+- [ ] **Step 5: Run release-local validation**
+
+  Agentic OS:
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os\agent-desktop
+  try {
+    npm.cmd run typecheck
+    npm.cmd run test
+    node scripts/audit-smoke-safe.cjs
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Workspace:
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agent
+  try {
+    uv run pytest tests/deploy -q
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Hermes:
+
+  ```powershell
+  Push-Location D:\users\joeyzh\github-pr\hermes-agent
+  try {
+    python scripts/check
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: every command exits 0 and Agentic OS Vitest reports nonzero test-file and test counts.
+
+---
+
+### Task 9: Rolling back safely
+
+**Files:**
+- Modify only local runtime state
+
+**Interfaces:**
+- Consumes: a failure at any E2E gate
+- Produces: the previous source/image/volume generation, restored as one coherent set
+
+- [ ] **Step 1: Roll back Hermes if it alone failed**
+
+  Replace `HERMES_FORK_IMAGE` with the exact old digest without printing the remaining `.env` lines:
+
+  ```powershell
+  $envFile = "D:\users\joeyzh\github-pr\hermes-agent\.env"
+  $oldPin = "ghcr.io/jzkk720/hermes-agent@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
+  $updated = Get-Content $envFile | ForEach-Object {
+    if ($_ -match '^HERMES_FORK_IMAGE=') { "HERMES_FORK_IMAGE=$oldPin" } else { $_ }
+  }
+  Set-Content $envFile $updated -Encoding utf8
+  docker compose -f D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml up -d --force-recreate
+  ```
+
+  Expected: the old `a816ec5fae53` image returns, with the same `data/` bind mount.
+
+- [ ] **Step 2: Roll back Workspace if its E2E failed**
+
+  Revert the exact source-plan commit recorded in Task 1 and recreate the project without deleting volumes:
+
+  ```powershell
+  $commit = Get-Content "$BackupRoot\preflight\workspace-image-pin-commit.txt"
+  git -C D:\users\joeyzh\github-pr\cubecloud-agent revert --no-edit $commit
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker
+  try {
+    docker compose `
+      -f docker-compose.quickstart.yaml `
+      -f docker-compose.override.yml `
+      -f docker-compose.asr.yml `
+      up -d --force-recreate
+  } finally {
+    Pop-Location
+  }
+  ```
+
+  Expected: the prior Compose release-tag behavior returns and all `cubecloud-agent-full_*` volumes remain.
+
+- [ ] **Step 3: Roll back Console before Foundry migration**
+
+  If the failure occurs before full mode migrates Foundry:
+
+  ```powershell
+  docker image tag sha256:d6a1a0260f09657da1067d60f43707142bed012607fad6c22b3edaa155cfbf90 cubecloud-console-backend:rollback-pre-2026-12-10
+  $env:CONSOLE_IMAGE = "cubecloud-console-backend"
+  $env:CONSOLE_IMAGE_TAG = "rollback-pre-2026-12-10"
+  $env:CONSOLE_PULL = "never"
+  npm.cmd run stack:core
+  ```
+
+  If full mode has already started the forward-only migration, do not use this console-only rollback; execute Step 4.
+
+- [ ] **Step 4: Roll back a failed Foundry migration**
+
+  Stop the new full project, remove the exact canonical Foundry volumes, recreate the exact legacy volume names, restore the five pre-upgrade archives, and start with `compose.stack.legacy.yaml` plus the old image set.
+
+  ```powershell
+  docker compose -p cubecloud-stack -f compose.stack.yaml -f compose.observability.yaml stop
+  docker volume rm `
+    cubecloud-foundry_secrets `
+    cubecloud-foundry_work `
+    cubecloud-foundry_storage `
+    cubecloud-foundry_mysql `
+    cubecloud-foundry_helix
+  ```
+
+  Restore every old archive into its matching legacy volume:
+
+  ```powershell
+  $OldVolumes = @(
+    "cubecloud-stack_secrets",
+    "cubecloud-stack_work",
+    "cubecloud-stack_storage",
+    "cubecloud-stack_mysql",
+    "cubecloud-stack_helix"
+  )
+  foreach ($volume in $OldVolumes) {
+    docker volume create $volume | Out-Null
+    docker run --rm `
+      -v "${volume}:/restore" `
+      -v "$BackupRoot\foundry:/backup:ro" `
+      alpine:3.22 `
+      sh -lc "tar -xzf /backup/$volume.tar.gz -C /restore"
+    if ($LASTEXITCODE -ne 0) { throw "Failed to restore $volume" }
+  }
+  ```
+
+  Then start the exact old Compose definition:
+
+  ```powershell
+  docker compose -p cubecloud-stack `
+    -f D:\backups\cubecloud-runtime\2026-12-10-pre-sync\compose.stack.legacy.yaml `
+    up -d
+  ```
+
+  Expected: the old images use the restored old-volume bytes. Do not start 0.1.2/0.1.1/0.1.0/v0.0.12 against any migrated `cubecloud-foundry_*` volume.
+
+- [ ] **Step 5: Verify rollback with the same health and data checks**
+
+  Re-run Task 8 Steps 1-4. Rollback is complete only when health, turn execution, and data visibility match the preflight baseline.
+
+---
+
+## Completion Record
+
+- [ ] Record the exact post-cutover source commits and image IDs in a new operational artifact outside Git.
+- [ ] Record the Workspace audit count, expected to be 40/40.
+- [ ] Record the console E2E count and every truthful skip.
+- [ ] Record the Foundry owner/workspace/document/ontology checks without secrets.
+- [ ] Retain the backup until the new stack has passed all checks for at least seven days.
+- [ ] Remove only the named Foundry canary volumes after the seven-day verification window, not the production legacy archive set.
+
+## Self-Review
+
+1. **Spec coverage:** preflight, backups, migration rehearsal, Hermes, Workspace, legacy-volume promotion, Console, full stack, full E2E, security-sensitive secret handling, and rollback all have concrete tasks.
+2. **Placeholder scan:** no backup path, volume, digest, source commit, or test command is represented by an unspecified value.
+3. **Type consistency:** every new image digest in this plan matches its source plan, and every rollback instruction separates old image bytes from migrated volume bytes.
