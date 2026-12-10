@@ -37,8 +37,8 @@ const fs = require("fs");
 const path = require("path");
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
-const IMAGE = process.env.CONSOLE_IMAGE || "cubecloud-console-backend";
-const TAG = process.env.CONSOLE_IMAGE_TAG || "latest";
+const IMAGE = process.env.CONSOLE_IMAGE || "cubecloud-console-backend-ci";
+const TAG = process.env.CONSOLE_IMAGE_TAG || "smoke";
 const REF = `${IMAGE}:${TAG}`;
 const COMPOSE = path.join(REPO_ROOT, "compose.stack.yaml");
 const PROJECT = "cubecloud-stack";

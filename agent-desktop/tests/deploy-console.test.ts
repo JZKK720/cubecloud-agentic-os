@@ -85,7 +85,7 @@ describe("deploy-console operator deployment", () => {
     );
   });
 
-  it("plans the build and operator with local-latest pins and an operator marker", () => {
+  it("plans the build and operator with local-smoke pins and an operator marker", () => {
     const env = {
       PATH: "existing-path",
       KEEP_ME: "inherited",
@@ -97,8 +97,8 @@ describe("deploy-console operator deployment", () => {
     const expectedConsoleEnv = {
       PATH: "existing-path",
       KEEP_ME: "inherited",
-      CONSOLE_IMAGE: "cubecloud-console-backend",
-      CONSOLE_IMAGE_TAG: "latest",
+      CONSOLE_IMAGE: "cubecloud-console-backend-ci",
+      CONSOLE_IMAGE_TAG: "smoke",
       CONSOLE_PULL: "build",
     };
     const expectedOperatorEnv = {
@@ -111,21 +111,21 @@ describe("deploy-console operator deployment", () => {
       compose,
       service: "console-backend",
       passthrough: ["--pull"],
-      image: "cubecloud-console-backend",
-      tag: "latest",
+      image: "cubecloud-console-backend-ci",
+      tag: "smoke",
       env,
     });
     const operatorPlan = deploy.planOperatorDeploy({
       nodePath: "fixed-node",
       repoRoot: ROOT,
-      image: "cubecloud-console-backend",
-      tag: "latest",
+      image: "cubecloud-console-backend-ci",
+      tag: "smoke",
       env,
     });
 
     expect(deploy.planConsoleEnvironment({
-      image: "cubecloud-console-backend",
-      tag: "latest",
+      image: "cubecloud-console-backend-ci",
+      tag: "smoke",
       env,
     })).toEqual(expectedConsoleEnv);
     expect(buildPlan).toEqual({
@@ -159,8 +159,8 @@ describe("deploy-console operator deployment", () => {
       "CUBECLOUD_STACK_LOCAL_DEPLOY",
     );
     expect(operatorPlan.options.env).toMatchObject({
-      CONSOLE_IMAGE: "cubecloud-console-backend",
-      CONSOLE_IMAGE_TAG: "latest",
+      CONSOLE_IMAGE: "cubecloud-console-backend-ci",
+      CONSOLE_IMAGE_TAG: "smoke",
       CONSOLE_PULL: "build",
       CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
     });
@@ -174,7 +174,7 @@ describe("deploy-console operator deployment", () => {
     const plannedRef =
       `${buildPlan.options.env.CONSOLE_IMAGE}:` +
       buildPlan.options.env.CONSOLE_IMAGE_TAG;
-    expect(plannedRef).toBe("cubecloud-console-backend:latest");
+    expect(plannedRef).toBe("cubecloud-console-backend-ci:smoke");
     expect(plannedRef).not.toBe(
       "ghcr.io/jzkk720/cubecloud-console-backend:edge",
     );
