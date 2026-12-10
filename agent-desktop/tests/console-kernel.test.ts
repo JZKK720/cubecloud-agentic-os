@@ -145,7 +145,7 @@ describe("console-backend kernel (C0)", () => {
     });
   });
 
-  it("garbage body → 500 with a reason, server stays alive for the next request", async () => {
+  it("garbage body → 400 with a reason, server stays alive for the next request", async () => {
     const registry = new ConsoleRouteRegistry();
     registry.register({
       name: "pingCap",
@@ -153,7 +153,12 @@ describe("console-backend kernel (C0)", () => {
       handler: async () => ({ success: true }),
     });
     await withServer(registry, async (base) => {
-      expect((await fetch(`${base}/api/console/pingCap`, { method: "POST", body: "{oops" })).status).toBe(500);
+      // 400, not 500: unparseable JSON is a malformed REQUEST, not a server
+      // fault. It used to surface as a 500 from inside the handler's own
+      // `JSON.parse`, which read like a defect in the capability.
+      const bad = await fetch(`${base}/api/console/pingCap`, { method: "POST", body: "{oops" });
+      expect(bad.status).toBe(400);
+      expect((await bad.json()).error).toMatch(/invalid JSON/i);
       const ok = await fetch(`${base}/api/console/pingCap`, { method: "POST" });
       expect(ok.status).toBe(200);
     });

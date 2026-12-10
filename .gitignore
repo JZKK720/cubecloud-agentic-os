@@ -10,6 +10,12 @@ coverage/
 .env
 .env.local
 .env.*.local
+# Any ad-hoc backup of the operator env file. `.env` and `.env.local` were
+# ignored but `.env.bak-<timestamp>` — what a copy-before-edit produces — was
+# not, so a real backup with live secrets staged on the first `git add -A`.
+.env.bak*
+.env.save*
+.env.orig
 *.pem
 *.key
 
