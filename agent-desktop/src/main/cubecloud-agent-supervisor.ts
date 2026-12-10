@@ -191,16 +191,42 @@ export async function startWorkspaceSupervisor(
     `[${new Date().toISOString()}] spawning ${cli.name} server on 127.0.0.1:${port}`,
   );
 
-  const child = spawn(
-    cli.path,
-    ["server", "start", "--port", String(port)],
-    {
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    },
-  );
+  // The argv contract belongs to the upstream CLI, not to us. Measured
+  // against agent-meow's own parser: `omni server start` declares exactly one
+  // option (`--help`), so appending `--port <n>` is an immediate Click usage
+  // error (exit 2, "No such option '--port'"). The CLI spawns the detached
+  // server on a free loopback port and prints
+  // `Started background server at <url>` (or `Background server already
+  // running at <url>`), so the URL in that line — not our requested port — is
+  // the only truthful answer for where the server is.
+  const child = spawn(cli.path, ["server", "start"], {
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
 
   runtime.child = child;
+  runtime.port = null;
+
+  /** `Started background server at http://127.0.0.1:54321` → 54321 */
+  const adoptReportedPort = (text: string): void => {
+    const found = text.match(
+      /(?:Started background server at|Background server already running at)\s+https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)/i,
+    );
+    if (!found) return;
+    const reported = Number(found[1]);
+    if (!Number.isInteger(reported) || reported <= 0 || reported > 65535) {
+      return;
+    }
+    if (runtime.port === reported) return;
+    runtime.port = reported;
+    appendLog(
+      `[${new Date().toISOString()}] CLI reported the server at 127.0.0.1:${reported}`,
+    );
+  };
+
+  child.stdout?.on("data", (chunk: Buffer | string) => {
+    adoptReportedPort(String(chunk));
+  });
 
   child.on("error", (err) => {
     runtime.state = "crashed";
@@ -230,7 +256,11 @@ export async function startWorkspaceSupervisor(
   // elapses. `omnigent server start` is detached upstream and reuses a
   // healthy server, so the spawned CLI usually exits quickly after
   // printing the URL while the detached server keeps listening.
-  const baseUrl = `http://${WORKSPACE_HOST}:${port}`;
+  //
+  // The probe follows `runtime.port`, which is `options.port` until the CLI
+  // reports its own — so a server already running on any loopback port is
+  // still recognised, and a CLI that picks a different port is believed over
+  // our request.
   const deadline = Date.now() + STARTUP_READY_TIMEOUT_MS;
   let spawnErrored = false;
   const markSpawnError = (): void => {
@@ -241,6 +271,7 @@ export async function startWorkspaceSupervisor(
     if (code !== null && code !== 0) markSpawnError();
   });
   while (Date.now() < deadline) {
+    const baseUrl = `http://${WORKSPACE_HOST}:${runtime.port ?? port}`;
     if (await probeHealth(baseUrl)) {
       runtime.state = "running";
       runtime.lastError = null;
