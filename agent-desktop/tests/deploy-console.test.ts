@@ -57,6 +57,11 @@ const deploy = requireCjs(SCRIPT) as {
       env: NodeJS.ProcessEnv;
     };
   };
+  resolveConsoleIdentity: (env: NodeJS.ProcessEnv) => {
+    image: string;
+    tag: string;
+    ref: string;
+  };
   sh: (
     command: string,
     args: string[],
@@ -74,6 +79,27 @@ const deploy = requireCjs(SCRIPT) as {
 };
 
 describe("deploy-console operator deployment", () => {
+  it("resolves the default console image identity from an empty environment", () => {
+    expect(deploy.resolveConsoleIdentity({})).toEqual({
+      image: "cubecloud-console-backend-ci",
+      tag: "smoke",
+      ref: "cubecloud-console-backend-ci:smoke",
+    });
+  });
+
+  it("preserves console image identity environment overrides", () => {
+    expect(
+      deploy.resolveConsoleIdentity({
+        CONSOLE_IMAGE: "custom-console-image",
+        CONSOLE_IMAGE_TAG: "custom-tag",
+      }),
+    ).toEqual({
+      image: "custom-console-image",
+      tag: "custom-tag",
+      ref: "custom-console-image:custom-tag",
+    });
+  });
+
   it("does not retain the old direct Compose up argv", () => {
     const source = readFileSync(SCRIPT, "utf8").replace(/\s+/g, " ");
 

@@ -37,9 +37,6 @@ const fs = require("fs");
 const path = require("path");
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
-const IMAGE = process.env.CONSOLE_IMAGE || "cubecloud-console-backend-ci";
-const TAG = process.env.CONSOLE_IMAGE_TAG || "smoke";
-const REF = `${IMAGE}:${TAG}`;
 const COMPOSE = path.join(REPO_ROOT, "compose.stack.yaml");
 const PROJECT = "cubecloud-stack";
 const SERVICE = "console-backend";
@@ -49,6 +46,12 @@ const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
 // Everything except our own flags goes straight to `docker compose`.
 const passthrough = args.filter((a) => !["--no-deploy", "--skip-build", "--help"].includes(a));
+
+function resolveConsoleIdentity(env) {
+  const image = env.CONSOLE_IMAGE || "cubecloud-console-backend-ci";
+  const tag = env.CONSOLE_IMAGE_TAG || "smoke";
+  return { image, tag, ref: `${image}:${tag}` };
+}
 
 function sh(cmd, cmdArgs, opts = {}) {
   return spawnSync(cmd, cmdArgs, {
@@ -257,6 +260,8 @@ async function main() {
     return 0;
   }
 
+  const { image: IMAGE, tag: TAG, ref: REF } =
+    resolveConsoleIdentity(process.env);
   const before = imageExists(REF) ? { id: imageId(REF), bundle: bundleInImage(REF) } : null;
   console.log(`[deploy] image ${REF}`);
   console.log(`[deploy]   before: id=${before ? before.id.slice(7, 19) : "(none)"} bundle=${before ? before.bundle : "(none)"}`);
@@ -423,6 +428,7 @@ module.exports = {
   planConsoleBuild,
   planConsoleEnvironment,
   planOperatorDeploy,
+  resolveConsoleIdentity,
   sh,
 };
 if (require.main === module) {
