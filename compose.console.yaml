@@ -19,10 +19,10 @@
 # `.env.console.example`. The default image is the one CI validated and
 # published from GHCR, so deploying to another machine is a pull, not a rebuild.
 #
-# `edge` tracks main; pin a release with CONSOLE_IMAGE_TAG=2.10.85. To
-# build on the target host instead (e.g. the registry is unreachable, or
-# you are iterating on the Dockerfile), set CONSOLE_PULL=build in `.env`, then
-# rerun the supported operator command. CI uses this for source smoke tests.
+# The release image is pinned by tag and digest below. To build on the target
+# host instead (e.g. the registry is unreachable, or you are iterating on the
+# Dockerfile), set CONSOLE_PULL=build in `.env`, then rerun the supported
+# operator command. CI uses this for source smoke tests.
 #
 # Browser shell: http://127.0.0.1:6770 (serves out/renderer + /shim.js).
 # Direct LAN/WAN exposure is unsupported; use an authenticated TLS proxy and
@@ -70,12 +70,12 @@ services:
     build:
       context: ./
       dockerfile: agent-desktop/console-backend/Dockerfile
-    image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-edge}
+    image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-2.10.98@sha256:cba1a1b23dec05dcada8e603230e15815608f6f2b392c3500a64e85e402de165}
     # Pull the CI-validated image by default so a deploy is a pull, not a
     # rebuild. `build` rebuilds on the host; `never` keeps a local image.
     # CI sets this to `build` so the smoke test exercises the current
     # source rather than the published image.
-    pull_policy: ${CONSOLE_PULL:-always}
+    pull_policy: ${CONSOLE_PULL:-missing}
     restart: unless-stopped
     environment:
       CONSOLE_KERNEL_PORT: "6770"

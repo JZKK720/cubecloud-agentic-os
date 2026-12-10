@@ -16,9 +16,8 @@
 # origin. The hostname stays `localhost` on purpose: that is the origin
 # the site is built against in local mode.
 #
-# The four HelixDB images are pinned by multi-arch (OCI index) digest,
-# resolved 2026-11-02. mysql, chrislusf/seaweedfs and registry.k8s.io/pause
-# are NOT digest-pinned yet — a follow-up replaces their tags with digests.
+# The four HelixDB images and the supporting database, storage, and pause
+# images are pinned by multi-arch (OCI index) digest, resolved 2026-12-10.
 #
 # The first start writes this install's secrets into the `secrets` volume and
 # every start reads them from there: its connector key seals every database
@@ -29,10 +28,10 @@ name: cubecloud-foundry
 # Upstream lets FOUNDRY_*_IMAGE override each of these; here the pins are
 # literal, so no environment on the operator's machine can swap an image.
 x-images:
-  site: &site-image ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a
-  foundry: &foundry-image ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3
-  agent: &agent-image ghcr.io/helixdb/ontology-agent:0.1.0@sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a
-  helix: &helix-image ghcr.io/helixdb/helixdb:v0.0.12@sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d
+  site: &site-image ghcr.io/helixdb/foundry-site:0.1.10@sha256:a8867f5963d608fcfb54fdba9cf9ffe1437fe2923d08863d0dd8bf069aca3dea
+  foundry: &foundry-image ghcr.io/helixdb/foundry:0.1.9@sha256:9d916ccc8bc1bfb4ec5cc8db4d8052c9374592e124b9161db400baec569e5e3f
+  agent: &agent-image ghcr.io/helixdb/ontology-agent:0.1.6@sha256:0265de731813903324ef805bb0c3d12c09d90b640af08cbef6025e094577191b
+  helix: &helix-image ghcr.io/helixdb/helixdb:v0.0.22@sha256:6fb507d4ae9ebd8bdcae0280a1ffb72fbd4a8614675b2a157bc8ec0bf538bfd0
 
 x-secrets-first: &secrets-first
   init-secrets: { condition: service_completed_successfully }
@@ -82,7 +81,7 @@ services:
 
   # Owns the shared network namespace; restarting the others leaves it be.
   pod:
-    image: registry.k8s.io/pause:3.10 # unpinned pending follow-up
+    image: registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a
     ports:
       - "127.0.0.1:8333:8333"
       # Foundry's REST listener, published so the desktop can actually read
@@ -187,7 +186,7 @@ services:
     restart: unless-stopped
 
   storage:
-    image: chrislusf/seaweedfs:4.47 # unpinned pending follow-up
+    image: chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882
     network_mode: service:pod
     entrypoint: ["/bin/sh", "-c"]
     # One identity, for foundry, written at start from the secret in the
@@ -223,7 +222,7 @@ services:
   # Its password from the volume: the image reads MYSQL_PASSWORD_FILE as root
   # and again as mysql, whose group the file is.
   mysql:
-    image: mysql:8.0 # unpinned pending follow-up
+    image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
     network_mode: service:pod
     environment:
       MYSQL_RANDOM_ROOT_PASSWORD: "yes"

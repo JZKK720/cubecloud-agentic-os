@@ -79,7 +79,7 @@ export const FOUNDRY_SERVICES = [
 
 /** The image the site must be running, from the pinned compose file. */
 export const FOUNDRY_SITE_IMAGE =
-  "ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a";
+  "ghcr.io/helixdb/foundry-site:0.1.10@sha256:a8867f5963d608fcfb54fdba9cf9ffe1437fe2923d08863d0dd8bf069aca3dea";
 
 export interface FoundryContainer {
   service: string;

@@ -201,15 +201,15 @@ describe("generated console-backend artifacts are not stale", () => {
 });
 
 describe("compose console origin defaults", () => {
-  it("uses the published GHCR edge image contract in the full stack", () => {
+  it("uses the published GHCR release image contract in the full stack", () => {
     const source = readFileSync(
       join(process.cwd(), "..", "compose.stack.yaml"),
       "utf8",
     );
     expect(source).toContain(
-      "image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-edge}",
+      "image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-2.10.98@sha256:cba1a1b23dec05dcada8e603230e15815608f6f2b392c3500a64e85e402de165}",
     );
-    expect(source).toContain("pull_policy: ${CONSOLE_PULL:-always}");
+    expect(source).toContain("pull_policy: ${CONSOLE_PULL:-missing}");
   });
 
   it("forwards the host runtime and gateway secret in the full stack", () => {

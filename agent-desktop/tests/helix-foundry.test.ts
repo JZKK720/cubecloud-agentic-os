@@ -172,7 +172,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
         ),
         psRow(
           "pod",
-          "registry.k8s.io/pause:3.10",
+          "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a",
           "running",
           STANDALONE_PROJECT,
           "127.0.0.1:18082->8081/tcp",
@@ -194,7 +194,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
         psRow("site", FOUNDRY_SITE_IMAGE),
         psRow(
           "pod",
-          "registry.k8s.io/pause:3.10",
+          "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a",
           "running",
           STANDALONE_PROJECT,
           "0.0.0.0:18081->8081/tcp",
@@ -391,9 +391,9 @@ describe("inspectFoundry — Docker is the source of truth", () => {
     const runner = fakeDocker(
       [
         psRow("site", FOUNDRY_SITE_IMAGE),
-        psRow("foundry", "ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3"),
-        psRow("mysql", "mysql:8.0"),
-        psRow("init-secrets", "ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3", "exited"),
+        psRow("foundry", "ghcr.io/helixdb/foundry:0.1.9@sha256:9d916ccc8bc1bfb4ec5cc8db4d8052c9374592e124b9161db400baec569e5e3f"),
+        psRow("mysql", "mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b"),
+        psRow("init-secrets", "ghcr.io/helixdb/foundry:0.1.9@sha256:9d916ccc8bc1bfb4ec5cc8db4d8052c9374592e124b9161db400baec569e5e3f", "exited"),
       ].join("\n"),
     );
     const found = await inspectFoundry(runner);
@@ -410,7 +410,7 @@ describe("inspectFoundry — Docker is the source of truth", () => {
   });
 
   it("flags a running site on an unpinned image instead of trusting it", async () => {
-    const runner = fakeDocker([psRow("site", "ghcr.io/helixdb/foundry-site:0.1.2")].join("\n"));
+    const runner = fakeDocker([psRow("site", "ghcr.io/helixdb/foundry-site:0.1.10")].join("\n"));
     const found = await inspectFoundry(runner);
     expect(found.state).toBe("running");
     expect(found.imagePinned).toBe(false);
@@ -438,9 +438,9 @@ describe("inspectFoundry — Docker is the source of truth", () => {
 
   it("treats a tag-only reference as unpinned, because it is unresolved", async () => {
     const { extractDigest } = await import("../src/main/helix-foundry");
-    expect(extractDigest("ghcr.io/helixdb/foundry-site:0.1.2")).toBeNull();
+    expect(extractDigest("ghcr.io/helixdb/foundry-site:0.1.10")).toBeNull();
     expect(extractDigest(FOUNDRY_SITE_IMAGE)).toBe(
-      "ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a",
+      "a8867f5963d608fcfb54fdba9cf9ffe1437fe2923d08863d0dd8bf069aca3dea",
     );
   });
 
@@ -485,7 +485,7 @@ describe("createHelixFoundryApp — contract conformance", () => {
   });
 
   it("maps a running-but-unpinned stack to auth-required, not found", async () => {
-    const runner = fakeDocker(psRow("site", "ghcr.io/helixdb/foundry-site:0.1.2"));
+    const runner = fakeDocker(psRow("site", "ghcr.io/helixdb/foundry-site:0.1.10"));
     const app = createHelixFoundryApp(runner);
     const discovery = await app.discover();
     expect(discovery.state).toBe("auth-required");
@@ -713,7 +713,7 @@ describe("regressions found by running the real stack (2026-11-02)", () => {
     // `docker ps -a` includes stopped containers, so row presence must not
     // imply the stack is up. A stopped stack reported "running" before this.
     const runner = fakeDocker(
-      psRow("site", FOUNDRY_SITE_IMAGE, "exited") + "\n" + psRow("mysql", "mysql:8.0", "exited"),
+      psRow("site", FOUNDRY_SITE_IMAGE, "exited") + "\n" + psRow("mysql", "mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b", "exited"),
     );
     const found = await inspectFoundry(runner);
     expect(found.state).toBe("stopped");
@@ -802,7 +802,7 @@ describe("data access — the REST read path", () => {
           psRow("site", FOUNDRY_SITE_IMAGE),
           psRow(
             "pod",
-            "registry.k8s.io/pause:3.10",
+            "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a",
             "running",
             STANDALONE_PROJECT,
             "127.0.0.1:18082->8081/tcp",
