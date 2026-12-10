@@ -214,13 +214,14 @@ Xerj 二进制与服务位于 Cubecloud Foundry 之外。桌面不会下载、�
 
 #### 操作者管理的栈模式
 
-请使用仓库提供的受支持 npm 命令，不要自行拼装原始 Compose 命令：
+仓库提供的 npm 栈命令是具有权威性的操作者接口。进行受支持的完整栈发布时，
+先记录状态、停止当前模式、启动 Full 模式，再核验结果：
 
 ```powershell
-npm run stack:core
-npm run stack:full
-npm run stack:status
-npm run stack:down
+npm.cmd run stack:status
+npm.cmd run stack:down
+npm.cmd run stack:full
+npm.cmd run stack:status
 ```
 
 Core 与 Full 互斥。`stack:core` 启动不含 Foundry 的 `cc` 控制台、
@@ -229,16 +230,23 @@ Helix Foundry、Vector 和 Loki。因此，Foundry 在命令层面是可选的�
 选择 core 可省略它，选择 full 可启用同置完整栈。操作者切换模式时会
 先停止另一个活动模式，并拒绝两个模式同时运行导致的歧义。
 
-Full 模式会复用规范的操作者状态，而不是启动一份平行副本：
-`cc_console-data`、`cubecloud-foundry_secrets`、`cubecloud-foundry_work`、
+Full 模式会复用规范的 Foundry 状态，而不是启动一份平行副本：
+`cubecloud-foundry_secrets`、`cubecloud-foundry_work`、
 `cubecloud-foundry_storage`、`cubecloud-foundry_mysql` 和
-`cubecloud-foundry_helix`。`stack:down` 会移除受支持的项目，但绝不会
-使用 `down -v`，因此配置文件、Foundry 状态和连接器状态都会保留。
+`cubecloud-foundry_helix`。`stack:down` 会移除受支持的项目，但不会删除卷。
+执行它之后绝不能再运行 `down -v`，以保留 Foundry 状态和连接器状态。
 
 两种模式都读取根目录的 `.env`；其中的共享镜像与运行时变量记录在
 `.env.console.example` 中。Full 模式还会把可选的 `FOUNDRY_AI_*`
-提供者设置透传给 Foundry；仓库中跟踪的示例不包含任何秘密值。原始
-`docker compose` 命令仅用于底层排障，不是操作者入口。
+提供者设置透传给 Foundry；仓库中跟踪的示例不包含任何秘密值。
+操作者必须让控制台指向 gateway 使用的同一个 Hermes 配置目录：
+
+```dotenv
+CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data
+```
+
+只有在有意隔离控制台时，才可以使用独立的 `cc_console-data` 卷。
+原始 `docker compose` 命令仅用于排障，绝不能作为第二套受支持的操作者接口。
 
 `cubecloud-stack` 运行时，**运行时 → Helix Foundry** 会将部署报告为
 **已接入 / 仅连接**。桌面侧的连接只会刷新和读取清单；**打开界面**

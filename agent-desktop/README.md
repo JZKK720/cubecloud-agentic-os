@@ -352,14 +352,15 @@ The workspace, ontology, and connector inventory is read-only.
 
 #### Operator-managed stack modes
 
-Use the repository's supported npm commands instead of assembling raw Compose
-commands:
+The repository's npm stack commands are the authoritative operator interface.
+For a supported full-stack rollout, capture status, stop the current mode,
+start full mode, and verify the result:
 
 ```powershell
-npm run stack:core
-npm run stack:full
-npm run stack:status
-npm run stack:down
+npm.cmd run stack:status
+npm.cmd run stack:down
+npm.cmd run stack:full
+npm.cmd run stack:status
 ```
 
 Core and full are mutually exclusive. `stack:core` starts the `cc` console,
@@ -369,18 +370,26 @@ optional at the command level: choose core to omit it, or full to enable the
 colocated bundle. The operator stops the other active mode before switching
 and refuses an ambiguous two-mode conflict.
 
-Full mode reuses the canonical operator state instead of starting a parallel
-copy: `cc_console-data` and `cubecloud-foundry_secrets`,
-`cubecloud-foundry_work`, `cubecloud-foundry_storage`,
-`cubecloud-foundry_mysql`, and `cubecloud-foundry_helix`. `stack:down` removes
-the supported projects but never uses `down -v`, so profile, Foundry, and
+Full mode reuses the canonical Foundry state instead of starting a parallel
+copy: `cubecloud-foundry_secrets`, `cubecloud-foundry_work`,
+`cubecloud-foundry_storage`, `cubecloud-foundry_mysql`, and
+`cubecloud-foundry_helix`. `stack:down` removes the supported projects without
+removing volumes. It must never be followed by `down -v`, so Foundry and
 connector state remain intact.
 
 Both modes read the root `.env`, whose shared image and runtime variables are
 documented in `.env.console.example`. Full mode also passes the optional
 `FOUNDRY_AI_*` provider settings through to Foundry; the tracked example
-contains no secret values. Raw `docker compose` commands are low-level
-troubleshooting only and are not the operator entry point.
+contains no secret values. The operator must point the console at the same
+Hermes profile used by the gateway:
+
+```dotenv
+CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data
+```
+
+A separate `cc_console-data` volume is allowed only for an intentionally
+isolated console. Raw `docker compose` commands are troubleshooting-only and
+are never a second supported operator interface.
 
 When `cubecloud-stack` is active, **Runtime → Helix Foundry** reports the
 deployment as **Joined / Attach-only**. The desktop-side attach can refresh

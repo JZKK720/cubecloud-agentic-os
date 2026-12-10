@@ -99,27 +99,39 @@ For emergency rollbacks (the auto-update itself is broken), the operator can:
 2. Run the installer over the current install.
 3. The desktop's `electron-updater` is configured to roll forward on next launch; disable auto-update in Settings →Updates first.
 
-#### Rolling back the console container (rehearsed 2026-12-09)
+#### Operating or rolling back the console container (rehearsed 2026-12-09)
 
-The console is a single compose service pinned by `CONSOLE_IMAGE_TAG` in the
-untracked `.env`. Rolling back is one line plus one `up`; it does not touch
-MySQL, SeaweedFS, the Helix volumes, or the site/secrets volumes.
+The console release image is pinned by `CONSOLE_IMAGE_TAG` in the untracked
+`.env`. For a rollout or rollback, update that exact tag+digest, then use the
+supported npm stack sequence:
 
 ```powershell
-# 1. Point the pin at the previous release
-(Get-Content .env) -replace 'CONSOLE_IMAGE_TAG=.*','CONSOLE_IMAGE_TAG=2.10.89' |
-  Set-Content .env -Encoding utf8
-# 2. Recreate ONLY the console (no deps, no build)
-docker compose -f compose.stack.yaml --env-file .env up -d --no-deps --no-build console-backend
-# 3. Assert health before walking away
-docker inspect cubecloud-stack-console-backend-1 --format '{{.Config.Image}} {{.State.Health.Status}}'
+npm.cmd run stack:status
+npm.cmd run stack:down
+npm.cmd run stack:full
+npm.cmd run stack:status
 ```
 
-Measured on 2026-12-09: 2.10.89 came up `healthy` with `capabilities=345`,
-served `foundryWorkspaces` 200, still rejected an unauthenticated call with
-401, and kept path confinement (`/../etc/passwd` -> "path must start with
-/v1/"). Promoting back to 2.10.90 was the same two steps in reverse and also
-returned `healthy`.
+The npm scripts are the authoritative operator commands. Raw Compose is
+troubleshooting-only and is not a second supported rollout path. In
+particular, `stack:down` must never be followed by `down -v`: shutdown must
+preserve the profile, Foundry, Helix, and connector state.
+
+For the supported attached-console lane, the console must adopt the same
+Hermes profile as the gateway:
+
+```dotenv
+CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data
+```
+
+A separate `cc_console-data` volume is allowed only for an intentionally
+isolated console.
+
+Measured on 2026-12-09: the prior image 2.10.89 came up `healthy` with
+`capabilities=345`, served `foundryWorkspaces` 200, still rejected an
+unauthenticated call with 401, and kept path confinement (`/../etc/passwd` ->
+"path must start with /v1/"). Promoting back to 2.10.90 returned `healthy`
+as well. The supported npm sequence now owns the recreate step.
 
 **What this does NOT cover.** The volume copies under
 `C:\Users\1\cubecloud-agentic-os-backups\` were taken from a *running*
