@@ -274,10 +274,23 @@
 - Modify: `D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env.all-in-one`
 
 **Interfaces:**
-- Consumes: the direct digest references from Task 2
-- Produces: operator examples that expose whole-image overrides while the existing release helper continues to update the semantic tag portion
+- Consumes: the digest-bearing split variables implemented in Task 2
+- Produces: operator examples that document the per-package exact tag overrides without forcing a digest-pinned default to be overridden
 
-- [ ] **Step 1: Confirm the existing release helper preserves digest suffixes**
+- [ ] **Step 1: Add the independent host tag fallback**
+
+  In every Compose file that declares the host service, change the host tag
+  expression to prefer its own override and otherwise preserve the legacy
+  shared tag:
+
+  ```yaml
+  ${CUBECLOUD_HOST_IMAGE_TAG:-${CUBECLOUD_IMAGE_TAG:-v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c}}
+  ```
+
+  Add a regression assertion proving `CUBECLOUD_HOST_IMAGE_TAG` can carry the
+  host digest independently from the server digest.
+
+- [ ] **Step 2: Confirm the release helper protects digest suffixes**
 
   Run:
 
@@ -285,23 +298,29 @@
   uv run python -c "import importlib.util,pathlib; p=pathlib.Path('scripts/update_versions.py'); source=p.read_text(encoding='utf-8'); assert '_GHCR_PIN.sub' in source; print('release image rewrite uses the existing full-reference regex')"
   ```
 
-  Expected: exit 0. The existing `_GHCR_PIN` substitution replaces the version portion and leaves the following `@sha256:` suffix intact.
+  Expected: exit 0. The release helper leaves digest-pinned references on the
+  last published runtime image and reports immutable drift instead of silently
+  pairing a new tag with an old digest.
 
-- [ ] **Step 2: Replace the image documentation in `.env.example`**
+- [ ] **Step 3: Replace the image documentation in `.env.example`**
 
   Use:
 
   ```dotenv
-  # Shipping defaults are immutable tag+digest references. Override a whole
-  # reference only for an explicit local image experiment.
-  # CUBECLOUD_SERVER_IMAGE_REF=ghcr.io/jzkk720/cubecloud-agent-server:v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338
-  # CUBECLOUD_HOST_IMAGE_REF=ghcr.io/jzkk720/cubecloud-agent-host:v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c
-  # QWEN3_TTS_IMAGE_REF=ghcr.io/jzkk720/cubecloud-agent-qwen3-tts:v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e
-  # QWEN3_ASR_IMAGE_REF=ghcr.io/jzkk720/cubecloud-agent-qwen3-asr:v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6
-  # HERMES_IMAGE_REF=ghcr.io/jzkk720/hermes-agent:sha-251d267@sha256:a7bc6e57af887845da86f1fcc1564ecce6eb51f3d01d4b3b88bb74a7b21f204a
+  # Leave every TAG unset to use the package-specific immutable defaults.
+  # CUBECLOUD_IMAGE=ghcr.io/jzkk720/cubecloud-agent-server
+  # CUBECLOUD_IMAGE_TAG=v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338
+  # CUBECLOUD_HOST_IMAGE=ghcr.io/jzkk720/cubecloud-agent-host
+  # CUBECLOUD_HOST_IMAGE_TAG=v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c
+  # QWEN3_TTS_IMAGE=ghcr.io/jzkk720/cubecloud-agent-qwen3-tts
+  # QWEN3_TTS_TAG=v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e
+  # QWEN3_ASR_IMAGE=ghcr.io/jzkk720/cubecloud-agent-qwen3-asr
+  # QWEN3_ASR_TAG=v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6
+  # HERMES_IMAGE=ghcr.io/jzkk720/hermes-agent
+  # HERMES_IMAGE_TAG=sha-251d267@sha256:a7bc6e57af887845da86f1fcc1564ecce6eb51f3d01d4b3b88bb74a7b21f204a
   ```
 
-- [ ] **Step 3: Run the deploy tests**
+- [ ] **Step 4: Run the deploy tests**
 
   ```powershell
   uv run pytest tests/deploy -q
