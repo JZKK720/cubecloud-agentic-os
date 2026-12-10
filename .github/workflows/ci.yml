@@ -160,6 +160,21 @@ jobs:
             exit 1
           fi
 
+      # Bidirectional parity between the preload bridge and the kernel route
+      # table. This script existed but ran in NO CI job, so a channel could be
+      # registered in one surface and absent from the other without any gate
+      # noticing. It is fast (fs + string scan, no container) and belongs next
+      # to the other cheap static checks.
+      #
+      # Note what this does NOT prove: parity is about the channel EXISTING on
+      # both sides. It says nothing about whether the kernel wires that channel
+      # to the same logic the Electron path uses — that divergence is what
+      # produced the 2.10.96 `gateway-status` bug, and it is covered by
+      # tests/console-backend-artifacts.test.ts (dispatch-table freshness).
+      - name: Verify kernel/preload capability parity
+        working-directory: agent-desktop
+        run: node console-backend/parity-check-v2.cjs
+
       # Static check: every className used in the renderer must have a rule in
       # main.css. This is the gate that would have caught 7792272, where a
       # merge resolved main.css onto the upstream side and silently dropped

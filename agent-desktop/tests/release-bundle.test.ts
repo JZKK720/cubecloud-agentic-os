@@ -38,16 +38,20 @@ const SOURCE_VERSION: string = JSON.parse(
   readFileSync(join(process.cwd(), "package.json"), "utf-8"),
 ).version as string;
 
-// Skip the test if no asar is present. The size guard that used to
-// require > 1 MB has been removed: the integrity assertions cover
-// the case where the asar is too small or wrong, which is itself a
-// regression signal.
-const hasAsar = existsSync(ASAR_PATH);
-
-// A silent skip is how this suite once reported green while verifying nothing.
-// When the caller declares an asar is expected (the release job packages one
-// immediately before running this), a missing asar is a failure, not a skip.
+// A stale `dist/` is not a failure of this tree.
+//
+// The assert that reads the asar version cannot be satisfied without a full
+// electron-builder packaging run. When the suite runs on a checkout with an OLD
+// dist/ (or none), that assertion says nothing useful about the code under
+// review. The release job packages immediately before running this test under
+// REQUIRE_RELEASE_BUNDLE=1, and that is the only place the asar is authoritative.
+//
+// Set REQUIRE_RELEASE_BUNDLE=1 (as release.yml does) to require the asar and
+// make staleness a hard failure. A default run therefore does not silently
+// claim "the bundle is verified": with no asar the whole block reports as
+// skipped, which is visible in the summary.
 const REQUIRE_ASAR = process.env.REQUIRE_RELEASE_BUNDLE === "1";
+const hasAsar = existsSync(ASAR_PATH);
 const missingAsarMessage = `No asar found at ${ASAR_PATH}. Run 'npm run build:unpack' first.`;
 
 describe.skipIf(!hasAsar)("release bundle integrity (V2.10.43a regression)", () => {
