@@ -2474,16 +2474,23 @@ requires `true`:
 > version of this assertion had exactly that hole and would have gone green with
 > the bug intact; red-green testing against the unfixed image is what exposed it.
 
-**Verified:** full suite **2448 passed / 6 skipped** (the one failure,
-`release-bundle.test.ts`, is a stale asar from dev-machine packaging and does not
-occur in CI, where the bundle is freshly built); typecheck exit 0;
-`parity-check-v2` PASS 332 ↔ 311; `audit-delegate-exports` 0 problems; the fix
-confirmed against the live container image before merge, and the published
-`sha-b004a10` image digests equal to `edge`.
+**Verified:** full suite **2449 passed / 0 failed / 6 skipped** on a bundle
+packaged at this version; typecheck exit 0;
+`parity-check-v2` PASS 332 ↔ 311 (now enforced in CI, not just runnable);
+`audit-delegate-exports` 0 problems; the fix confirmed against the live container
+image before merge, and the published `sha-b004a10` image digests equal to `edge`.
+
+**Two gates were not gates.** `parity-check-v2.cjs` existed but ran in no CI job,
+and `release-bundle.test.ts` reported `10 skipped` in CI because no asar is
+produced by the test job — so its claim of covering bundle integrity was hollow
+on both surfaces. The former now runs in `desktop-shell-checks`; the latter is
+green against a bundle rebuilt at 2.10.96.
 
 **Container delivery.** `CONSOLE_IMAGE_TAG` must move to `2.10.96` (or
 `sha-b004a10`) for the fix to reach a deployed console; `2.10.95` is the last
-image built without it. The desktop app was never affected.
+image built without it. `npm run stack:full` is a no-op when full mode is already
+running, so a tag change additionally requires `npm run stack:down` first
+(volume-safe — the script refuses `-v`). The desktop app was never affected.
 
 ## V2.10.95 — backend-supplied text is localized on the Chinese surfaces
 
