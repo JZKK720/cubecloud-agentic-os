@@ -2410,6 +2410,81 @@ those without ever touching a real Hermes install or a
 real API server key.
 ---
 
+## V2.10.96 — the kernel probes the configured runtime, and artifact drift is gated
+
+**Scope:** `console-backend/generic-bridge.ts`, `console-backend/extract-dispatch-table.cjs`,
+`console-backend/dispatch-table.json`, `tests/console-kernel-remote-mode.test.ts`
+(new), `tests/console-backend-artifacts.test.ts`, `tests/console-kernel-configure.test.ts`,
+and the `console-container-smoke` job in `.github/workflows/ci.yml`.
+
+**Symptom.** The console shell reported a reachable runtime as down:
+
+```
+运行时不可达
+远程：http://host.docker.internal:8642
+```
+
+That endpoint answered `/health` 200 (`{"platform":"hermes-agent"}`), and a full
+AG-UI turn streamed reasoning then text normally. Only the status card lied.
+
+**Root cause.** V2.10.89 added a remote-mode probe to the `gateway-status`
+handler in `src/main/index.ts`, but `dispatch-table.json` was never regenerated.
+The table still classified the channel as `delegate -> isGatewayRunning()`, so
+the kernel ran the **local** PID/image check against a **remote** connection and
+always answered `false`. The table's 2026-12-01 timestamp predates the 2026-12-08
+commit that invalidated it, so the entry was correct when written and silently
+invalidated afterwards.
+
+No existing check could see it. `parity-check-v2.cjs` proves a capability
+*exists*; `audit-delegate-exports.cjs` proves its target *resolves*. Neither
+compares the classification to the source, and the parity script is not invoked
+in CI at all.
+
+**The fix.** `gateway-status` is hand-mapped to the same three-branch body as
+`index.ts` (ssh → `sshGatewayStatus`, remote → `diagnoseRemoteConnection`, local
+→ `isGatewayRunning`). Two live probes that behaved correctly by luck were left
+alone: `startGateway`/`stopGateway` are already guarded inside `hermes.ts`, so
+their delegate classification is harmless.
+
+A second defect fell out of the same audit: `generate-api-server-key` is called
+by Settings, which hides its banner and reports *"API key generated"* on any
+resolved promise. In the kernel it returned `{ success: false, notBridged: true }`
+— so the button reported success and wrote nothing. It is now bridged, and the
+test asserts the key is actually written rather than merely that the stub
+envelope is gone.
+
+**The gate.** `extract-dispatch-table.cjs` gained `--out <path>`, so
+`tests/console-backend-artifacts.test.ts` can regenerate into a temp file and
+diff classification against the committed table. Any future handler change that
+alters classification now fails with the channel and both shapes named. The first
+run of that guard immediately caught pre-existing drift in four Foundry entries
+(`readSiteToken` → `resolveFoundryReadConnection`).
+
+CI additionally asserts `gatewayStatus` in the console smoke job. The decisive
+case points the kernel at an in-container stub that answers `/health` 200 and
+requires `true`:
+
+| tree | reachable stub | step |
+|---|---|---|
+| unfixed `2.10.94` | `false` | fails |
+| this release | `true` | passes |
+
+> A boolean `false` and a closed port both pass on the broken code, because the
+> local process check also answers `false` with nothing spawned. The first
+> version of this assertion had exactly that hole and would have gone green with
+> the bug intact; red-green testing against the unfixed image is what exposed it.
+
+**Verified:** full suite **2448 passed / 6 skipped** (the one failure,
+`release-bundle.test.ts`, is a stale asar from dev-machine packaging and does not
+occur in CI, where the bundle is freshly built); typecheck exit 0;
+`parity-check-v2` PASS 332 ↔ 311; `audit-delegate-exports` 0 problems; the fix
+confirmed against the live container image before merge, and the published
+`sha-b004a10` image digests equal to `edge`.
+
+**Container delivery.** `CONSOLE_IMAGE_TAG` must move to `2.10.96` (or
+`sha-b004a10`) for the fix to reach a deployed console; `2.10.95` is the last
+image built without it. The desktop app was never affected.
+
 ## V2.10.95 — backend-supplied text is localized on the Chinese surfaces
 
 **Scope:** `src/main/safety.ts` (emits `guardId`), `tests/i18n-renderer-keys.test.ts`
