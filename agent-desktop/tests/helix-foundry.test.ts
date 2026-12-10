@@ -550,6 +550,21 @@ describe("pinned identity constants", () => {
   });
 });
 
+describe("joined Foundry release settings", () => {
+  it("keeps the joined Foundry release local-first", () => {
+    const compose = readFileSync(
+      join(__dirname, "..", "..", "compose.stack.yaml"),
+      "utf8",
+    );
+
+    expect(compose).toContain("FOUNDRY_TELEMETRY: ${FOUNDRY_TELEMETRY:-off}");
+    expect(compose).toContain('HELIX_TELEMETRY_LEVEL: "off"');
+    expect(compose).toContain('HELIX_GRPC_ADDR: "127.0.0.1:8089"');
+    expect(compose).not.toContain("GH_TOKEN: ${GH_TOKEN:-}");
+    expect(compose).not.toContain("GITHUB_TOKEN: ${GITHUB_TOKEN:-}");
+  });
+});
+
 describe("compose lifecycle — operator-driven, never destructive", () => {
   // Rule 4 forbids a `fabric-attach` adapter from exposing a lifecycle, so the
   // compose verbs are exercised directly. They are what a future local-spawn

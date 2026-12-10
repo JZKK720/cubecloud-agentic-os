@@ -72,6 +72,8 @@ services:
       HELIX_WFE_ORIGIN: http://pod:8081
       FOUNDRY_ORIGIN: http://localhost:${FOUNDRY_PORT:-3000}
       FOUNDRY_LOCAL_TOKEN_FILE: /secrets/site-token
+      FOUNDRY_TELEMETRY: ${FOUNDRY_TELEMETRY:-off}
+      DO_NOT_TRACK: ${DO_NOT_TRACK:-1}
     volumes: ["secrets:/secrets:ro"]
     ports: ["127.0.0.1:${FOUNDRY_PORT:-3000}:3000"]
     depends_on:
@@ -124,6 +126,10 @@ services:
     environment:
       HELIX_DB_DSN: helix@tcp(mysql:3306)/helix?parseTime=true&multiStatements=true
       HELIX_LOCAL__SECRETS_DIR: /secrets
+      HELIX_LOCAL__SITE_ORIGIN: http://localhost:${FOUNDRY_PORT:-3000}
+      HELIX_LOCAL__MCP_PORT: "8081"
+      HELIX_FOUNDRY__REVIEWS__ADVISE__ENABLED: ${FOUNDRY_REVIEW_ADVICE:-false}
+      HELIX_FOUNDRY__REVIEWS__ADVISE__MONTHLY_USD: ${FOUNDRY_REVIEW_ADVICE_MONTHLY_USD:-10}
       # The operator's AI provider, written once by the desktop from its
       # Models/Providers selection. An empty provider passes none of the
       # other HELIX_FOUNDRY__AI__* (foundry refuses settings without one).
@@ -212,6 +218,7 @@ services:
         -master.volumeSizeLimitMB=1024 -volume.max=0
         -volume.port=8087
     volumes: ["storage:/data", "secrets:/secrets:ro"]
+    stop_grace_period: 1m
     depends_on: *secrets-first
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
