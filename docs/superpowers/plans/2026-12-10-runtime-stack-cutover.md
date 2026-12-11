@@ -799,7 +799,19 @@
 
 **Interfaces:**
 - Consumes: a failure at any E2E gate
-- Produces: the previous source/image/volume generation, restored as one coherent set
+- Produces: the previous runtime image/config/volume generation, restored as one coherent set
+
+The reviewed source branches stay in place during runtime rollback. Reverting the
+118 Agentic OS, 7 Workspace, or 4 Hermes implementation commits is intentionally
+out of scope for a production recovery: the rollback is reproducible through
+gitignored runtime pins, bind overrides, old image digests, and restored volumes,
+and the source remains ready for a corrected redeploy.
+
+At the start of a fresh PowerShell session, establish the backup root:
+
+```powershell
+$BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
+```
 
 - [ ] **Step 1: Roll back Hermes if it alone failed**
 
@@ -808,10 +820,22 @@
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\hermes-agent\.env"
   $oldPin = "ghcr.io/jzkk720/hermes-agent@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
-  $updated = Get-Content $envFile | ForEach-Object {
-    if ($_ -match '^HERMES_FORK_IMAGE=') { "HERMES_FORK_IMAGE=$oldPin" } else { $_ }
+  $text = [IO.File]::ReadAllText($envFile)
+  $matches = [regex]::Matches($text, '(?m)^HERMES_FORK_IMAGE=.*$')
+  if ($matches.Count -ne 1) {
+    throw "Expected exactly one HERMES_FORK_IMAGE line, found $($matches.Count)"
   }
-  Set-Content $envFile $updated -Encoding utf8
+  $text = [regex]::Replace(
+    $text,
+    '(?m)^HERMES_FORK_IMAGE=.*$',
+    "HERMES_FORK_IMAGE=$oldPin",
+    1
+  )
+  [IO.File]::WriteAllText(
+    $envFile,
+    $text,
+    [Text.UTF8Encoding]::new($false)
+  )
   docker compose -f D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml up -d --force-recreate
   ```
 
@@ -819,11 +843,26 @@
 
 - [ ] **Step 2: Roll back Workspace if its E2E failed**
 
-  Revert the exact source-plan commit recorded in Task 1 and recreate the project without deleting volumes:
+  Restore the pre-upgrade runtime pins and all-interface bind in the gitignored
+  Workspace `.env`, then recreate the project without deleting volumes:
 
   ```powershell
-  $commit = Get-Content "$BackupRoot\preflight\workspace-image-pin-commit.txt"
-  git -C D:\users\joeyzh\github-pr\cubecloud-agent revert --no-edit $commit
+  $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
+  $oldValues = [ordered]@{
+    CUBECLOUD_IMAGE_TAG = "v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338"
+    CUBECLOUD_HOST_IMAGE_TAG = "v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c"
+    QWEN3_TTS_TAG = "v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e"
+    QWEN3_ASR_TAG = "v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
+    CUBECLOUD_BIND_ADDRESS = "0.0.0.0"
+  }
+  $remaining = Get-Content $envFile | Where-Object {
+    $_ -notmatch '^(CUBECLOUD_IMAGE_TAG|CUBECLOUD_HOST_IMAGE_TAG|QWEN3_TTS_TAG|QWEN3_ASR_TAG|CUBECLOUD_BIND_ADDRESS)='
+  }
+  $lines = @($remaining)
+  foreach ($entry in $oldValues.GetEnumerator()) {
+    $lines += "$($entry.Key)=$($entry.Value)"
+  }
+  Set-Content $envFile $lines -Encoding utf8
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker
   try {
     docker compose `
@@ -836,7 +875,9 @@
   }
   ```
 
-  Expected: the prior Compose release-tag behavior returns and all `cubecloud-agent-full_*` volumes remain.
+  Expected: the previous bind and release identities return and all
+  `cubecloud-agent-full_*` volumes remain. The upgraded source branch stays in
+  place for a corrected redeploy.
 
 - [ ] **Step 3: Roll back Console before Foundry migration**
 
@@ -854,10 +895,22 @@
 
 - [ ] **Step 4: Roll back a failed Foundry migration**
 
-  Stop the new full project, remove the exact canonical Foundry volumes, recreate the exact legacy volume names, restore the five pre-upgrade archives, and start with `compose.stack.legacy.yaml` plus the old image set.
+  Stop and remove the new full project without deleting volumes, remove the
+  exact canonical Foundry volumes, recreate the exact legacy volume names,
+  restore the five pre-upgrade archives with complete metadata, and start with
+  `compose.stack.legacy.yaml` plus the old image set.
 
   ```powershell
-  docker compose -p cubecloud-stack -f compose.stack.yaml -f compose.observability.yaml stop
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
+  try {
+    npm.cmd run stack:down
+  } finally {
+    Pop-Location
+  }
+  docker ps -a --filter label=com.docker.compose.project=cubecloud-stack --format "{{.Names}}"
+  if (docker ps -a --filter label=com.docker.compose.project=cubecloud-stack --format "{{.Names}}") {
+    throw "cubecloud-stack still has container mount references"
+  }
   docker volume rm `
     cubecloud-foundry_secrets `
     cubecloud-foundry_work `
@@ -878,12 +931,31 @@
   )
   foreach ($volume in $OldVolumes) {
     docker volume create $volume | Out-Null
+    $archive = "$BackupRoot\foundry\$volume.tar.gz"
+    $python = @(
+      'import os',
+      'import pathlib',
+      'import sys',
+      'import tarfile',
+      'archive = pathlib.Path(sys.argv[1])',
+      'root = pathlib.Path(sys.argv[2]).resolve()',
+      'with tarfile.open(archive, "r:gz") as bundle:',
+      '    members = bundle.getmembers()',
+      '    for member in members:',
+      '        candidate = (root / member.name).resolve()',
+      '        if candidate != root and root not in candidate.parents:',
+      '            raise RuntimeError(f"unsafe archive path: {member.name}")',
+      '    bundle.extractall(root, members=members, numeric_owner=True, filter="fully_trusted")',
+      '    for member in sorted(members, key=lambda item: item.name.count("/"), reverse=True):',
+      '        target = root / member.name',
+      '        os.utime(target, (member.mtime, member.mtime), follow_symlinks=not member.issym())'
+    ) -join "`n"
     docker run --rm `
       -v "${volume}:/restore" `
-      -v "$BackupRoot\foundry:/backup:ro" `
-      alpine:3.22 `
-      sh -lc "tar -xzf /backup/$volume.tar.gz -C /restore"
-    if ($LASTEXITCODE -ne 0) { throw "Failed to restore $volume" }
+      -v "${archive}:/backup/restore.tar.gz:ro" `
+      python:3.12-slim `
+      python -c $python /backup/restore.tar.gz /restore
+    if ($LASTEXITCODE -ne 0) { throw "Failed to restore $volume with full metadata" }
   }
   ```
 
