@@ -851,15 +851,31 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   authenticated TLS reverse proxy. If any requirement is not verified, abort
   before changing `.env` or recreating the project. For that exception, set
   `$authenticatedTlsReverseProxyReady` to `$true` only after the proxy has been
-  verified.
+  verified. Remove all process-scoped Compose overrides first so inherited
+  PowerShell values cannot outrank the gitignored `.env`, including a stale
+  inherited `CUBECLOUD_BIND_ADDRESS=0.0.0.0`.
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
+  $composeOverrideNames = @(
+    "CUBECLOUD_BIND_ADDRESS",
+    "CUBECLOUD_AUTH_ENABLED",
+    "CUBECLOUD_LOCAL_SINGLE_USER",
+    "CUBECLOUD_IMAGE_TAG",
+    "CUBECLOUD_HOST_IMAGE_TAG",
+    "QWEN3_TTS_TAG",
+    "QWEN3_ASR_TAG",
+    "HERMES_IMAGE_TAG"
+  )
+  foreach ($name in $composeOverrideNames) {
+    Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+  }
   $oldValues = [ordered]@{
     CUBECLOUD_IMAGE_TAG = "v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338"
     CUBECLOUD_HOST_IMAGE_TAG = "v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c"
     QWEN3_TTS_TAG = "v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e"
     QWEN3_ASR_TAG = "v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
+    HERMES_IMAGE_TAG = "sha-8421742@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
     CUBECLOUD_BIND_ADDRESS = "127.0.0.1"
   }
   $authenticatedTlsReverseProxyReady = $false
@@ -874,7 +890,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     }
   }
   $remaining = Get-Content $envFile | Where-Object {
-    $_ -notmatch '^(CUBECLOUD_IMAGE_TAG|CUBECLOUD_HOST_IMAGE_TAG|QWEN3_TTS_TAG|QWEN3_ASR_TAG|CUBECLOUD_BIND_ADDRESS)='
+    $_ -notmatch '^(CUBECLOUD_IMAGE_TAG|CUBECLOUD_HOST_IMAGE_TAG|QWEN3_TTS_TAG|QWEN3_ASR_TAG|HERMES_IMAGE_TAG|CUBECLOUD_BIND_ADDRESS)='
   }
   $lines = @($remaining)
   foreach ($entry in $oldValues.GetEnumerator()) {
@@ -883,6 +899,40 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   Set-Content $envFile $lines -Encoding utf8
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker
   try {
+    $effectiveComposeJson = docker compose `
+      -f docker-compose.quickstart.yaml `
+      -f docker-compose.override.yml `
+      -f docker-compose.asr.yml `
+      config --format json
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to render the effective Workspace Compose configuration"
+    }
+    $effectiveCompose = $effectiveComposeJson | ConvertFrom-Json
+    $effectiveServer = $effectiveCompose.services.'cubecloud-agent-server'
+    $effectivePorts = @($effectiveServer.ports)
+    if (-not $effectiveServer -or $effectivePorts.Count -eq 0) {
+      throw "Abort: effective Workspace server ports are missing"
+    }
+    $nonLoopbackPorts = @(
+      $effectivePorts | Where-Object {
+        $_.host_ip -notin @("127.0.0.1", "::1")
+      }
+    )
+    $effectiveLoopback = $nonLoopbackPorts.Count -eq 0
+    $effectiveAuthEnabled = (
+      [string]$effectiveServer.environment.CUBECLOUD_AUTH_ENABLED -eq "1"
+    )
+    $effectiveLocalSingleUserDisabled = (
+      [string]$effectiveServer.environment.CUBECLOUD_LOCAL_SINGLE_USER -eq "0"
+    )
+    $authenticatedPublicRollback = (
+      $effectiveAuthEnabled -and
+      $effectiveLocalSingleUserDisabled -and
+      $authenticatedTlsReverseProxyReady
+    )
+    if (-not ($effectiveLoopback -or $authenticatedPublicRollback)) {
+      throw "Abort: effective Workspace rollback must bind to loopback or use enabled auth, disabled local-single-user mode, and a verified authenticated TLS proxy"
+    }
     docker compose `
       -f docker-compose.quickstart.yaml `
       -f docker-compose.override.yml `
@@ -893,7 +943,10 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   }
   ```
 
-  Expected: the previous bind and release identities return and all
+  Expected: process overrides are removed before `.env` is evaluated, the
+  effective Compose server publishes only loopback ports (or the explicit,
+  authenticated TLS-proxy exception is verified), the previous bind and
+  release identities return, and all
   `cubecloud-agent-full_*` volumes remain. The upgraded source branch stays in
   place for a corrected redeploy.
 
