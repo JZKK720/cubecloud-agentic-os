@@ -202,3 +202,42 @@ those validations are absent.
 - `git diff --check`: passed.
 - No Docker, Compose, container, image, volume, `.env`, or other
   live-environment operation was performed.
+
+## Final Task 1 Console and legacy Foundry findings resolved
+
+- Console rollback now discovers every variable interpolated by
+  `compose.console.yaml` and `compose.observability.yaml`, clears those values
+  and every process-scoped `COMPOSE_*` selector before evaluation and `up`,
+  and writes a user-only `$BackupRoot\console-rollback.env` from an allowlist.
+  The file carries the exact local old image/tag, `pull=never`, shared Hermes
+  profile, loopback Console/observability values, runtime/workspace URLs, and
+  the private `HERMES_API_SERVER_KEY` read from Hermes `data\.env`; it never
+  carries a kernel token.
+- Console rollback renders captured JSON with the explicit `cc` project and
+  private env file. It validates the exact tagged old image digest, local-only
+  pull policy, loopback ports, trusted URLs/origin, shared profile bind, and
+  private gateway key before recreation.
+- Foundry rollback now applies a runtime-only override outside Git to the saved
+  legacy Compose file. The override restores the missing loopback `18081`
+  publication and Console runtime/key wiring while forcing every legacy service
+  to use local images only. It never changes a reviewed source branch.
+- The private `$BackupRoot\foundry-rollback.env` contains the same trusted
+  Console values plus `FOUNDRY_PORT=3900` and `CONSOLE_PORT=6770`. The effective
+  JSON gate requires the exact old Console/Foundry images, `cubecloud-stack`
+  project, `6770`/`3900`/`18081`/`8333` loopback tuples, shared profile,
+  private gateway key, empty Foundry key environment, exact restored legacy
+  volume names, and an allowlisted secret-mount/image map before `up`.
+- Source reversion remains out of scope: both rollback paths alter only local
+  runtime state, private backup artifacts, image tags, and container
+  configuration.
+
+### Console and Foundry rollback checks
+
+- Static PowerShell parsing: passed; all 45 dedented blocks parsed and
+  compiled with 0 errors.
+- `node scripts/check-mojibake.cjs`: passed; 1406 files scanned and 0 new
+  mojibake files.
+- Secret-pattern scan: passed; 0 common credential patterns in added lines.
+- `git diff --check`: passed.
+- No Docker, Compose, container, image, volume, `.env`, secret-file, or other
+  live-environment operation was performed.

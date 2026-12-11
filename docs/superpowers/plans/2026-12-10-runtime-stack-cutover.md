@@ -1299,17 +1299,360 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 
 - [ ] **Step 3: Roll back Console before Foundry migration**
 
-  If the failure occurs before full mode migrates Foundry:
+  If the failure occurs before full mode migrates Foundry, clear every
+  process-scoped variable interpolated by the core and observability Compose
+  files plus every `COMPOSE_*` selector. Build a private rollback env file from
+  exact trusted values instead of inheriting the production `.env` or the
+  operator shell. The env file deliberately omits `CONSOLE_KERNEL_TOKEN`, so
+  rollback does not persist the console's kernel bearer token. Render and
+  validate the full effective configuration before recreation:
 
   ```powershell
-  docker image tag sha256:d6a1a0260f09657da1067d60f43707142bed012607fad6c22b3edaa155cfbf90 cubecloud-console-backend:rollback-pre-2026-12-10
-  $env:CONSOLE_IMAGE = "cubecloud-console-backend"
-  $env:CONSOLE_IMAGE_TAG = "rollback-pre-2026-12-10"
-  $env:CONSOLE_PULL = "never"
-  npm.cmd run stack:core
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
+  try {
+    $composeFiles = @(
+      (Join-Path (Get-Location) "compose.console.yaml")
+      (Join-Path (Get-Location) "compose.observability.yaml")
+    )
+    $composeEnvironmentNames = @(
+      foreach ($composeFile in $composeFiles) {
+        if (-not (Test-Path -LiteralPath $composeFile -PathType Leaf)) {
+          throw "Missing Console rollback Compose file: $composeFile"
+        }
+        $composeText = [IO.File]::ReadAllText($composeFile)
+        foreach ($match in [regex]::Matches(
+          $composeText,
+          '\$\{([A-Za-z_][A-Za-z0-9_]*)'
+        )) {
+          $match.Groups[1].Value
+        }
+      }
+    ) | Sort-Object -Unique
+    $requiredComposeEnvironmentNames = @(
+      "CONSOLE_IMAGE"
+      "CONSOLE_IMAGE_TAG"
+      "CONSOLE_PULL"
+      "CONSOLE_HERMES_HOME"
+      "CONSOLE_PORT"
+      "CONSOLE_PUBLIC_ORIGIN"
+      "CONSOLE_RUNTIME_BASE_URL"
+      "CONSOLE_WORKSPACE_URL"
+      "HERMES_API_SERVER_KEY"
+      "CONSOLE_KERNEL_TOKEN"
+    )
+    $missingComposeEnvironmentNames = @(
+      $requiredComposeEnvironmentNames | Where-Object {
+        $composeEnvironmentNames -notcontains $_
+      }
+    )
+    if ($missingComposeEnvironmentNames.Count -ne 0) {
+      throw "Console rollback Compose no longer exposes every required override: $($missingComposeEnvironmentNames -join ', ')"
+    }
+    function Clear-ConsoleRollbackOverrides {
+      $overrideNames = @(
+        $composeEnvironmentNames
+        ([Environment]::GetEnvironmentVariables("Process").Keys |
+          Where-Object { $_ -like "COMPOSE_*" })
+      ) | Sort-Object -Unique
+      foreach ($name in $overrideNames) {
+        [Environment]::SetEnvironmentVariable($name, $null, "Process")
+      }
+    }
+    Clear-ConsoleRollbackOverrides
+
+    $oldConsoleDigest =
+      "sha256:d6a1a0260f09657da1067d60f43707142bed012607fad6c22b3edaa155cfbf90"
+    $oldConsoleImage = "cubecloud-console-backend:rollback-pre-2026-12-10"
+    docker image tag $oldConsoleDigest $oldConsoleImage
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to tag the exact old console image"
+    }
+    $taggedOldConsoleDigest = @(
+      docker image inspect $oldConsoleImage --format "{{.Id}}"
+    )
+    if (
+      $LASTEXITCODE -ne 0 -or
+      $taggedOldConsoleDigest.Count -ne 1 -or
+      [string]$taggedOldConsoleDigest[0] -cne $oldConsoleDigest
+    ) {
+      throw "Abort: the rollback console tag does not resolve to the exact old image digest"
+    }
+
+    $trustedHermesEnvFile =
+      "D:\users\joeyzh\github-pr\hermes-agent\data\.env"
+    $trustedApiServerKeyLines = @(
+      Get-Content -LiteralPath $trustedHermesEnvFile | Where-Object {
+        $_.StartsWith("API_SERVER_KEY=", [StringComparison]::Ordinal)
+      }
+    )
+    if ($trustedApiServerKeyLines.Count -ne 1) {
+      throw "Expected exactly one trusted Hermes API_SERVER_KEY line, found $($trustedApiServerKeyLines.Count)"
+    }
+    $trustedApiServerKey = $trustedApiServerKeyLines[0].Substring(
+      "API_SERVER_KEY=".Length
+    )
+    if ([string]::IsNullOrWhiteSpace($trustedApiServerKey)) {
+      throw "The trusted Hermes API server key is empty"
+    }
+
+    $consoleRollbackEnv = Join-Path $BackupRoot "console-rollback.env"
+    $rollbackValues = [ordered]@{
+      CONSOLE_IMAGE = "cubecloud-console-backend"
+      CONSOLE_IMAGE_TAG = "rollback-pre-2026-12-10"
+      CONSOLE_PULL = "never"
+      CONSOLE_HERMES_HOME = "D:\users\joeyzh\github-pr\hermes-agent\data"
+      CONSOLE_PORT = "6770"
+      CONSOLE_PUBLIC_ORIGIN = "http://127.0.0.1:6770"
+      CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642"
+      CONSOLE_WORKSPACE_URL = "http://host.docker.internal:6767"
+      HERMES_API_SERVER_KEY = $trustedApiServerKey
+    }
+    $rollbackLines = @(
+      foreach ($entry in $rollbackValues.GetEnumerator()) {
+        "$($entry.Key)=$($entry.Value)"
+      }
+    )
+    New-Item -ItemType Directory -Force $BackupRoot | Out-Null
+    if (Test-Path -LiteralPath $consoleRollbackEnv) {
+      Remove-Item -LiteralPath $consoleRollbackEnv -Force
+    }
+    New-Item -ItemType File -Path $consoleRollbackEnv | Out-Null
+    $identity =
+      [Security.Principal.WindowsIdentity]::GetCurrent()
+    $owner = [Security.Principal.NTAccount]::new($identity.Name)
+    $rollbackAcl = Get-Acl -LiteralPath $consoleRollbackEnv
+    $rollbackAcl.SetAccessRuleProtection($true, $false)
+    $rollbackAcl.SetOwner($owner)
+    $rollbackAcl.AddAccessRule(
+      [Security.AccessControl.FileSystemAccessRule]::new(
+        $owner,
+        [Security.AccessControl.FileSystemRights]::FullControl,
+        [Security.AccessControl.AccessControlType]::Allow
+      )
+    )
+    Set-Acl -LiteralPath $consoleRollbackEnv -AclObject $rollbackAcl
+    [IO.File]::WriteAllLines(
+      $consoleRollbackEnv,
+      $rollbackLines,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $rollbackEnvironmentNames = @(
+      $rollbackLines | ForEach-Object {
+        $_.Substring(0, $_.IndexOf("="))
+      }
+    )
+    $rollbackEnvironmentDifference = @(
+      Compare-Object `
+        (@($rollbackValues.Keys) | Sort-Object) `
+        ($rollbackEnvironmentNames | Sort-Object)
+    )
+    if (
+      $rollbackEnvironmentDifference.Count -ne 0 -or
+      $rollbackEnvironmentNames -contains "CONSOLE_KERNEL_TOKEN"
+    ) {
+      throw "Abort: console-rollback.env contains values outside the trusted rollback allowlist"
+    }
+
+    function Get-EffectiveComposeService {
+      param(
+        [object]$Compose,
+        [string]$ServiceName
+      )
+      $serviceProperty =
+        $Compose.services.PSObject.Properties[$ServiceName]
+      if (-not $serviceProperty -or -not $serviceProperty.Value) {
+        throw "Abort: effective Console rollback service $ServiceName is missing"
+      }
+      return $serviceProperty.Value
+    }
+    function Get-EffectiveComposeEnvironment {
+      param(
+        [object]$Service,
+        [string]$ServiceName,
+        [string]$Name
+      )
+      $environmentProperty =
+        $Service.environment.PSObject.Properties[$Name]
+      if (-not $environmentProperty) {
+        throw "Abort: effective Console rollback service $ServiceName is missing environment $Name"
+      }
+      return [string]$environmentProperty.Value
+    }
+    function Assert-EffectiveComposePort {
+      param(
+        [object]$Service,
+        [string]$ServiceName,
+        [string]$HostIp,
+        [string]$Published,
+        [string]$Target
+      )
+      $ports = @($Service.ports)
+      if ($ports.Count -ne 1) {
+        throw "Abort: effective Console rollback service $ServiceName must publish exactly one port"
+      }
+      $port = $ports[0]
+      if (
+        [string]$port.host_ip -cne $HostIp -or
+        [string]$port.published -cne $Published -or
+        [string]$port.target -cne $Target
+      ) {
+        throw "Abort: effective Console rollback service $ServiceName has the wrong published port"
+      }
+    }
+
+    Clear-ConsoleRollbackOverrides
+    $effectiveComposeJson = docker compose `
+      -p cc `
+      --env-file $consoleRollbackEnv `
+      -f compose.console.yaml `
+      -f compose.observability.yaml `
+      config --format json
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to render the effective Console rollback configuration"
+    }
+    $effectiveCompose = (
+      $effectiveComposeJson -join [Environment]::NewLine
+    ) | ConvertFrom-Json
+    if ([string]$effectiveCompose.name -cne "cc") {
+      throw "Abort: effective Console rollback project must be cc"
+    }
+    $consoleService = Get-EffectiveComposeService `
+      -Compose $effectiveCompose `
+      -ServiceName "console-backend"
+    $lokiService = Get-EffectiveComposeService `
+      -Compose $effectiveCompose `
+      -ServiceName "loki"
+    $vectorService = Get-EffectiveComposeService `
+      -Compose $effectiveCompose `
+      -ServiceName "vector"
+    if (
+      [string]$consoleService.image -cne $oldConsoleImage -or
+      [string]$consoleService.pull_policy -cne "never"
+    ) {
+      throw "Abort: effective Console rollback must use the exact local old image with pull disabled"
+    }
+    Assert-EffectiveComposePort `
+      -Service $consoleService `
+      -ServiceName "console-backend" `
+      -HostIp "127.0.0.1" `
+      -Published "6770" `
+      -Target "6770"
+    Assert-EffectiveComposePort `
+      -Service $lokiService `
+      -ServiceName "loki" `
+      -HostIp "127.0.0.1" `
+      -Published "3100" `
+      -Target "3100"
+    Assert-EffectiveComposePort `
+      -Service $vectorService `
+      -ServiceName "vector" `
+      -HostIp "127.0.0.1" `
+      -Published "9598" `
+      -Target "9598"
+    $expectedConsoleEnvironment = [ordered]@{
+      CUBECLOUD_AGENT_URL = "http://host.docker.internal:6767"
+      CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642"
+      CONSOLE_PUBLIC_ORIGIN = "http://127.0.0.1:6770"
+      HERMES_HOME = "/data/hermes"
+      HERMES_API_SERVER_KEY = $trustedApiServerKey
+    }
+    foreach ($entry in $expectedConsoleEnvironment.GetEnumerator()) {
+      $actualValue = Get-EffectiveComposeEnvironment `
+        -Service $consoleService `
+        -ServiceName "console-backend" `
+        -Name ([string]$entry.Key)
+      if ($actualValue -cne [string]$entry.Value) {
+        throw "Abort: effective Console rollback environment $($entry.Key) is not the trusted value"
+      }
+    }
+    $effectiveKernelToken = Get-EffectiveComposeEnvironment `
+      -Service $consoleService `
+      -ServiceName "console-backend" `
+      -Name "CONSOLE_KERNEL_TOKEN"
+    if (-not [string]::IsNullOrEmpty($effectiveKernelToken)) {
+      throw "Abort: Console rollback must not persist a kernel token"
+    }
+    $hermesMounts = @(
+      $consoleService.volumes | Where-Object {
+        [string]$_.target -eq "/data/hermes"
+      }
+    )
+    if (
+      $hermesMounts.Count -ne 1 -or
+      [string]$hermesMounts[0].type -cne "bind"
+    ) {
+      throw "Abort: Console rollback must have one shared Hermes bind mount"
+    }
+    $effectiveHermesHome =
+      [IO.Path]::GetFullPath([string]$hermesMounts[0].source).TrimEnd(
+        [char[]]@("\", "/")
+      )
+    $trustedHermesHome =
+      [IO.Path]::GetFullPath(
+        [string]$rollbackValues.CONSOLE_HERMES_HOME
+      ).TrimEnd([char[]]@("\", "/"))
+    if ($effectiveHermesHome -ine $trustedHermesHome) {
+      throw "Abort: Console rollback does not use the shared Hermes home"
+    }
+
+    Remove-Variable `
+      trustedApiServerKey, `
+      trustedApiServerKeyLines, `
+      rollbackValues, `
+      rollbackLines, `
+      expectedConsoleEnvironment, `
+      effectiveComposeJson, `
+      effectiveCompose, `
+      consoleService, `
+      actualValue, `
+      entry `
+      -ErrorAction SilentlyContinue
+    Clear-ConsoleRollbackOverrides
+    $taggedOldConsoleDigest = @(
+      docker image inspect $oldConsoleImage --format "{{.Id}}"
+    )
+    if (
+      $LASTEXITCODE -ne 0 -or
+      $taggedOldConsoleDigest.Count -ne 1 -or
+      [string]$taggedOldConsoleDigest[0] -cne $oldConsoleDigest
+    ) {
+      throw "Abort: the exact old Console image changed after effective-config validation"
+    }
+    docker compose `
+      -p cc `
+      --env-file $consoleRollbackEnv `
+      -f compose.console.yaml `
+      -f compose.observability.yaml `
+      up -d --force-recreate
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to recreate the Console rollback project"
+    }
+  } finally {
+    Remove-Variable `
+      trustedApiServerKey, `
+      trustedApiServerKeyLines, `
+      rollbackValues, `
+      rollbackLines, `
+      expectedConsoleEnvironment, `
+      effectiveComposeJson, `
+      effectiveCompose, `
+      consoleService, `
+      actualValue, `
+      entry `
+      -ErrorAction SilentlyContinue
+    Pop-Location
+  }
   ```
 
-  If full mode has already started the forward-only migration, do not use this console-only rollback; execute Step 4.
+  Expected: the private env contains only the trusted allowlisted rollback
+  values and no kernel token; Compose renders project `cc`; the tagged local
+  image resolves to the exact old `d6a1a0260f09` image both before and after the
+  JSON gate; Console, Loki, and Vector publish only loopback
+  `6770`/`3100`/`9598`; the runtime, workspace, and public-origin URLs are exact;
+  `/data/hermes` is the shared Hermes bind mount; and the effective gateway key
+  privately matches the trusted Hermes `data\.env` value. If full mode has
+  already started the forward-only migration, do not use this console-only
+  rollback; execute Step 4.
 
 - [ ] **Step 4: Roll back a failed Foundry migration**
 
@@ -1449,21 +1792,565 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   }
   ```
 
-  Then start the exact old Compose definition:
+  The saved legacy Compose file predates the joined runtime-key wiring and the
+  loopback `18081` API publication. Create a runtime-only, no-secret override
+  beside the private rollback env file to restore those two runtime controls and
+  force every legacy image to use the already-present local copy. Clear all
+  process values consumed by the legacy Compose file and override, plus every
+  `COMPOSE_*` selector, before writing the allowlisted env and before either
+  Compose phase. Render and validate the complete legacy identity before `up`;
+  the override does not replace source or any upgraded implementation:
 
   ```powershell
-  docker compose -p cubecloud-stack `
-    -f D:\backups\cubecloud-runtime\2026-12-10-pre-sync\compose.stack.legacy.yaml `
-    up -d
+  Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
+  try {
+    $repoRoot = (Get-Location).Path
+    $legacyComposeFile =
+      "D:\backups\cubecloud-runtime\2026-12-10-pre-sync\compose.stack.legacy.yaml"
+    $foundryRollbackOverride =
+      Join-Path $BackupRoot "foundry-rollback.override.yaml"
+    $foundryRollbackEnv =
+      Join-Path $BackupRoot "foundry-rollback.env"
+    if (-not (Test-Path -LiteralPath $legacyComposeFile -PathType Leaf)) {
+      throw "Missing saved legacy Foundry Compose definition"
+    }
+    New-Item -ItemType Directory -Force $BackupRoot | Out-Null
+    $foundryRollbackOverrideText = @'
+services:
+  init-secrets:
+    pull_policy: never
+  site:
+    pull_policy: never
+  pod:
+    pull_policy: never
+    ports:
+      - "127.0.0.1:18081:8081"
+  foundry:
+    pull_policy: never
+  ontology-agent:
+    pull_policy: never
+  storage:
+    pull_policy: never
+  mysql:
+    pull_policy: never
+  helix:
+    pull_policy: never
+  console-backend:
+    pull_policy: ${CONSOLE_PULL:?trusted rollback pull policy is required}
+    environment:
+      CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:?trusted console origin is required}
+      CONSOLE_RUNTIME_BASE_URL: ${CONSOLE_RUNTIME_BASE_URL:?trusted runtime URL is required}
+      HERMES_API_SERVER_KEY: ${HERMES_API_SERVER_KEY:?trusted gateway key is required}
+'@
+    [IO.File]::WriteAllText(
+      $foundryRollbackOverride,
+      $foundryRollbackOverrideText,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $composeFiles = @(
+      $legacyComposeFile
+      $foundryRollbackOverride
+    )
+    $composeEnvironmentNames = @(
+      foreach ($composeFile in $composeFiles) {
+        if (-not (Test-Path -LiteralPath $composeFile -PathType Leaf)) {
+          throw "Missing Foundry rollback Compose file: $composeFile"
+        }
+        $composeText = [IO.File]::ReadAllText($composeFile)
+        foreach ($match in [regex]::Matches(
+          $composeText,
+          '\$\{([A-Za-z_][A-Za-z0-9_]*)'
+        )) {
+          $match.Groups[1].Value
+        }
+      }
+    ) | Sort-Object -Unique
+    $requiredComposeEnvironmentNames = @(
+      "CONSOLE_IMAGE"
+      "CONSOLE_IMAGE_TAG"
+      "CONSOLE_PULL"
+      "CONSOLE_HERMES_HOME"
+      "CONSOLE_PORT"
+      "CONSOLE_PUBLIC_ORIGIN"
+      "CONSOLE_RUNTIME_BASE_URL"
+      "CONSOLE_WORKSPACE_URL"
+      "HERMES_API_SERVER_KEY"
+      "CONSOLE_KERNEL_TOKEN"
+      "FOUNDRY_PORT"
+      "FOUNDRY_LOCAL_TOKEN"
+      "FOUNDRY_S3_SECRET"
+      "FOUNDRY_MYSQL_PASSWORD"
+      "FOUNDRY_CONNECTOR_KEY"
+    )
+    $missingComposeEnvironmentNames = @(
+      $requiredComposeEnvironmentNames | Where-Object {
+        $composeEnvironmentNames -notcontains $_
+      }
+    )
+    if ($missingComposeEnvironmentNames.Count -ne 0) {
+      throw "Legacy Foundry rollback Compose no longer exposes every required override: $($missingComposeEnvironmentNames -join ', ')"
+    }
+    function Clear-FoundryRollbackOverrides {
+      $overrideNames = @(
+        $composeEnvironmentNames
+        ([Environment]::GetEnvironmentVariables("Process").Keys |
+          Where-Object { $_ -like "COMPOSE_*" })
+      ) | Sort-Object -Unique
+      foreach ($name in $overrideNames) {
+        [Environment]::SetEnvironmentVariable($name, $null, "Process")
+      }
+    }
+    Clear-FoundryRollbackOverrides
+
+    $oldConsoleDigest =
+      "sha256:d6a1a0260f09657da1067d60f43707142bed012607fad6c22b3edaa155cfbf90"
+    $oldConsoleImage = "cubecloud-console-backend:rollback-pre-2026-12-10"
+    docker image tag $oldConsoleDigest $oldConsoleImage
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to tag the exact old Console image"
+    }
+    $taggedOldConsoleDigest = @(
+      docker image inspect $oldConsoleImage --format "{{.Id}}"
+    )
+    if (
+      $LASTEXITCODE -ne 0 -or
+      $taggedOldConsoleDigest.Count -ne 1 -or
+      [string]$taggedOldConsoleDigest[0] -cne $oldConsoleDigest
+    ) {
+      throw "Abort: the Foundry rollback Console tag does not resolve to the exact old image digest"
+    }
+
+    $trustedHermesEnvFile =
+      "D:\users\joeyzh\github-pr\hermes-agent\data\.env"
+    $trustedApiServerKeyLines = @(
+      Get-Content -LiteralPath $trustedHermesEnvFile | Where-Object {
+        $_.StartsWith("API_SERVER_KEY=", [StringComparison]::Ordinal)
+      }
+    )
+    if ($trustedApiServerKeyLines.Count -ne 1) {
+      throw "Expected exactly one trusted Hermes API_SERVER_KEY line, found $($trustedApiServerKeyLines.Count)"
+    }
+    $trustedApiServerKey = $trustedApiServerKeyLines[0].Substring(
+      "API_SERVER_KEY=".Length
+    )
+    if ([string]::IsNullOrWhiteSpace($trustedApiServerKey)) {
+      throw "The trusted Hermes API server key is empty"
+    }
+
+    $rollbackValues = [ordered]@{
+      CONSOLE_IMAGE = "cubecloud-console-backend"
+      CONSOLE_IMAGE_TAG = "rollback-pre-2026-12-10"
+      CONSOLE_PULL = "never"
+      CONSOLE_HERMES_HOME = "D:\users\joeyzh\github-pr\hermes-agent\data"
+      CONSOLE_PORT = "6770"
+      CONSOLE_PUBLIC_ORIGIN = "http://127.0.0.1:6770"
+      CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642"
+      CONSOLE_WORKSPACE_URL = "http://host.docker.internal:6767"
+      HERMES_API_SERVER_KEY = $trustedApiServerKey
+      FOUNDRY_PORT = "3900"
+    }
+    $rollbackLines = @(
+      foreach ($entry in $rollbackValues.GetEnumerator()) {
+        "$($entry.Key)=$($entry.Value)"
+      }
+    )
+    if (Test-Path -LiteralPath $foundryRollbackEnv) {
+      Remove-Item -LiteralPath $foundryRollbackEnv -Force
+    }
+    New-Item -ItemType File -Path $foundryRollbackEnv | Out-Null
+    $identity =
+      [Security.Principal.WindowsIdentity]::GetCurrent()
+    $owner = [Security.Principal.NTAccount]::new($identity.Name)
+    $rollbackAcl = Get-Acl -LiteralPath $foundryRollbackEnv
+    $rollbackAcl.SetAccessRuleProtection($true, $false)
+    $rollbackAcl.SetOwner($owner)
+    $rollbackAcl.AddAccessRule(
+      [Security.AccessControl.FileSystemAccessRule]::new(
+        $owner,
+        [Security.AccessControl.FileSystemRights]::FullControl,
+        [Security.AccessControl.AccessControlType]::Allow
+      )
+    )
+    Set-Acl -LiteralPath $foundryRollbackEnv -AclObject $rollbackAcl
+    [IO.File]::WriteAllLines(
+      $foundryRollbackEnv,
+      $rollbackLines,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $rollbackEnvironmentNames = @(
+      $rollbackLines | ForEach-Object {
+        $_.Substring(0, $_.IndexOf("="))
+      }
+    )
+    $rollbackEnvironmentDifference = @(
+      Compare-Object `
+        (@($rollbackValues.Keys) | Sort-Object) `
+        ($rollbackEnvironmentNames | Sort-Object)
+    )
+    if (
+      $rollbackEnvironmentDifference.Count -ne 0 -or
+      $rollbackEnvironmentNames -contains "CONSOLE_KERNEL_TOKEN"
+    ) {
+      throw "Abort: foundry-rollback.env contains values outside the trusted rollback allowlist"
+    }
+
+    function Get-EffectiveComposeService {
+      param(
+        [object]$Compose,
+        [string]$ServiceName
+      )
+      $serviceProperty =
+        $Compose.services.PSObject.Properties[$ServiceName]
+      if (-not $serviceProperty -or -not $serviceProperty.Value) {
+        throw "Abort: effective Foundry rollback service $ServiceName is missing"
+      }
+      return $serviceProperty.Value
+    }
+    function Get-EffectiveComposeEnvironment {
+      param(
+        [object]$Service,
+        [string]$ServiceName,
+        [string]$Name
+      )
+      $environmentProperty =
+        $Service.environment.PSObject.Properties[$Name]
+      if (-not $environmentProperty) {
+        throw "Abort: effective Foundry rollback service $ServiceName is missing environment $Name"
+      }
+      return [string]$environmentProperty.Value
+    }
+
+    Clear-FoundryRollbackOverrides
+    $effectiveComposeJson = docker compose `
+      -p cubecloud-stack `
+      --project-directory $repoRoot `
+      --env-file $foundryRollbackEnv `
+      -f $legacyComposeFile `
+      -f $foundryRollbackOverride `
+      config --format json
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to render the effective Foundry rollback configuration"
+    }
+    $effectiveCompose = (
+      $effectiveComposeJson -join [Environment]::NewLine
+    ) | ConvertFrom-Json
+    if ([string]$effectiveCompose.name -cne "cubecloud-stack") {
+      throw "Abort: effective Foundry rollback project must be cubecloud-stack"
+    }
+
+    $oldFoundryImage =
+      "ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3"
+    $expectedImages = @{
+      "init-secrets" = $oldFoundryImage
+      "site" = "ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a"
+      "pod" = "registry.k8s.io/pause:3.10"
+      "foundry" = $oldFoundryImage
+      "ontology-agent" = "ghcr.io/helixdb/ontology-agent:0.1.0@sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a"
+      "storage" = "chrislusf/seaweedfs:4.47"
+      "mysql" = "mysql:8.0"
+      "helix" = "ghcr.io/helixdb/helixdb:v0.0.12@sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d"
+      "console-backend" = $oldConsoleImage
+    }
+    foreach ($serviceName in $expectedImages.Keys) {
+      $service = Get-EffectiveComposeService `
+        -Compose $effectiveCompose `
+        -ServiceName $serviceName
+      if (
+        [string]$service.image -cne [string]$expectedImages[$serviceName] -or
+        [string]$service.pull_policy -cne "never"
+      ) {
+        throw "Abort: effective Foundry rollback service $serviceName has a substituted image or pull policy"
+      }
+    }
+
+    $siteService = Get-EffectiveComposeService `
+      -Compose $effectiveCompose `
+      -ServiceName "site"
+    $podService = Get-EffectiveComposeService `
+      -Compose $effectiveCompose `
+      -ServiceName "pod"
+    $consoleService = Get-EffectiveComposeService `
+      -Compose $effectiveCompose `
+      -ServiceName "console-backend"
+    $sitePorts = @(
+      $siteService.ports | ForEach-Object {
+        "$($_.host_ip):$($_.published):$($_.target)"
+      }
+    )
+    if (
+      $sitePorts.Count -ne 1 -or
+      $sitePorts[0] -cne "127.0.0.1:3900:3000"
+    ) {
+      throw "Abort: effective Foundry rollback site port is not loopback 3900"
+    }
+    $podPorts = @(
+      $podService.ports | ForEach-Object {
+        "$($_.host_ip):$($_.published):$($_.target)"
+      }
+    ) | Sort-Object
+    $expectedPodPorts = @(
+      "127.0.0.1:18081:8081"
+      "127.0.0.1:6770:6770"
+      "127.0.0.1:8333:8333"
+    ) | Sort-Object
+    $podPortDifference = @(
+      Compare-Object $expectedPodPorts $podPorts
+    )
+    if ($podPortDifference.Count -ne 0) {
+      throw "Abort: effective Foundry rollback pod ports are not exactly loopback 6770/18081/8333"
+    }
+    $servicesPublishingPorts = @(
+      $effectiveCompose.services.PSObject.Properties | Where-Object {
+        @($_.Value.ports).Count -ne 0
+      } | ForEach-Object Name
+    ) | Sort-Object
+    $publishedServiceDifference = @(
+      Compare-Object @("pod", "site") $servicesPublishingPorts
+    )
+    if ($publishedServiceDifference.Count -ne 0) {
+      throw "Abort: effective Foundry rollback exposes ports from an unexpected service"
+    }
+
+    $expectedConsoleEnvironment = [ordered]@{
+      CUBECLOUD_AGENT_URL = "http://host.docker.internal:6767"
+      CONSOLE_RUNTIME_BASE_URL = "http://host.docker.internal:8642"
+      CONSOLE_PUBLIC_ORIGIN = "http://127.0.0.1:6770"
+      HERMES_HOME = "/data/hermes"
+      HERMES_API_SERVER_KEY = $trustedApiServerKey
+      FOUNDRY_TOKEN_FILE = "/secrets-foundry/site-token"
+    }
+    foreach ($entry in $expectedConsoleEnvironment.GetEnumerator()) {
+      $actualValue = Get-EffectiveComposeEnvironment `
+        -Service $consoleService `
+        -ServiceName "console-backend" `
+        -Name ([string]$entry.Key)
+      if ($actualValue -cne [string]$entry.Value) {
+        throw "Abort: effective Foundry rollback Console environment $($entry.Key) is not the trusted value"
+      }
+    }
+    $effectiveKernelToken = Get-EffectiveComposeEnvironment `
+      -Service $consoleService `
+      -ServiceName "console-backend" `
+      -Name "CONSOLE_KERNEL_TOKEN"
+    if (-not [string]::IsNullOrEmpty($effectiveKernelToken)) {
+      throw "Abort: Foundry rollback must not persist a Console kernel token"
+    }
+    foreach ($serviceProperty in
+      $effectiveCompose.services.PSObject.Properties) {
+      $gatewayKeyProperty =
+        $serviceProperty.Value.environment.PSObject.Properties["HERMES_API_SERVER_KEY"]
+      if (
+        $serviceProperty.Name -cne "console-backend" -and
+        $gatewayKeyProperty -and
+        -not [string]::IsNullOrEmpty([string]$gatewayKeyProperty.Value)
+      ) {
+        throw "Abort: a non-Console service receives the private Hermes gateway key"
+      }
+    }
+    $privateFoundryEnvironmentNames = @(
+      "FOUNDRY_LOCAL_TOKEN"
+      "FOUNDRY_S3_SECRET"
+      "FOUNDRY_MYSQL_PASSWORD"
+      "FOUNDRY_CONNECTOR_KEY"
+    )
+    foreach ($serviceProperty in
+      $effectiveCompose.services.PSObject.Properties) {
+      foreach ($environmentName in $privateFoundryEnvironmentNames) {
+        $environmentProperty =
+          $serviceProperty.Value.environment.PSObject.Properties[$environmentName]
+        if (
+          $environmentProperty -and
+          -not [string]::IsNullOrEmpty([string]$environmentProperty.Value)
+        ) {
+          throw "Abort: private Foundry key $environmentName leaked into Compose environment for $($serviceProperty.Name)"
+        }
+      }
+    }
+
+    $hermesMounts = @(
+      $consoleService.volumes | Where-Object {
+        [string]$_.target -eq "/data/hermes"
+      }
+    )
+    if (
+      $hermesMounts.Count -ne 1 -or
+      [string]$hermesMounts[0].type -cne "bind"
+    ) {
+      throw "Abort: Foundry rollback must have one shared Hermes bind mount"
+    }
+    $effectiveHermesHome =
+      [IO.Path]::GetFullPath([string]$hermesMounts[0].source).TrimEnd(
+        [char[]]@("\", "/")
+      )
+    $trustedHermesHome =
+      [IO.Path]::GetFullPath(
+        [string]$rollbackValues.CONSOLE_HERMES_HOME
+      ).TrimEnd([char[]]@("\", "/"))
+    if ($effectiveHermesHome -ine $trustedHermesHome) {
+      throw "Abort: Foundry rollback does not use the shared Hermes home"
+    }
+
+    $expectedLegacyVolumes = @{
+      secrets = "cubecloud-stack_secrets"
+      work = "cubecloud-stack_work"
+      storage = "cubecloud-stack_storage"
+      mysql = "cubecloud-stack_mysql"
+      helix = "cubecloud-stack_helix"
+    }
+    foreach ($volumeName in $expectedLegacyVolumes.Keys) {
+      $volumeProperty =
+        $effectiveCompose.volumes.PSObject.Properties[$volumeName]
+      if (
+        -not $volumeProperty -or
+        [string]$volumeProperty.Value.name -cne
+          [string]$expectedLegacyVolumes[$volumeName]
+      ) {
+        throw "Abort: Foundry rollback volume $volumeName is not the restored legacy volume"
+      }
+    }
+    $secretMountExpectations = @{
+      "init-secrets" = @{
+        Target = "/secrets"
+        ReadOnly = $false
+      }
+      "site" = @{
+        Target = "/secrets"
+        ReadOnly = $true
+      }
+      "foundry" = @{
+        Target = "/secrets"
+        ReadOnly = $true
+      }
+      "storage" = @{
+        Target = "/secrets"
+        ReadOnly = $true
+      }
+      "mysql" = @{
+        Target = "/secrets"
+        ReadOnly = $true
+      }
+      "console-backend" = @{
+        Target = "/secrets-foundry"
+        ReadOnly = $true
+      }
+    }
+    $servicesWithSecretMounts = @()
+    foreach ($serviceProperty in
+      $effectiveCompose.services.PSObject.Properties) {
+      $secretMounts = @(
+        $serviceProperty.Value.volumes | Where-Object {
+          [string]$_.source -in @("secrets", "cubecloud-stack_secrets")
+        }
+      )
+      if ($secretMounts.Count -eq 0) {
+        continue
+      }
+      $serviceName = [string]$serviceProperty.Name
+      $servicesWithSecretMounts += $serviceName
+      if (
+        -not $secretMountExpectations.ContainsKey($serviceName) -or
+        $secretMounts.Count -ne 1
+      ) {
+        throw "Abort: unexpected service or mount shape receives the restored Foundry secrets"
+      }
+      $expectation = $secretMountExpectations[$serviceName]
+      $secretMount = $secretMounts[0]
+      if (
+        [string]$secretMount.type -cne "volume" -or
+        [string]$secretMount.target -cne [string]$expectation.Target -or
+        [bool]$secretMount.read_only -ne [bool]$expectation.ReadOnly -or
+        [string]$secretMount.source -notin @(
+          "secrets",
+          "cubecloud-stack_secrets"
+        ) -or
+        [string]$serviceProperty.Value.image -cne
+          [string]$expectedImages[$serviceName]
+      ) {
+        throw "Abort: a substituted image or unsafe mount receives the restored Foundry secrets for $serviceName"
+      }
+    }
+    $secretMountServiceDifference = @(
+      Compare-Object `
+        (@($secretMountExpectations.Keys) | Sort-Object) `
+        ($servicesWithSecretMounts | Sort-Object)
+    )
+    if ($secretMountServiceDifference.Count -ne 0) {
+      throw "Abort: effective Foundry rollback secret-mount service set changed"
+    }
+
+    Remove-Variable `
+      trustedApiServerKey, `
+      trustedApiServerKeyLines, `
+      rollbackValues, `
+      rollbackLines, `
+      expectedConsoleEnvironment, `
+      effectiveComposeJson, `
+      effectiveCompose, `
+      consoleService, `
+      service, `
+      serviceProperty, `
+      gatewayKeyProperty, `
+      environmentProperty, `
+      actualValue, `
+      entry `
+      -ErrorAction SilentlyContinue
+    Clear-FoundryRollbackOverrides
+    $taggedOldConsoleDigest = @(
+      docker image inspect $oldConsoleImage --format "{{.Id}}"
+    )
+    if (
+      $LASTEXITCODE -ne 0 -or
+      $taggedOldConsoleDigest.Count -ne 1 -or
+      [string]$taggedOldConsoleDigest[0] -cne $oldConsoleDigest
+    ) {
+      throw "Abort: the exact old Console image changed after Foundry effective-config validation"
+    }
+    docker compose `
+      -p cubecloud-stack `
+      --project-directory $repoRoot `
+      --env-file $foundryRollbackEnv `
+      -f $legacyComposeFile `
+      -f $foundryRollbackOverride `
+      up -d
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to recreate the legacy Foundry rollback project"
+    }
+  } finally {
+    Remove-Variable `
+      trustedApiServerKey, `
+      trustedApiServerKeyLines, `
+      rollbackValues, `
+      rollbackLines, `
+      expectedConsoleEnvironment, `
+      effectiveComposeJson, `
+      effectiveCompose, `
+      consoleService, `
+      service, `
+      serviceProperty, `
+      gatewayKeyProperty, `
+      environmentProperty, `
+      actualValue, `
+      entry `
+      -ErrorAction SilentlyContinue
+    Pop-Location
+  }
   ```
 
   Expected: every post-migration `cubecloud-foundry_*` volume remains
   recoverable from a preserved, gzip-tested,
   `$BackupRoot\foundry-post-migration\SHA256SUMS`-verified archive before any
   canonical volume is deleted; an archive or hash failure keeps every
-  canonical volume. After the gate passes, the old images use the restored
-  old-volume bytes. Do not start 0.1.2/0.1.1/0.1.0/v0.0.12 against any migrated
-  `cubecloud-foundry_*` volume.
+  canonical volume. After the gate passes, the private env contains only the
+  trusted Console values plus `FOUNDRY_PORT=3900` and no kernel token. Compose
+  renders project `cubecloud-stack`; the exact local old Console image and all
+  old Foundry images use local pull-only policy; loopback ports are exactly
+  `6770`, `3900`, `18081`, and `8333`; the runtime and workspace URLs and shared
+  Hermes profile mount are exact; and the Console alone receives the private
+  gateway key. The four private Foundry key variables are effective-empty, and
+  the restored `cubecloud-stack_*` secret volume is mounted only by the
+  allowlisted exact old images with the expected read-only boundaries. The old
+  images therefore use the restored old-volume bytes. Do not start
+  0.1.2/0.1.1/0.1.0/v0.0.12 against any migrated `cubecloud-foundry_*` volume.
 
 - [ ] **Step 5: Verify rollback with the same health and data checks**
 
