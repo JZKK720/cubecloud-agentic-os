@@ -807,42 +807,116 @@ out of scope for a production recovery: the rollback is reproducible through
 gitignored runtime pins, bind overrides, old image digests, and restored volumes,
 and the source remains ready for a corrected redeploy.
 
-At the start of a fresh PowerShell session, establish the backup root:
+At the start of a fresh PowerShell session, establish the backup root and
+sanitize and pin the Docker client before any rollback Docker command. Keep the
+Docker daemon controls in that same trusted context for every Task 9 step:
 
 ```powershell
 $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
+$DockerClientOverrideNames = @(
+  "DOCKER_HOST"
+  "DOCKER_CONTEXT"
+  "DOCKER_CONFIG"
+  "DOCKER_TLS_VERIFY"
+  "DOCKER_CERT_PATH"
+  "COMPOSE_PROJECT_NAME"
+  "COMPOSE_FILE"
+  "COMPOSE_PROFILES"
+  "COMPOSE_ENV_FILES"
+  "COMPOSE_DISABLE_ENV_FILE"
+)
+function Clear-DockerClientOverrides {
+  foreach ($name in $DockerClientOverrideNames) {
+    [Environment]::SetEnvironmentVariable($name, $null, "Process")
+  }
+}
+function Assert-TrustedDockerClient {
+  Clear-DockerClientOverrides
+  docker context use desktop-linux *> $null
+  if ($LASTEXITCODE -ne 0) {
+    throw "Abort: failed to select the trusted desktop-linux Docker context"
+  }
+  $activeDockerContext = @(
+    docker context show
+  )
+  if (
+    $LASTEXITCODE -ne 0 -or
+    $activeDockerContext.Count -ne 1 -or
+    [string]$activeDockerContext[0] -cne "desktop-linux"
+  ) {
+    throw "Abort: Docker must use the desktop-linux context"
+  }
+  $dockerInfoJson = @(
+    docker info --format '{{json .}}'
+  )
+  if ($LASTEXITCODE -ne 0 -or $dockerInfoJson.Count -ne 1) {
+    throw "Abort: failed to inspect the trusted Docker daemon"
+  }
+  $dockerInfo = [string]$dockerInfoJson[0] | ConvertFrom-Json
+  if ([string]$dockerInfo.Name -cne "docker-desktop") {
+    throw "Abort: Docker daemon name must be docker-desktop"
+  }
+  if ([string]$dockerInfo.ServerVersion -cne "29.10.1") {
+    throw "Abort: Docker daemon version must be 29.10.1"
+  }
+  if ([string]$dockerInfo.DockerRootDir -cne "/var/lib/docker") {
+    throw "Abort: Docker daemon root must be /var/lib/docker"
+  }
+}
+Assert-TrustedDockerClient
 ```
 
 - [ ] **Step 1: Roll back Hermes if it alone failed**
 
-  Replace `HERMES_FORK_IMAGE` with the exact old digest without printing the
-  remaining `.env` lines. Clear inherited API-key, image, Compose, workspace,
-  and database overrides before the rewrite, before effective-config rendering,
-  and before recreation. Render with the explicit trusted root `.env`, capture
-  the JSON without displaying it, and privately compare each Hermes service's
-  effective `API_SERVER_KEY` with the trusted value from `data\.env`. Assert
-  that the effective project and both Hermes service images also match the
-  rollback identity before recreating the stack:
+  Replace `HERMES_FORK_IMAGE` and the root workspace binding with the exact
+  rollback values without printing the remaining `.env` lines. Clear inherited
+  `HERMES_FORK_IMAGE`, `POSTGRES_PASSWORD`, `CUBECLOUD_WORKSPACE_DIR`, and
+  `API_SERVER_KEY` process values, along with every Docker/Compose selector,
+  before the rewrite, before effective-config rendering, and before recreation.
+  Use the explicit trusted workspace, explicit trusted data directory, explicit
+  Hermes project directory, and the trusted root `.env` followed by `data\.env`.
+  Capture the JSON without displaying it, assert the project, exact old image,
+  all three loopback ports, and exactly one trusted data and workspace bind on
+  each Hermes service. Privately compare each service's `API_SERVER_KEY` with the
+  trusted `data\.env` value:
 
   ```powershell
-  $envFile = "D:\users\joeyzh\github-pr\hermes-agent\.env"
-  $trustedEnvFile = "D:\users\joeyzh\github-pr\hermes-agent\data\.env"
-  $composeFile = "D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml"
+  $hermesRoot = "D:\users\joeyzh\github-pr\hermes-agent"
+  $trustedWorkspaceDirectory = "C:\Users\joeyz\cubecloud-workspace"
+  $trustedDataDirectory = "D:\users\joeyzh\github-pr\hermes-agent\data"
+  $envFile = Join-Path $hermesRoot ".env"
+  $trustedEnvFile = Join-Path $trustedDataDirectory ".env"
+  $composeFile = Join-Path $hermesRoot "docker-compose.upstream.yml"
+  foreach ($requiredPath in @(
+    $trustedWorkspaceDirectory,
+    $trustedDataDirectory,
+    $envFile,
+    $trustedEnvFile,
+    $composeFile
+  )) {
+    if (-not (Test-Path -LiteralPath $requiredPath)) {
+      throw "Missing trusted Hermes rollback path: $requiredPath"
+    }
+  }
   $oldPin = "ghcr.io/jzkk720/hermes-agent@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
   $composeOverrideNames = @(
     "API_SERVER_KEY"
     "HERMES_FORK_IMAGE"
-    "COMPOSE_PROJECT_NAME"
-    "COMPOSE_FILE"
-    "COMPOSE_PROFILES"
-    "COMPOSE_ENV_FILES"
-    "COMPOSE_DISABLE_ENV_FILE"
-    "CUBECLOUD_WORKSPACE_DIR"
     "POSTGRES_PASSWORD"
+    "CUBECLOUD_WORKSPACE_DIR"
   )
-  foreach ($name in $composeOverrideNames) {
-    [Environment]::SetEnvironmentVariable($name, $null, "Process")
+  function Clear-HermesRollbackOverrides {
+    $overrideNames = @(
+      $composeOverrideNames
+      $DockerClientOverrideNames
+    ) | Sort-Object -Unique
+    foreach ($name in $overrideNames) {
+      [Environment]::SetEnvironmentVariable($name, $null, "Process")
+    }
   }
+  Clear-HermesRollbackOverrides
+  Assert-TrustedDockerClient
+
   $trustedApiServerKeyLines = @(
     Get-Content -LiteralPath $trustedEnvFile | Where-Object {
       $_.StartsWith("API_SERVER_KEY=", [StringComparison]::Ordinal)
@@ -857,30 +931,48 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   if ([string]::IsNullOrWhiteSpace($trustedApiServerKey)) {
     throw "The trusted API_SERVER_KEY value is empty"
   }
-  $text = [IO.File]::ReadAllText($envFile)
-  $matches = [regex]::Matches($text, '(?m)^HERMES_FORK_IMAGE=.*$')
-  if ($matches.Count -ne 1) {
-    throw "Expected exactly one HERMES_FORK_IMAGE line, found $($matches.Count)"
+
+  $requiredRootValues = [ordered]@{
+    HERMES_FORK_IMAGE = $oldPin
+    CUBECLOUD_WORKSPACE_DIR = $trustedWorkspaceDirectory
   }
-  $text = [regex]::Replace(
-    $text,
-    '(?m)^HERMES_FORK_IMAGE=.*$',
-    "HERMES_FORK_IMAGE=$oldPin",
-    1
-  )
+  $text = [IO.File]::ReadAllText($envFile)
+  foreach ($entry in $requiredRootValues.GetEnumerator()) {
+    $name = [string]$entry.Key
+    $pattern = "(?m)^$([regex]::Escape($name))=.*$"
+    $matches = [regex]::Matches($text, $pattern)
+    if ($matches.Count -gt 1) {
+      throw "Expected at most one $name line in the Hermes root .env, found $($matches.Count)"
+    }
+    $line = "$name=$($entry.Value)"
+    if ($matches.Count -eq 0) {
+      if (
+        $text.Length -ne 0 -and
+        -not $text.EndsWith("`n", [StringComparison]::Ordinal)
+      ) {
+        $text += "`n"
+      }
+      $text += "$line`n"
+    } else {
+      $text = [regex]::Replace($text, $pattern, $line, 1)
+    }
+  }
   [IO.File]::WriteAllText(
     $envFile,
     $text,
     [Text.UTF8Encoding]::new($false)
   )
-  foreach ($name in $composeOverrideNames) {
-    [Environment]::SetEnvironmentVariable($name, $null, "Process")
-  }
-  $effectiveComposeJson = docker compose `
-    -p hermes-agent `
-    --env-file "D:\users\joeyzh\github-pr\hermes-agent\.env" `
-    -f $composeFile `
-    config --format json
+
+  Clear-HermesRollbackOverrides
+  $effectiveComposeJson = @(
+    docker compose `
+      -p hermes-agent `
+      --project-directory $hermesRoot `
+      --env-file $envFile `
+      --env-file $trustedEnvFile `
+      -f $composeFile `
+      config --format json
+  )
   if ($LASTEXITCODE -ne 0) {
     throw "Abort: failed to render the effective Hermes Compose configuration"
   }
@@ -890,17 +982,96 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   if ([string]$effectiveCompose.name -ne "hermes-agent") {
     throw "Abort: effective Hermes Compose project must be hermes-agent"
   }
+
+  function Assert-HermesPublishedPorts {
+    param(
+      [Parameter(Mandatory)]
+      [object]$Service,
+      [Parameter(Mandatory)]
+      [string]$ServiceName,
+      [Parameter(Mandatory)]
+      [string[]]$ExpectedPorts
+    )
+
+    $actualPorts = @(
+      $Service.ports | ForEach-Object {
+        "$($_.host_ip):$($_.published):$($_.target):$($_.protocol)"
+      }
+    ) | Sort-Object
+    $expectedPortsSorted = @($ExpectedPorts) | Sort-Object
+    $portDifference = @(Compare-Object $expectedPortsSorted $actualPorts)
+    if ($portDifference.Count -ne 0) {
+      throw "Abort: effective Hermes $ServiceName ports are not exactly $($expectedPortsSorted -join ', ')"
+    }
+  }
+  function Get-TrustedHermesPath {
+    param([Parameter(Mandatory)][string]$Path)
+
+    return [IO.Path]::GetFullPath($Path).TrimEnd(
+      [char[]]@("\\", "/")
+    )
+  }
+  function Assert-HermesRollbackMounts {
+    param(
+      [Parameter(Mandatory)]
+      [object]$Service,
+      [Parameter(Mandatory)]
+      [string]$ServiceName
+    )
+
+    $expectedMountSources = [ordered]@{
+      "/opt/data" = Get-TrustedHermesPath $trustedDataDirectory
+      "/workspace" = Get-TrustedHermesPath $trustedWorkspaceDirectory
+    }
+    $rollbackMounts = @(
+      $Service.volumes | Where-Object {
+        [string]$_.target -in @($expectedMountSources.Keys)
+      }
+    )
+    $trustedSourceMounts = @()
+    foreach ($mount in @($Service.volumes)) {
+      if ([string]$mount.type -ceq "bind") {
+        $sourcePath = Get-TrustedHermesPath ([string]$mount.source)
+        if ($sourcePath -in @($expectedMountSources.Values)) {
+          $trustedSourceMounts += $mount
+        }
+      }
+    }
+    if (
+      $rollbackMounts.Count -ne 2 -or
+      $trustedSourceMounts.Count -ne 2
+    ) {
+      throw "Abort: effective Hermes $ServiceName must have exactly two trusted data/workspace mounts"
+    }
+    foreach ($entry in $expectedMountSources.GetEnumerator()) {
+      $mounts = @(
+        $rollbackMounts | Where-Object {
+          [string]$_.target -ceq [string]$entry.Key
+        }
+      )
+      if ($mounts.Count -ne 1 -or [string]$mounts[0].type -cne "bind") {
+        throw "Abort: effective Hermes $ServiceName has the wrong $($entry.Key) bind shape"
+      }
+      $effectiveSource = Get-TrustedHermesPath ([string]$mounts[0].source)
+      if ($effectiveSource -ine [string]$entry.Value) {
+        throw "Abort: effective Hermes $ServiceName $($entry.Key) bind does not use the trusted source"
+      }
+    }
+  }
+
   foreach ($serviceName in @("hermes-web", "hermes-gateway")) {
-    $effectiveServiceProperty = $effectiveCompose.services.PSObject.Properties[$serviceName]
+    $effectiveServiceProperty =
+      $effectiveCompose.services.PSObject.Properties[$serviceName]
     if (-not $effectiveServiceProperty -or
       -not $effectiveServiceProperty.Value) {
       throw "Abort: effective Hermes service $serviceName is missing"
     }
-    $effectiveImage = [string]$effectiveServiceProperty.Value.image
+    $effectiveService = $effectiveServiceProperty.Value
+    $effectiveImage = [string]$effectiveService.image
     if ($effectiveImage -cne $oldPin) {
       throw "Abort: effective Hermes service $serviceName must use the exact rollback image $oldPin"
     }
-    $effectiveEnvironment = $effectiveServiceProperty.Value.environment
+    $effectiveEnvironment = $effectiveService.environment
     $effectiveApiServerKeyProperty =
       $effectiveEnvironment.PSObject.Properties["API_SERVER_KEY"]
     if (-not $effectiveApiServerKeyProperty) {
@@ -911,14 +1082,41 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     ) {
       throw "Abort: effective Hermes service $serviceName API_SERVER_KEY does not match the trusted data/.env value"
     }
+    Assert-HermesRollbackMounts `
+      -Service $effectiveService `
+      -ServiceName $serviceName
+    if ($serviceName -eq "hermes-web") {
+      Assert-HermesPublishedPorts `
+        -Service $effectiveService `
+        -ServiceName $serviceName `
+        -ExpectedPorts @("127.0.0.1:9119:9119:tcp")
+    } else {
+      Assert-HermesPublishedPorts `
+        -Service $effectiveService `
+        -ServiceName $serviceName `
+        -ExpectedPorts @(
+          "127.0.0.1:8642:8642:tcp"
+          "127.0.0.1:8644:8644:tcp"
+        )
+    }
   }
-  Remove-Variable trustedApiServerKey, trustedApiServerKeyLines
-  foreach ($name in $composeOverrideNames) {
-    [Environment]::SetEnvironmentVariable($name, $null, "Process")
-  }
+  Remove-Variable `
+    trustedApiServerKey, `
+    trustedApiServerKeyLines, `
+    effectiveComposeJson, `
+    effectiveCompose, `
+    effectiveServiceProperty, `
+    effectiveService, `
+    effectiveEnvironment, `
+    effectiveApiServerKeyProperty `
+    -ErrorAction SilentlyContinue
+
+  Clear-HermesRollbackOverrides
   docker compose `
     -p hermes-agent `
-    --env-file "D:\users\joeyzh\github-pr\hermes-agent\.env" `
+    --project-directory $hermesRoot `
+    --env-file $envFile `
+    --env-file $trustedEnvFile `
     -f $composeFile `
     up -d --force-recreate
   if ($LASTEXITCODE -ne 0) {
@@ -926,10 +1124,13 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   }
   ```
 
-  Expected: Compose renders project `hermes-agent`, both Hermes services use the
-  exact old `a816ec5fae53` digest pin, both effective `API_SERVER_KEY` values
-  exactly match the trusted `data\.env` value without printing it, and the old
-  image returns with the same `data/` bind mount.
+  Expected: Compose renders project `hermes-agent`; both Hermes services use the
+  exact old `a816ec5fae53` digest pin; the only published Hermes ports are
+  loopback `9119` for the web service and `8642`/`8644` for the gateway; each
+  service has exactly one data bind to
+  `D:\users\joeyzh\github-pr\hermes-agent\data` and one workspace bind to
+  `C:\Users\joeyz\cubecloud-workspace`; and both effective `API_SERVER_KEY`
+  values privately equal the trusted `data\.env` value without printing it.
 
 - [ ] **Step 2: Roll back Workspace if its E2E failed**
 
@@ -956,6 +1157,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   carried forward from that `.env`.
 
   ```powershell
+  Assert-TrustedDockerClient
   $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
   $composeDirectory = Split-Path -Parent $envFile
   $composeFiles = @(
@@ -1308,6 +1510,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   validate the full effective configuration before recreation:
 
   ```powershell
+  Assert-TrustedDockerClient
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
   try {
     $composeFiles = @(
@@ -1656,8 +1859,13 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 
 - [ ] **Step 4: Roll back a failed Foundry migration**
 
-  Stop and remove the new full project without deleting volumes. Before
-  deleting any canonical Foundry volume, archive every post-migration
+  Stop and remove the new full project without deleting volumes; never use a
+  `down -v` or `down --volumes` form. Before any volume helper runs, inspect the
+  local digest identities for Alpine `sha256:49340...`, Python `sha256:5b5fe...`,
+  pause `sha256:ee652...`, SeaweedFS `sha256:ce9e...`, MySQL `sha256:7dc...`,
+  and every exact old GHCR image. Run every helper with `--pull never` and
+  `--network none`, using the verified local image ID. Before deleting any
+  canonical Foundry volume, archive every post-migration
   `cubecloud-foundry_*` volume under `$BackupRoot\foundry-post-migration`,
   pass gzip integrity and SHA-256 manifest checks, and retain the archives.
   A failed archive or integrity check must abort while every canonical volume
@@ -1667,9 +1875,130 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   started with the old image set.
 
   ```powershell
+  Assert-TrustedDockerClient
+
+  $oldConsoleDigest =
+    "sha256:d6a1a0260f09657da1067d60f43707142bed012607fad6c22b3edaa155cfbf90"
+  $oldFoundryImage =
+    "ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3"
+  $oldFoundrySiteImage =
+    "ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a"
+  $oldPauseImage =
+    "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
+  $oldOntologyImage =
+    "ghcr.io/helixdb/ontology-agent:0.1.0@sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a"
+  $oldSeaweedImage =
+    "chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882"
+  $oldMysqlImage =
+    "mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b"
+  $oldHelixImage =
+    "ghcr.io/helixdb/helixdb:v0.0.12@sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d"
+
+  function Get-TrustedLocalRollbackImage {
+    param(
+      [Parameter(Mandatory)]
+      [string]$Reference,
+      [Parameter(Mandatory)]
+      [string]$DigestPrefix
+    )
+
+    $imageMetadataJson = @(
+      docker image inspect $Reference --format '{{json .}}'
+    )
+    if ($LASTEXITCODE -ne 0 -or $imageMetadataJson.Count -ne 1) {
+      throw "Abort: exact local rollback image is missing: $Reference"
+    }
+    $imageMetadata = [string]$imageMetadataJson[0] | ConvertFrom-Json
+    $matchingDigests = @(
+      $imageMetadata.RepoDigests | ForEach-Object {
+        $repoDigest = [string]$_
+        $separator = $repoDigest.LastIndexOf("@")
+        if ($separator -ge 0) {
+          $repoDigest.Substring($separator + 1)
+        }
+      } | Where-Object {
+        $_.StartsWith($DigestPrefix, [StringComparison]::Ordinal)
+      } | Sort-Object -Unique
+    )
+    if ($matchingDigests.Count -ne 1) {
+      throw "Abort: $Reference is not the trusted local digest prefix $DigestPrefix"
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$imageMetadata.Id)) {
+      throw "Abort: local rollback image has no image ID: $Reference"
+    }
+    return [pscustomobject]@{
+      Id = [string]$imageMetadata.Id
+      Digest = [string]$matchingDigests[0]
+    }
+  }
+
+  $requiredLocalRollbackImages = [ordered]@{
+    AlpineHelper = @{
+      Reference = "alpine:3.22"
+      DigestPrefix = "sha256:49340"
+    }
+    PythonHelper = @{
+      Reference = "python:3.12-slim"
+      DigestPrefix = "sha256:5b5fe"
+    }
+    Foundry = @{
+      Reference = $oldFoundryImage
+      DigestPrefix = "sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3"
+    }
+    Site = @{
+      Reference = $oldFoundrySiteImage
+      DigestPrefix = "sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a"
+    }
+    Pause = @{
+      Reference = $oldPauseImage
+      DigestPrefix = "sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
+    }
+    Ontology = @{
+      Reference = $oldOntologyImage
+      DigestPrefix = "sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a"
+    }
+    Seaweed = @{
+      Reference = $oldSeaweedImage
+      DigestPrefix = "sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882"
+    }
+    Mysql = @{
+      Reference = $oldMysqlImage
+      DigestPrefix = "sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b"
+    }
+    Helix = @{
+      Reference = $oldHelixImage
+      DigestPrefix = "sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d"
+    }
+  }
+  $resolvedLocalRollbackImages = @{}
+  foreach ($entry in $requiredLocalRollbackImages.GetEnumerator()) {
+    $resolvedLocalRollbackImages[[string]$entry.Key] =
+      Get-TrustedLocalRollbackImage `
+        -Reference ([string]$entry.Value.Reference) `
+        -DigestPrefix ([string]$entry.Value.DigestPrefix)
+  }
+  $alpineHelperImageId =
+    [string]$resolvedLocalRollbackImages["AlpineHelper"].Id
+  $pythonHelperImageId =
+    [string]$resolvedLocalRollbackImages["PythonHelper"].Id
+  $oldConsoleMetadataJson = @(
+    docker image inspect $oldConsoleDigest --format '{{json .}}'
+  )
+  if ($LASTEXITCODE -ne 0 -or $oldConsoleMetadataJson.Count -ne 1) {
+    throw "Abort: exact old Console image ID is unavailable locally"
+  }
+  $oldConsoleMetadata =
+    [string]$oldConsoleMetadataJson[0] | ConvertFrom-Json
+  if ([string]$oldConsoleMetadata.Id -cne $oldConsoleDigest) {
+    throw "Abort: local Console image ID is not the exact pre-cutover image"
+  }
+
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
   try {
     npm.cmd run stack:down
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to remove the new full project without volumes"
+    }
   } finally {
     Pop-Location
   }
@@ -1708,17 +2037,17 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   foreach ($volume in $CanonicalFoundryVolumes) {
     $archiveName = "$volume.tar.gz"
     $archivePath = Join-Path $FoundryPostMigrationBackup $archiveName
-    docker run --rm `
+    docker run --rm --pull never --network none `
       -v "${volume}:/from:ro" `
       -v "${FoundryPostMigrationBackup}:/backup" `
-      alpine:3.22 `
+      $alpineHelperImageId `
       sh -lc "tar -czf /backup/$archiveName -C /from ."
     if ($LASTEXITCODE -ne 0) {
       throw "Abort: failed to archive canonical Foundry volume $volume; no canonical volumes will be deleted"
     }
-    docker run --rm `
+    docker run --rm --pull never --network none `
       -v "${FoundryPostMigrationBackup}:/backup:ro" `
-      alpine:3.22 `
+      $alpineHelperImageId `
       sh -lc "gzip -t /backup/$archiveName"
     if ($LASTEXITCODE -ne 0) {
       throw "Abort: canonical Foundry archive $archiveName failed gzip integrity testing; no canonical volumes will be deleted"
@@ -1734,9 +2063,9 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     -LiteralPath $hashManifest `
     -Value $canonicalBackupHashLines `
     -Encoding ascii
-  docker run --rm `
+  docker run --rm --pull never --network none `
     -v "${FoundryPostMigrationBackup}:/backup:ro" `
-    alpine:3.22 `
+    $alpineHelperImageId `
     sh -lc "cd /backup && sha256sum -c SHA256SUMS"
   if ($LASTEXITCODE -ne 0) {
     throw "Abort: canonical Foundry archive SHA-256 verification failed; no canonical volumes will be deleted"
@@ -1755,6 +2084,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   Restore every old archive into its matching legacy volume:
 
   ```powershell
+  Assert-TrustedDockerClient
   $OldVolumes = @(
     "cubecloud-stack_secrets",
     "cubecloud-stack_work",
@@ -1783,10 +2113,10 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
       '        target = root / member.name',
       '        os.utime(target, (member.mtime, member.mtime), follow_symlinks=not member.issym())'
     ) -join "`n"
-    docker run --rm `
+    docker run --rm --pull never --network none `
       -v "${volume}:/restore" `
       -v "${archive}:/backup/restore.tar.gz:ro" `
-      python:3.12-slim `
+      $pythonHelperImageId `
       python -c $python /backup/restore.tar.gz /restore
     if ($LASTEXITCODE -ne 0) { throw "Failed to restore $volume with full metadata" }
   }
@@ -1804,6 +2134,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   ```powershell
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
   try {
+    Assert-TrustedDockerClient
     $repoRoot = (Get-Location).Path
     $legacyComposeFile =
       "D:\backups\cubecloud-runtime\2026-12-10-pre-sync\compose.stack.legacy.yaml"
@@ -1818,22 +2149,30 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     $foundryRollbackOverrideText = @'
 services:
   init-secrets:
+    image: ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3
     pull_policy: never
   site:
+    image: ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a
     pull_policy: never
   pod:
+    image: registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a
     pull_policy: never
     ports:
       - "127.0.0.1:18081:8081"
   foundry:
+    image: ghcr.io/helixdb/foundry:0.1.1@sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3
     pull_policy: never
   ontology-agent:
+    image: ghcr.io/helixdb/ontology-agent:0.1.0@sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a
     pull_policy: never
   storage:
+    image: chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882
     pull_policy: never
   mysql:
+    image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
     pull_policy: never
   helix:
+    image: ghcr.io/helixdb/helixdb:v0.0.12@sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d
     pull_policy: never
   console-backend:
     pull_policy: ${CONSOLE_PULL:?trusted rollback pull policy is required}
@@ -1859,9 +2198,13 @@ services:
         $composeText = [IO.File]::ReadAllText($composeFile)
         foreach ($match in [regex]::Matches(
           $composeText,
-          '\$\{([A-Za-z_][A-Za-z0-9_]*)'
+          '(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?:[^}]*)\}|([A-Za-z_][A-Za-z0-9_]*))'
         )) {
-          $match.Groups[1].Value
+          if ($match.Groups[1].Success) {
+            $match.Groups[1].Value
+          } else {
+            $match.Groups[2].Value
+          }
         }
       }
     ) | Sort-Object -Unique
@@ -1893,6 +2236,7 @@ services:
     function Clear-FoundryRollbackOverrides {
       $overrideNames = @(
         $composeEnvironmentNames
+        $DockerClientOverrideNames
         ([Environment]::GetEnvironmentVariables("Process").Keys |
           Where-Object { $_ -like "COMPOSE_*" })
       ) | Sort-Object -Unique
@@ -2043,11 +2387,11 @@ services:
     $expectedImages = @{
       "init-secrets" = $oldFoundryImage
       "site" = "ghcr.io/helixdb/foundry-site:0.1.2@sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a"
-      "pod" = "registry.k8s.io/pause:3.10"
+      "pod" = "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
       "foundry" = $oldFoundryImage
       "ontology-agent" = "ghcr.io/helixdb/ontology-agent:0.1.0@sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a"
-      "storage" = "chrislusf/seaweedfs:4.47"
-      "mysql" = "mysql:8.0"
+      "storage" = "chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882"
+      "mysql" = "mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b"
       "helix" = "ghcr.io/helixdb/helixdb:v0.0.12@sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d"
       "console-backend" = $oldConsoleImage
     }
@@ -2342,8 +2686,9 @@ services:
   canonical volume is deleted; an archive or hash failure keeps every
   canonical volume. After the gate passes, the private env contains only the
   trusted Console values plus `FOUNDRY_PORT=3900` and no kernel token. Compose
-  renders project `cubecloud-stack`; the exact local old Console image and all
-  old Foundry images use local pull-only policy; loopback ports are exactly
+  renders project `cubecloud-stack`; the exact local old Console image and every
+  digest-pinned old Foundry, pause, SeaweedFS, and MySQL image uses local
+  pull-only policy; loopback ports are exactly
   `6770`, `3900`, `18081`, and `8333`; the runtime and workspace URLs and shared
   Hermes profile mount are exact; and the Console alone receives the private
   gateway key. The four private Foundry key variables are effective-empty, and

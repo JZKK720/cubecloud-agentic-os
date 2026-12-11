@@ -241,3 +241,32 @@ those validations are absent.
 - `git diff --check`: passed.
 - No Docker, Compose, container, image, volume, `.env`, secret-file, or other
   live-environment operation was performed.
+
+## Final rollback-plan Docker-control review resolved
+
+- Task 9 now clears every listed Docker/Compose client selector before Docker
+  use, pins `desktop-linux`, and fails unless the daemon reports
+  `docker-desktop`, server `29.10.1`, and root `/var/lib/docker`.
+- Hermes rollback now binds the explicit trusted workspace and data paths,
+  clears image/database/workspace/API-key process overrides, renders with the
+  explicit Hermes project plus root and data env files, and validates the exact
+  old image, loopback `8642`/`8644`/`9119` ports, two trusted bind mounts per
+  service, and private API key identity before recreation.
+- Foundry rollback now verifies the local helper and old service image digests
+  before volume helpers, runs every helper with `--pull never --network none`,
+  pins the legacy service images, sanitizes every Compose interpolation variable,
+  and validates the private env, `cubecloud-stack` project, ports, runtime URLs,
+  profile mount, and gateway key before `up`.
+- The rollback remains runtime-only: reviewed source branches stay in place and
+  no volume-deleting `down` operation was added.
+
+### Final rollback-plan checks
+
+- Static PowerShell parsing: passed; all 7 Task 9 blocks parsed with 0 errors.
+- Task 9 static rollback-control audit: passed, including helper isolation and
+  the absence of source-revert or volume-deleting `down` commands.
+- `node scripts/check-mojibake.cjs`: passed; 1406 files scanned and 0 new
+  mojibake files.
+- `git diff --check`: passed.
+- No Docker, Compose, container, image, volume, `.env`, or other live runtime
+  operation was performed.
