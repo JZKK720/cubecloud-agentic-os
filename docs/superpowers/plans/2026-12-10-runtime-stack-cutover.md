@@ -816,26 +816,46 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 - [ ] **Step 1: Roll back Hermes if it alone failed**
 
   Replace `HERMES_FORK_IMAGE` with the exact old digest without printing the
-  remaining `.env` lines. Clear inherited image, Compose, workspace, and
-  database overrides before the rewrite, before effective-config rendering, and
-  before recreation. Capture the rendered JSON without displaying it, assert
-  that the effective project and both Hermes service images match the rollback
-  identity, and only then recreate the stack:
+  remaining `.env` lines. Clear inherited API-key, image, Compose, workspace,
+  and database overrides before the rewrite, before effective-config rendering,
+  and before recreation. Render with the explicit trusted root `.env`, capture
+  the JSON without displaying it, and privately compare each Hermes service's
+  effective `API_SERVER_KEY` with the trusted value from `data\.env`. Assert
+  that the effective project and both Hermes service images also match the
+  rollback identity before recreating the stack:
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\hermes-agent\.env"
+  $trustedEnvFile = "D:\users\joeyzh\github-pr\hermes-agent\data\.env"
   $composeFile = "D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml"
   $oldPin = "ghcr.io/jzkk720/hermes-agent@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
   $composeOverrideNames = @(
+    "API_SERVER_KEY"
     "HERMES_FORK_IMAGE"
     "COMPOSE_PROJECT_NAME"
     "COMPOSE_FILE"
     "COMPOSE_PROFILES"
+    "COMPOSE_ENV_FILES"
+    "COMPOSE_DISABLE_ENV_FILE"
     "CUBECLOUD_WORKSPACE_DIR"
     "POSTGRES_PASSWORD"
   )
   foreach ($name in $composeOverrideNames) {
     [Environment]::SetEnvironmentVariable($name, $null, "Process")
+  }
+  $trustedApiServerKeyLines = @(
+    Get-Content -LiteralPath $trustedEnvFile | Where-Object {
+      $_.StartsWith("API_SERVER_KEY=", [StringComparison]::Ordinal)
+    }
+  )
+  if ($trustedApiServerKeyLines.Count -ne 1) {
+    throw "Expected exactly one trusted API_SERVER_KEY line, found $($trustedApiServerKeyLines.Count)"
+  }
+  $trustedApiServerKey = $trustedApiServerKeyLines[0].Substring(
+    "API_SERVER_KEY=".Length
+  )
+  if ([string]::IsNullOrWhiteSpace($trustedApiServerKey)) {
+    throw "The trusted API_SERVER_KEY value is empty"
   }
   $text = [IO.File]::ReadAllText($envFile)
   $matches = [regex]::Matches($text, '(?m)^HERMES_FORK_IMAGE=.*$')
@@ -858,7 +878,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   }
   $effectiveComposeJson = docker compose `
     -p hermes-agent `
-    --env-file $envFile `
+    --env-file "D:\users\joeyzh\github-pr\hermes-agent\.env" `
     -f $composeFile `
     config --format json
   if ($LASTEXITCODE -ne 0) {
@@ -880,13 +900,25 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     if ($effectiveImage -cne $oldPin) {
       throw "Abort: effective Hermes service $serviceName must use the exact rollback image $oldPin"
     }
+    $effectiveEnvironment = $effectiveServiceProperty.Value.environment
+    $effectiveApiServerKeyProperty =
+      $effectiveEnvironment.PSObject.Properties["API_SERVER_KEY"]
+    if (-not $effectiveApiServerKeyProperty) {
+      throw "Abort: effective Hermes service $serviceName is missing API_SERVER_KEY"
+    }
+    if (
+      [string]$effectiveApiServerKeyProperty.Value -cne $trustedApiServerKey
+    ) {
+      throw "Abort: effective Hermes service $serviceName API_SERVER_KEY does not match the trusted data/.env value"
+    }
   }
+  Remove-Variable trustedApiServerKey, trustedApiServerKeyLines
   foreach ($name in $composeOverrideNames) {
     [Environment]::SetEnvironmentVariable($name, $null, "Process")
   }
   docker compose `
     -p hermes-agent `
-    --env-file $envFile `
+    --env-file "D:\users\joeyzh\github-pr\hermes-agent\.env" `
     -f $composeFile `
     up -d --force-recreate
   if ($LASTEXITCODE -ne 0) {
@@ -895,16 +927,18 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   ```
 
   Expected: Compose renders project `hermes-agent`, both Hermes services use the
-  exact old `a816ec5fae53` digest pin, and the old image returns with the same
-  `data/` bind mount.
+  exact old `a816ec5fae53` digest pin, both effective `API_SERVER_KEY` values
+  exactly match the trusted `data\.env` value without printing it, and the old
+  image returns with the same `data/` bind mount.
 
 - [ ] **Step 2: Roll back Workspace if its E2E failed**
 
   Discover every variable interpolated by the three Workspace Compose files,
-  clear those process-scoped values plus `COMPOSE_PROJECT_NAME` and
-  `COMPOSE_PROFILES`, and then replace the gitignored Workspace `.env` with only
-  the exact rollback values and allowlisted persistent runtime values. Do not
-  retain unrelated lines from the upgraded `.env`. Keep
+  clear those process-scoped values plus `HERMES_API_KEY`,
+  `CUBECLOUD_AUTH_PROVIDER`, `CUBECLOUD_AUTH_HEADER`, and every relevant
+  `COMPOSE_*` selection variable, and then replace the gitignored Workspace
+  `.env` with only the exact rollback values and allowlisted persistent runtime
+  values. Do not retain unrelated lines from the upgraded `.env`. Keep
   `CUBECLOUD_BIND_ADDRESS` on loopback for the normal rollback path. If an
   operator intentionally chooses a non-loopback bind, first require
   `CUBECLOUD_AUTH_ENABLED=1`, `CUBECLOUD_LOCAL_SINGLE_USER=0`, and an
@@ -916,8 +950,10 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   `$authenticatedTlsReverseProxyReady` to `$true` only after the proxy has been
   verified. Leave the provider and header validation variables empty for the
   normal loopback rollback; any stale non-empty effective provider/header pair
-  is rejected. Both effective-config rendering and recreation explicitly select
-  the `cubecloud-agent-full` project and `voice-asr` profile.
+  is rejected. Both effective-config rendering and recreation use the explicit
+  Workspace `.env`, `cubecloud-agent-full` project, and `voice-asr` profile. The
+  effective server `HERMES_API_KEY` must privately match the trusted value
+  carried forward from that `.env`.
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
@@ -949,6 +985,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     "CUBECLOUD_WS_ALLOWED_ORIGINS",
     "CUBECLOUD_AUTH_ENABLED",
     "CUBECLOUD_LOCAL_SINGLE_USER",
+    "HERMES_API_KEY",
     "CUBECLOUD_AUTH_PROVIDER",
     "CUBECLOUD_AUTH_HEADER"
   )
@@ -962,8 +999,14 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   }
   $composeOverrideNames = @(
     $composeEnvironmentNames
+    "HERMES_API_KEY"
+    "CUBECLOUD_AUTH_PROVIDER"
+    "CUBECLOUD_AUTH_HEADER"
     "COMPOSE_PROJECT_NAME"
+    "COMPOSE_FILE"
     "COMPOSE_PROFILES"
+    "COMPOSE_ENV_FILES"
+    "COMPOSE_DISABLE_ENV_FILE"
   ) | Sort-Object -Unique
   foreach ($name in $composeOverrideNames) {
     [Environment]::SetEnvironmentVariable($name, $null, "Process")
@@ -1056,6 +1099,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     }
     $oldValues[$entry.Key] = $value
   }
+  $trustedHermesApiKey = [string]$oldValues.HERMES_API_KEY
   $oldEnvLines = @(
     foreach ($entry in $oldValues.GetEnumerator()) {
       "$($entry.Key)=$($entry.Value)"
@@ -1065,8 +1109,12 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 
   Push-Location $composeDirectory
   try {
+    foreach ($name in $composeOverrideNames) {
+      [Environment]::SetEnvironmentVariable($name, $null, "Process")
+    }
     $effectiveComposeJson = docker compose `
       -p cubecloud-agent-full `
+      --env-file "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env" `
       --profile voice-asr `
       -f docker-compose.quickstart.yaml `
       -f docker-compose.override.yml `
@@ -1158,6 +1206,14 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
         throw "Abort: effective Workspace rollback $environmentName does not match the exact rollback value"
       }
     }
+    $effectiveHermesApiKeyProperty =
+      $effectiveServer.environment.PSObject.Properties["HERMES_API_KEY"]
+    if (-not $effectiveHermesApiKeyProperty) {
+      throw "Abort: effective Workspace server is missing HERMES_API_KEY"
+    }
+    if ([string]$effectiveHermesApiKeyProperty.Value -cne $trustedHermesApiKey) {
+      throw "Abort: effective Workspace server HERMES_API_KEY does not match the trusted .env value"
+    }
     $effectiveServerPort = @($effectiveServer.ports)[0]
     $effectiveLoopback = (
       [string]$effectiveServerPort.host_ip -in @("127.0.0.1", "::1")
@@ -1205,8 +1261,13 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     if (-not ($validatedLoopbackRollback -or $authenticatedPublicRollback)) {
       throw "Abort: effective Workspace rollback must use clean provider/header overrides on loopback or validated provider/header values with enabled auth, disabled local-single-user mode, and a verified authenticated TLS proxy"
     }
+    Remove-Variable trustedHermesApiKey
+    foreach ($name in $composeOverrideNames) {
+      [Environment]::SetEnvironmentVariable($name, $null, "Process")
+    }
     docker compose `
       -p cubecloud-agent-full `
+      --env-file "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env" `
       --profile voice-asr `
       -f docker-compose.quickstart.yaml `
       -f docker-compose.override.yml `
@@ -1220,19 +1281,21 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   }
   ```
 
-  Expected: every Compose-interpolated process variable plus
-  `COMPOSE_PROJECT_NAME` and `COMPOSE_PROFILES` is removed before `.env` is
-  evaluated; `.env` contains only the exact rollback values and allowlisted
-  persistent runtime values; both config and recreation use project
-  `cubecloud-agent-full` and profile `voice-asr`; `qwen3-asr` is present; the
-  server, host, TTS, ASR, and ASR downloader exactly match the old image
-  references; server `127.0.0.1:6767`, TTS `127.0.0.1:18889`, and ASR
-  `127.0.0.1:18001` are the only effective published ports for their services;
-  the effective auth provider/header/origin variables exactly match the
-  loopback rollback values, or an explicit non-loopback branch passes the
-  enabled-auth, non-single-user, validated-provider/header, and authenticated
-  TLS-proxy checks; and all `cubecloud-agent-full_*` volumes remain. The
-  upgraded source branch stays in place for a corrected redeploy.
+  Expected: every Compose-interpolated process variable, `HERMES_API_KEY`,
+  `CUBECLOUD_AUTH_PROVIDER`, `CUBECLOUD_AUTH_HEADER`, and the relevant
+  `COMPOSE_*` selectors are removed before `.env` is evaluated; `.env` contains
+  only the exact rollback values and allowlisted persistent runtime values; both
+  config and recreation use the explicit `.env`, project `cubecloud-agent-full`,
+  and profile `voice-asr`; `qwen3-asr` is present; the server, host, TTS, ASR, and
+  ASR downloader exactly match the old image references; server
+  `127.0.0.1:6767`, TTS `127.0.0.1:18889`, and ASR `127.0.0.1:18001` are the
+  only effective published ports for their services; the server
+  `HERMES_API_KEY` exactly matches its trusted `.env` value without printing it;
+  the effective auth provider/header/origin variables exactly match the loopback
+  rollback values, or an explicit non-loopback branch passes the enabled-auth,
+  non-single-user, validated-provider/header, and authenticated TLS-proxy
+  checks; and all `cubecloud-agent-full_*` volumes remain. The upgraded source
+  branch stays in place for a corrected redeploy.
 
 - [ ] **Step 3: Roll back Console before Foundry migration**
 

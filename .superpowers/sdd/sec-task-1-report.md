@@ -169,3 +169,36 @@ those validations are absent.
 - `git diff --check`: passed.
 - No Docker, Compose, container, image, volume, `.env` mutation, or other
   live-environment operation was performed.
+
+## Final Task 1 credential-precedence finding resolved
+
+- Added `API_SERVER_KEY`, `COMPOSE_ENV_FILES`, and
+  `COMPOSE_DISABLE_ENV_FILE` to the Hermes process-environment cleanup
+  alongside `HERMES_FORK_IMAGE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE`, and
+  `COMPOSE_PROFILES`, and re-clears all rollback overrides before both
+  effective-config rendering and `up`.
+- Reads the one non-empty trusted `API_SERVER_KEY` from
+  `D:\users\joeyzh\github-pr\hermes-agent\data\.env` without printing it, uses
+  `--env-file D:\users\joeyzh\github-pr\hermes-agent\.env` explicitly for both
+  Compose phases, and aborts unless `hermes-web` and `hermes-gateway` each
+  resolve the same key in captured JSON before recreation.
+- Extended Workspace cleanup to explicitly include `HERMES_API_KEY`,
+  `CUBECLOUD_AUTH_PROVIDER`, `CUBECLOUD_AUTH_HEADER`, `COMPOSE_FILE`,
+  `COMPOSE_ENV_FILES`, and `COMPOSE_DISABLE_ENV_FILE` in addition to every
+  interpolated image, port, bind, and auth variable; the cleanup runs before
+  `.env` evaluation and again before each Compose phase.
+- Uses
+  `--env-file D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env`
+  explicitly for Workspace config and `up`, then privately requires the
+  effective server `HERMES_API_KEY` to equal the non-empty value carried
+  forward from that trusted file before recreation.
+
+### Credential-precedence checks
+
+- Static PowerShell parsing: passed; all 46 dedented blocks parsed with 0
+  errors.
+- `node scripts/check-mojibake.cjs`: passed; 1406 files scanned and 0 new
+  mojibake files.
+- `git diff --check`: passed.
+- No Docker, Compose, container, image, volume, `.env`, or other
+  live-environment operation was performed.
