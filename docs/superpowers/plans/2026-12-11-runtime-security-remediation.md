@@ -23,9 +23,9 @@
 **Files:**
 - Modify: `docs/superpowers/plans/2026-12-10-runtime-stack-cutover.md`
 
-- [ ] Replace rollback `CUBECLOUD_BIND_ADDRESS=0.0.0.0` with `127.0.0.1`.
-- [ ] State that any later public bind requires auth-enabled, single-user-disabled, and an authenticated TLS proxy.
-- [ ] Run `node scripts/check-mojibake.cjs` and `git diff --check`.
+- [x] Replace rollback `CUBECLOUD_BIND_ADDRESS=0.0.0.0` with `127.0.0.1`.
+- [x] State that any later public bind requires auth-enabled, single-user-disabled, and an authenticated TLS proxy.
+- [x] Run `node scripts/check-mojibake.cjs` and `git diff --check`.
 
 ## Task 2: Make Workspace image and bind overrides fail closed
 
