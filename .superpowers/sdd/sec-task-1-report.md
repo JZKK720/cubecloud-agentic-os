@@ -101,3 +101,47 @@ non-empty provider/header override.
 - `git diff --check`: passed.
 - No Docker, Compose, container, volume, image, or live-environment operation
   was performed.
+
+## Remaining Task 1 findings resolved
+
+- Replaced the hard-coded rollback environment cleanup list with discovery of
+  every `${VAR}` reference across the quickstart, local override, and ASR
+  Compose files, then explicitly clears `COMPOSE_PROJECT_NAME` and
+  `COMPOSE_PROFILES` from the process environment before evaluating Compose.
+- Rebuilds the gitignored Workspace `.env` from only the exact rollback
+  identity, bind, port, auth, and origin values plus an allowlist of persistent
+  runtime values. The exact server, TTS, and ASR rollback bindings, provider,
+  header, and allowed-origin values cannot be retained from stale `.env` lines.
+- Renders and recreates with explicit `-p cubecloud-agent-full --profile
+  voice-asr`, then validates effective Compose JSON before `up`: project name,
+  ASR presence, all old image references, exact server/TTS/ASR host/port
+  tuples, and all effective auth/origin variables. The non-loopback branch
+  remains fail-closed behind enabled auth, disabled local-single-user mode,
+  validated `header` identity, and an authenticated TLS reverse proxy.
+- Before deleting canonical Foundry volumes, archives all five
+  `cubecloud-foundry_*` volumes to `foundry-post-migration`, tests every gzip
+  stream, verifies a persisted SHA-256 manifest, and only then permits volume
+  deletion and legacy restore. Every pre-gate failure occurs before deletion.
+- Preserved the runtime-only rollback model: reviewed source branches remain in
+  place, and no source revert was introduced.
+
+### Remaining-finding checks
+
+- Compose-variable discovery: passed; 52 variables were discovered and every
+  required published-port, origin, and auth variable was present.
+- Effective Compose shape: passed in a read-only `config --format json` render;
+  project `cubecloud-agent-full`, qwen3-asr presence, old service images, and
+  exact loopback `6767`/`18889`/`18001` port tuples were confirmed.
+- Static PowerShell parse/compile: passed; all 45 PowerShell blocks parsed and
+  compiled with 0 errors.
+- `node scripts/check-mojibake.cjs`: passed; 1406 files scanned and 0 new
+  mojibake files.
+- `git diff --check`: passed.
+- No `up`, `down`, image, container, volume, or `.env` mutation was performed.
+
+### Residual concern
+
+The TLS reverse proxy and trusted header identity remain intentionally
+operator-verified inputs. The default rollback uses loopback and the
+non-loopback path fails before `.env` replacement or container recreation when
+those validations are absent.

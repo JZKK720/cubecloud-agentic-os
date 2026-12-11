@@ -843,8 +843,11 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 
 - [ ] **Step 2: Roll back Workspace if its E2E failed**
 
-  Restore the pre-upgrade runtime pins and loopback bind in the gitignored
-  Workspace `.env`, then recreate the project without deleting volumes. Keep
+  Discover every variable interpolated by the three Workspace Compose files,
+  clear those process-scoped values plus `COMPOSE_PROJECT_NAME` and
+  `COMPOSE_PROFILES`, and then replace the gitignored Workspace `.env` with only
+  the exact rollback values and allowlisted persistent runtime values. Do not
+  retain unrelated lines from the upgraded `.env`. Keep
   `CUBECLOUD_BIND_ADDRESS` on loopback for the normal rollback path. If an
   operator intentionally chooses a non-loopback bind, first require
   `CUBECLOUD_AUTH_ENABLED=1`, `CUBECLOUD_LOCAL_SINGLE_USER=0`, and an
@@ -856,47 +859,90 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   `$authenticatedTlsReverseProxyReady` to `$true` only after the proxy has been
   verified. Leave the provider and header validation variables empty for the
   normal loopback rollback; any stale non-empty effective provider/header pair
-  is rejected. Remove all process-scoped Compose overrides first so inherited
-  PowerShell values cannot outrank the gitignored `.env`, including stale bind,
-  auth-provider/header, full-image/image-name, and project-name overrides.
+  is rejected. Both effective-config rendering and recreation explicitly select
+  the `cubecloud-agent-full` project and `voice-asr` profile.
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
-  $composeOverrideNames = @(
+  $composeDirectory = Split-Path -Parent $envFile
+  $composeFiles = @(
+    (Join-Path $composeDirectory "docker-compose.quickstart.yaml")
+    (Join-Path $composeDirectory "docker-compose.override.yml")
+    (Join-Path $composeDirectory "docker-compose.asr.yml")
+  )
+  $composeEnvironmentNames = @(
+    foreach ($composeFile in $composeFiles) {
+      if (-not (Test-Path -LiteralPath $composeFile -PathType Leaf)) {
+        throw "Missing Workspace Compose file: $composeFile"
+      }
+      $composeText = [IO.File]::ReadAllText($composeFile)
+      foreach ($match in [regex]::Matches(
+        $composeText,
+        '\$\{([A-Za-z_][A-Za-z0-9_]*)'
+      )) {
+        $match.Groups[1].Value
+      }
+    }
+  ) | Sort-Object -Unique
+  $requiredComposeEnvironmentNames = @(
     "CUBECLOUD_BIND_ADDRESS",
+    "CUBECLOUD_PUBLISHED_PORT",
+    "EXISTING_QWEN_TTS_PUBLISH_HOST",
+    "QWEN_TTS_PUBLISHED_PORT",
+    "CUBECLOUD_WS_ALLOWED_ORIGINS",
     "CUBECLOUD_AUTH_ENABLED",
     "CUBECLOUD_LOCAL_SINGLE_USER",
     "CUBECLOUD_AUTH_PROVIDER",
-    "CUBECLOUD_AUTH_HEADER",
-    "CUBECLOUD_SERVER_IMAGE",
-    "CUBECLOUD_IMAGE",
-    "CUBECLOUD_IMAGE_TAG",
-    "CUBECLOUD_HOST_IMAGE",
-    "CUBECLOUD_HOST_IMAGE_TAG",
-    "QWEN3_TTS_IMAGE",
-    "QWEN3_TTS_TAG",
-    "QWEN3_ASR_IMAGE",
-    "QWEN3_ASR_TAG",
-    "HERMES_IMAGE",
-    "HERMES_IMAGE_TAG",
-    "COMPOSE_PROJECT_NAME"
+    "CUBECLOUD_AUTH_HEADER"
   )
+  $missingComposeEnvironmentNames = @(
+    $requiredComposeEnvironmentNames | Where-Object {
+      $composeEnvironmentNames -notcontains $_
+    }
+  )
+  if ($missingComposeEnvironmentNames.Count -ne 0) {
+    throw "Workspace Compose no longer exposes every required rollback override: $($missingComposeEnvironmentNames -join ', ')"
+  }
+  $composeOverrideNames = @(
+    $composeEnvironmentNames
+    "COMPOSE_PROJECT_NAME"
+    "COMPOSE_PROFILES"
+  ) | Sort-Object -Unique
   foreach ($name in $composeOverrideNames) {
-    Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    [Environment]::SetEnvironmentVariable($name, $null, "Process")
   }
   $oldValues = [ordered]@{
+    CUBECLOUD_IMAGE = "ghcr.io/jzkk720/cubecloud-agent-server"
     CUBECLOUD_IMAGE_TAG = "v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338"
+    CUBECLOUD_SERVER_IMAGE = "ghcr.io/jzkk720/cubecloud-agent-server:v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338"
+    CUBECLOUD_HOST_IMAGE = "ghcr.io/jzkk720/cubecloud-agent-host"
     CUBECLOUD_HOST_IMAGE_TAG = "v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c"
+    QWEN3_TTS_IMAGE = "ghcr.io/jzkk720/cubecloud-agent-qwen3-tts"
     QWEN3_TTS_TAG = "v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e"
+    QWEN3_ASR_IMAGE = "ghcr.io/jzkk720/cubecloud-agent-qwen3-asr"
     QWEN3_ASR_TAG = "v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
+    HERMES_IMAGE = "ghcr.io/jzkk720/hermes-agent"
     HERMES_IMAGE_TAG = "sha-8421742@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
     CUBECLOUD_BIND_ADDRESS = "127.0.0.1"
+    CUBECLOUD_PUBLISHED_PORT = "6767"
+    EXISTING_HERMES_PORT = "8642"
+    EXISTING_OLLAMA_PORT = "11434"
+    EXISTING_QWEN_TTS_PUBLISH_HOST = "127.0.0.1"
+    QWEN_TTS_PUBLISHED_PORT = "18889"
+    HOST_QWENTTS_WRAPPER_PORT = "8890"
+    HOST_WORKSPACE_PATH = "C:\Users\joeyz\cubecloud-workspace"
+    CUBECLOUD_AUTH_ENABLED = "0"
+    CUBECLOUD_LOCAL_SINGLE_USER = "1"
+    CUBECLOUD_AUTH_PROVIDER = ""
+    CUBECLOUD_AUTH_HEADER = ""
+    CUBECLOUD_WS_ALLOWED_ORIGINS = ""
   }
   $oldImageRefs = [ordered]@{
     "cubecloud-agent-server" = "ghcr.io/jzkk720/cubecloud-agent-server:v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338"
     "cubecloud-agent-host" = "ghcr.io/jzkk720/cubecloud-agent-host:v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c"
     "qwen3-tts" = "ghcr.io/jzkk720/cubecloud-agent-qwen3-tts:v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e"
     "qwen3-asr" = "ghcr.io/jzkk720/cubecloud-agent-qwen3-asr:v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
+    "qwen3-asr-download" = "ghcr.io/jzkk720/cubecloud-agent-qwen3-asr:v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
   }
   $authenticatedTlsReverseProxyReady = $false
   $validatedPublicAuthProvider = $null
@@ -906,30 +952,65 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     -not [string]::IsNullOrWhiteSpace($validatedPublicAuthHeader)
   )
   if ($oldValues.CUBECLOUD_BIND_ADDRESS -notin @("127.0.0.1", "::1")) {
-    $currentEnv = @(Get-Content $envFile)
     if (
-      $currentEnv -notcontains "CUBECLOUD_AUTH_ENABLED=1" -or
-      $currentEnv -notcontains "CUBECLOUD_LOCAL_SINGLE_USER=0" -or
+      $oldValues.CUBECLOUD_AUTH_ENABLED -ne "1" -or
+      $oldValues.CUBECLOUD_LOCAL_SINGLE_USER -ne "0" -or
       -not $authenticatedTlsReverseProxyReady -or
       -not $validatedPublicAuthPair -or
-      $currentEnv -notcontains "CUBECLOUD_AUTH_PROVIDER=$validatedPublicAuthProvider" -or
-      $currentEnv -notcontains "CUBECLOUD_AUTH_HEADER=$validatedPublicAuthHeader"
+      $oldValues.CUBECLOUD_AUTH_PROVIDER -ne $validatedPublicAuthProvider -or
+      $oldValues.CUBECLOUD_AUTH_HEADER -ne $validatedPublicAuthHeader
     ) {
       throw "Abort: a non-loopback rollback bind requires auth, non-single-user mode, an authenticated TLS reverse proxy, and validated provider/header values"
     }
   }
-  $remaining = Get-Content $envFile | Where-Object {
-    $_ -notmatch '^(CUBECLOUD_IMAGE_TAG|CUBECLOUD_HOST_IMAGE_TAG|QWEN3_TTS_TAG|QWEN3_ASR_TAG|HERMES_IMAGE_TAG|CUBECLOUD_BIND_ADDRESS)='
+  if (-not (Test-Path -LiteralPath $envFile -PathType Leaf)) {
+    throw "Workspace rollback requires the existing gitignored .env for persistent runtime values"
   }
-  $lines = @($remaining)
-  foreach ($entry in $oldValues.GetEnumerator()) {
-    $lines += "$($entry.Key)=$($entry.Value)"
+  $existingEnvLines = @(Get-Content -LiteralPath $envFile)
+  $persistentRuntimeValues = [ordered]@{
+    POSTGRES_DB = $true
+    POSTGRES_USER = $true
+    POSTGRES_PASSWORD = $true
+    HERMES_API_KEY = $true
+    DASHSCOPE_API_KEY = $false
+    FAL_KEY = $false
+    IMAGE_GEN_PROVIDER = $false
+    VIDEO_GEN_PROVIDER = $false
   }
-  Set-Content $envFile $lines -Encoding utf8
-  Push-Location D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker
+  foreach ($entry in $persistentRuntimeValues.GetEnumerator()) {
+    $prefix = "$($entry.Key)="
+    $matchingLines = @(
+      $existingEnvLines | Where-Object {
+        $_.StartsWith($prefix, [StringComparison]::Ordinal)
+      }
+    )
+    if ($matchingLines.Count -gt 1) {
+      throw "Abort: expected at most one $($entry.Key) line in the Workspace .env"
+    }
+    if ($matchingLines.Count -eq 0) {
+      if ($entry.Value) {
+        throw "Abort: required persistent Workspace value $($entry.Key) is missing"
+      }
+      continue
+    }
+    $value = $matchingLines[0].Substring($prefix.Length)
+    if ($entry.Value -and [string]::IsNullOrWhiteSpace($value)) {
+      throw "Abort: required persistent Workspace value $($entry.Key) is empty"
+    }
+    $oldValues[$entry.Key] = $value
+  }
+  $oldEnvLines = @(
+    foreach ($entry in $oldValues.GetEnumerator()) {
+      "$($entry.Key)=$($entry.Value)"
+    }
+  )
+  Set-Content -LiteralPath $envFile -Value $oldEnvLines -Encoding utf8
+
+  Push-Location $composeDirectory
   try {
     $effectiveComposeJson = docker compose `
       -p cubecloud-agent-full `
+      --profile voice-asr `
       -f docker-compose.quickstart.yaml `
       -f docker-compose.override.yml `
       -f docker-compose.asr.yml `
@@ -941,27 +1022,89 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     if ([string]$effectiveCompose.name -ne "cubecloud-agent-full") {
       throw "Abort: effective Workspace Compose project must be cubecloud-agent-full"
     }
+    if (-not $effectiveCompose.services.'qwen3-asr') {
+      throw "Abort: effective Workspace qwen3-asr service is missing"
+    }
     foreach ($serviceName in $oldImageRefs.Keys) {
-      $effectiveService = $effectiveCompose.services.$serviceName
+      $effectiveServiceProperty = $effectiveCompose.services.PSObject.Properties[$serviceName]
       $expectedImage = $oldImageRefs[$serviceName]
-      if (-not $effectiveService) {
+      if (-not $effectiveServiceProperty -or
+        -not $effectiveServiceProperty.Value) {
         throw "Abort: effective Workspace service $serviceName is missing"
       }
+      $effectiveService = $effectiveServiceProperty.Value
       if ([string]$effectiveService.image -ne $expectedImage) {
         throw "Abort: effective Workspace service $serviceName does not use the old image reference $expectedImage"
       }
     }
-    $effectiveServer = $effectiveCompose.services.'cubecloud-agent-server'
-    $effectivePorts = @($effectiveServer.ports)
-    if (-not $effectiveServer -or $effectivePorts.Count -eq 0) {
-      throw "Abort: effective Workspace server ports are missing"
-    }
-    $nonLoopbackPorts = @(
-      $effectivePorts | Where-Object {
-        $_.host_ip -notin @("127.0.0.1", "::1")
+
+    function Assert-ExactPublishedPort {
+      param(
+        [Parameter(Mandatory)]
+        [string]$ServiceName,
+        [Parameter(Mandatory)]
+        [object]$Service,
+        [Parameter(Mandatory)]
+        [string]$HostIp,
+        [Parameter(Mandatory)]
+        [string]$PublishedPort,
+        [Parameter(Mandatory)]
+        [string]$TargetPort
+      )
+
+      $ports = @($Service.ports)
+      if ($ports.Count -ne 1) {
+        throw "Abort: effective Workspace $ServiceName must publish exactly one port"
       }
+      $port = $ports[0]
+      if ([string]$port.host_ip -ne $HostIp -or
+        [string]$port.published -ne $PublishedPort -or
+        [string]$port.target -ne $TargetPort -or
+        [string]$port.protocol -ne "tcp") {
+        throw "Abort: effective Workspace $ServiceName port must be tcp/${HostIp}:${PublishedPort}:$TargetPort"
+      }
+    }
+
+    $effectiveServer = $effectiveCompose.services.'cubecloud-agent-server'
+    $effectiveTts = $effectiveCompose.services.'qwen3-tts'
+    $effectiveAsr = $effectiveCompose.services.'qwen3-asr'
+    Assert-ExactPublishedPort `
+      -ServiceName "cubecloud-agent-server" `
+      -Service $effectiveServer `
+      -HostIp $oldValues.CUBECLOUD_BIND_ADDRESS `
+      -PublishedPort $oldValues.CUBECLOUD_PUBLISHED_PORT `
+      -TargetPort "6767"
+    Assert-ExactPublishedPort `
+      -ServiceName "qwen3-tts" `
+      -Service $effectiveTts `
+      -HostIp "127.0.0.1" `
+      -PublishedPort $oldValues.QWEN_TTS_PUBLISHED_PORT `
+      -TargetPort "8889"
+    Assert-ExactPublishedPort `
+      -ServiceName "qwen3-asr" `
+      -Service $effectiveAsr `
+      -HostIp "127.0.0.1" `
+      -PublishedPort "18001" `
+      -TargetPort "8001"
+
+    $effectiveAuthEnvironmentNames = @(
+      "CUBECLOUD_AUTH_ENABLED",
+      "CUBECLOUD_LOCAL_SINGLE_USER",
+      "CUBECLOUD_AUTH_PROVIDER",
+      "CUBECLOUD_AUTH_HEADER",
+      "CUBECLOUD_WS_ALLOWED_ORIGINS"
     )
-    $effectiveLoopback = $nonLoopbackPorts.Count -eq 0
+    foreach ($environmentName in $effectiveAuthEnvironmentNames) {
+      $expectedValue = [string]$oldValues[$environmentName]
+      $actualValue = [string]$effectiveServer.environment.$environmentName
+      if ($actualValue -cne $expectedValue) {
+        throw "Abort: effective Workspace rollback $environmentName does not match the exact rollback value"
+      }
+    }
+    $effectiveServerPort = @($effectiveServer.ports)[0]
+    $effectiveLoopback = (
+      [string]$effectiveServerPort.host_ip -in @("127.0.0.1", "::1")
+    )
     $effectiveAuthEnabled = (
       [string]$effectiveServer.environment.CUBECLOUD_AUTH_ENABLED -eq "1"
     )
@@ -980,12 +1123,21 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     $effectiveAuthHeaderAbsent = (
       [string]::IsNullOrWhiteSpace($effectiveAuthHeader)
     )
+    $effectiveWsOriginsAbsent = (
+      [string]::IsNullOrWhiteSpace(
+        [string]$effectiveServer.environment.CUBECLOUD_WS_ALLOWED_ORIGINS
+      )
+    )
     $validatedLoopbackRollback = (
       $effectiveLoopback -and
+      -not $effectiveAuthEnabled -and
+      -not $effectiveLocalSingleUserDisabled -and
       $effectiveAuthProviderAbsent -and
-      $effectiveAuthHeaderAbsent
+      $effectiveAuthHeaderAbsent -and
+      $effectiveWsOriginsAbsent
     )
     $authenticatedPublicRollback = (
+      -not $effectiveLoopback -and
       $effectiveAuthEnabled -and
       $effectiveLocalSingleUserDisabled -and
       $authenticatedTlsReverseProxyReady -and
@@ -998,22 +1150,31 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     }
     docker compose `
       -p cubecloud-agent-full `
+      --profile voice-asr `
       -f docker-compose.quickstart.yaml `
       -f docker-compose.override.yml `
       -f docker-compose.asr.yml `
       up -d --force-recreate
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: Workspace rollback recreation failed"
+    }
   } finally {
     Pop-Location
   }
   ```
 
-  Expected: process image, bind, auth, and project-name overrides are removed
-  before `.env` is evaluated; the effective Compose project is
-  `cubecloud-agent-full`; the server, host, TTS, and ASR services exactly match
-  the old image references; the default effective Compose server publishes
-  only loopback ports with no stale auth provider/header overrides, or the
-  explicit authenticated TLS-proxy exception exactly matches validated
-  provider/header values; and all `cubecloud-agent-full_*` volumes remain. The
+  Expected: every Compose-interpolated process variable plus
+  `COMPOSE_PROJECT_NAME` and `COMPOSE_PROFILES` is removed before `.env` is
+  evaluated; `.env` contains only the exact rollback values and allowlisted
+  persistent runtime values; both config and recreation use project
+  `cubecloud-agent-full` and profile `voice-asr`; `qwen3-asr` is present; the
+  server, host, TTS, ASR, and ASR downloader exactly match the old image
+  references; server `127.0.0.1:6767`, TTS `127.0.0.1:18889`, and ASR
+  `127.0.0.1:18001` are the only effective published ports for their services;
+  the effective auth provider/header/origin variables exactly match the
+  loopback rollback values, or an explicit non-loopback branch passes the
+  enabled-auth, non-single-user, validated-provider/header, and authenticated
+  TLS-proxy checks; and all `cubecloud-agent-full_*` volumes remain. The
   upgraded source branch stays in place for a corrected redeploy.
 
 - [ ] **Step 3: Roll back Console before Foundry migration**
@@ -1032,10 +1193,15 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 
 - [ ] **Step 4: Roll back a failed Foundry migration**
 
-  Stop and remove the new full project without deleting volumes, remove the
-  exact canonical Foundry volumes, recreate the exact legacy volume names,
-  restore the five pre-upgrade archives with complete metadata, and start with
-  `compose.stack.legacy.yaml` plus the old image set.
+  Stop and remove the new full project without deleting volumes. Before
+  deleting any canonical Foundry volume, archive every post-migration
+  `cubecloud-foundry_*` volume under `$BackupRoot\foundry-post-migration`,
+  pass gzip integrity and SHA-256 manifest checks, and retain the archives.
+  A failed archive or integrity check must abort while every canonical volume
+  remains. Only after every archive passes may the exact canonical volumes be
+  removed, the exact legacy volume names recreated, the five pre-upgrade
+  archives restored with complete metadata, and the old Compose definition
+  started with the old image set.
 
   ```powershell
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
@@ -1048,12 +1214,79 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   if (docker ps -a --filter label=com.docker.compose.project=cubecloud-stack --format "{{.Names}}") {
     throw "cubecloud-stack still has container mount references"
   }
+  $CanonicalFoundryVolumes = @(
+    "cubecloud-foundry_secrets",
+    "cubecloud-foundry_work",
+    "cubecloud-foundry_storage",
+    "cubecloud-foundry_mysql",
+    "cubecloud-foundry_helix"
+  )
+  $FoundryPostMigrationBackup = "$BackupRoot\foundry-post-migration"
+  New-Item `
+    -ItemType Directory `
+    -Force `
+    -Path $FoundryPostMigrationBackup | Out-Null
+  foreach ($volume in $CanonicalFoundryVolumes) {
+    docker volume inspect $volume *> $null
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: canonical Foundry volume $volume is missing; no canonical volumes will be deleted"
+    }
+    $mountReferences = @(
+      docker ps -a --filter "volume=$volume" --format "{{.Names}}"
+    )
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to inspect canonical Foundry volume mounts for $volume"
+    }
+    if ($mountReferences.Count -ne 0) {
+      throw "Abort: canonical Foundry volume $volume still has container mount references; no canonical volumes will be deleted"
+    }
+  }
+  $canonicalBackupHashLines = @()
+  foreach ($volume in $CanonicalFoundryVolumes) {
+    $archiveName = "$volume.tar.gz"
+    $archivePath = Join-Path $FoundryPostMigrationBackup $archiveName
+    docker run --rm `
+      -v "${volume}:/from:ro" `
+      -v "${FoundryPostMigrationBackup}:/backup" `
+      alpine:3.22 `
+      sh -lc "tar -czf /backup/$archiveName -C /from ."
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: failed to archive canonical Foundry volume $volume; no canonical volumes will be deleted"
+    }
+    docker run --rm `
+      -v "${FoundryPostMigrationBackup}:/backup:ro" `
+      alpine:3.22 `
+      sh -lc "gzip -t /backup/$archiveName"
+    if ($LASTEXITCODE -ne 0) {
+      throw "Abort: canonical Foundry archive $archiveName failed gzip integrity testing; no canonical volumes will be deleted"
+    }
+    $hash = (Get-FileHash `
+      -LiteralPath $archivePath `
+      -Algorithm SHA256
+    ).Hash.ToLowerInvariant()
+    $canonicalBackupHashLines += "$hash  $archiveName"
+  }
+  $hashManifest = Join-Path $FoundryPostMigrationBackup "SHA256SUMS"
+  Set-Content `
+    -LiteralPath $hashManifest `
+    -Value $canonicalBackupHashLines `
+    -Encoding ascii
+  docker run --rm `
+    -v "${FoundryPostMigrationBackup}:/backup:ro" `
+    alpine:3.22 `
+    sh -lc "cd /backup && sha256sum -c SHA256SUMS"
+  if ($LASTEXITCODE -ne 0) {
+    throw "Abort: canonical Foundry archive SHA-256 verification failed; no canonical volumes will be deleted"
+  }
   docker volume rm `
     cubecloud-foundry_secrets `
     cubecloud-foundry_work `
     cubecloud-foundry_storage `
     cubecloud-foundry_mysql `
     cubecloud-foundry_helix
+  if ($LASTEXITCODE -ne 0) {
+    throw "Failed to delete the verified canonical Foundry volumes; do not begin legacy restore"
+  }
   ```
 
   Restore every old archive into its matching legacy volume:
@@ -1104,7 +1337,13 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     up -d
   ```
 
-  Expected: the old images use the restored old-volume bytes. Do not start 0.1.2/0.1.1/0.1.0/v0.0.12 against any migrated `cubecloud-foundry_*` volume.
+  Expected: every post-migration `cubecloud-foundry_*` volume remains
+  recoverable from a preserved, gzip-tested,
+  `$BackupRoot\foundry-post-migration\SHA256SUMS`-verified archive before any
+  canonical volume is deleted; an archive or hash failure keeps every
+  canonical volume. After the gate passes, the old images use the restored
+  old-volume bytes. Do not start 0.1.2/0.1.1/0.1.0/v0.0.12 against any migrated
+  `cubecloud-foundry_*` volume.
 
 - [ ] **Step 5: Verify rollback with the same health and data checks**
 
