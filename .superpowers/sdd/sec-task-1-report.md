@@ -145,3 +145,27 @@ The TLS reverse proxy and trusted header identity remain intentionally
 operator-verified inputs. The default rollback uses loopback and the
 non-loopback path fails before `.env` replacement or container recreation when
 those validations are absent.
+
+## Final Task 1 Hermes finding resolved
+
+- Cleared inherited `HERMES_FORK_IMAGE`, `COMPOSE_PROJECT_NAME`,
+  `COMPOSE_FILE`, `COMPOSE_PROFILES`, `CUBECLOUD_WORKSPACE_DIR`, and
+  `POSTGRES_PASSWORD` process values before the Hermes `.env` rewrite and
+  re-cleared the same values before effective config rendering and `up`.
+- Required both effective Compose phases to use the explicit `hermes-agent`
+  project and kept the rendered JSON captured in memory rather than exposing
+  `.env` contents.
+- Required the post-rewrite `docker compose -p hermes-agent ... config --format
+  json` gate to find project `hermes-agent` and the exact old digest pin on both
+  `hermes-web` and `hermes-gateway` before running `up`.
+- Preserved the runtime-only rollback path and the existing Hermes `data/` bind
+  mount.
+
+### Hermes finding checks
+
+- Static PowerShell parsing: passed; all 46 dedented blocks parsed with 0
+  errors.
+- `node scripts/check-mojibake.cjs`: passed with 0 new mojibake files.
+- `git diff --check`: passed.
+- No Docker, Compose, container, image, volume, `.env` mutation, or other
+  live-environment operation was performed.

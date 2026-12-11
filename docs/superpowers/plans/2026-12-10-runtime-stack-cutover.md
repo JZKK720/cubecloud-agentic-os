@@ -815,11 +815,28 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 
 - [ ] **Step 1: Roll back Hermes if it alone failed**
 
-  Replace `HERMES_FORK_IMAGE` with the exact old digest without printing the remaining `.env` lines:
+  Replace `HERMES_FORK_IMAGE` with the exact old digest without printing the
+  remaining `.env` lines. Clear inherited image, Compose, workspace, and
+  database overrides before the rewrite, before effective-config rendering, and
+  before recreation. Capture the rendered JSON without displaying it, assert
+  that the effective project and both Hermes service images match the rollback
+  identity, and only then recreate the stack:
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\hermes-agent\.env"
+  $composeFile = "D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml"
   $oldPin = "ghcr.io/jzkk720/hermes-agent@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
+  $composeOverrideNames = @(
+    "HERMES_FORK_IMAGE"
+    "COMPOSE_PROJECT_NAME"
+    "COMPOSE_FILE"
+    "COMPOSE_PROFILES"
+    "CUBECLOUD_WORKSPACE_DIR"
+    "POSTGRES_PASSWORD"
+  )
+  foreach ($name in $composeOverrideNames) {
+    [Environment]::SetEnvironmentVariable($name, $null, "Process")
+  }
   $text = [IO.File]::ReadAllText($envFile)
   $matches = [regex]::Matches($text, '(?m)^HERMES_FORK_IMAGE=.*$')
   if ($matches.Count -ne 1) {
@@ -836,10 +853,50 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     $text,
     [Text.UTF8Encoding]::new($false)
   )
-  docker compose -f D:\users\joeyzh\github-pr\hermes-agent\docker-compose.upstream.yml up -d --force-recreate
+  foreach ($name in $composeOverrideNames) {
+    [Environment]::SetEnvironmentVariable($name, $null, "Process")
+  }
+  $effectiveComposeJson = docker compose `
+    -p hermes-agent `
+    --env-file $envFile `
+    -f $composeFile `
+    config --format json
+  if ($LASTEXITCODE -ne 0) {
+    throw "Abort: failed to render the effective Hermes Compose configuration"
+  }
+  $effectiveCompose = (
+    $effectiveComposeJson -join [Environment]::NewLine
+  ) | ConvertFrom-Json
+  if ([string]$effectiveCompose.name -ne "hermes-agent") {
+    throw "Abort: effective Hermes Compose project must be hermes-agent"
+  }
+  foreach ($serviceName in @("hermes-web", "hermes-gateway")) {
+    $effectiveServiceProperty = $effectiveCompose.services.PSObject.Properties[$serviceName]
+    if (-not $effectiveServiceProperty -or
+      -not $effectiveServiceProperty.Value) {
+      throw "Abort: effective Hermes service $serviceName is missing"
+    }
+    $effectiveImage = [string]$effectiveServiceProperty.Value.image
+    if ($effectiveImage -cne $oldPin) {
+      throw "Abort: effective Hermes service $serviceName must use the exact rollback image $oldPin"
+    }
+  }
+  foreach ($name in $composeOverrideNames) {
+    [Environment]::SetEnvironmentVariable($name, $null, "Process")
+  }
+  docker compose `
+    -p hermes-agent `
+    --env-file $envFile `
+    -f $composeFile `
+    up -d --force-recreate
+  if ($LASTEXITCODE -ne 0) {
+    throw "Abort: failed to recreate the Hermes rollback project"
+  }
   ```
 
-  Expected: the old `a816ec5fae53` image returns, with the same `data/` bind mount.
+  Expected: Compose renders project `hermes-agent`, both Hermes services use the
+  exact old `a816ec5fae53` digest pin, and the old image returns with the same
+  `data/` bind mount.
 
 - [ ] **Step 2: Roll back Workspace if its E2E failed**
 
