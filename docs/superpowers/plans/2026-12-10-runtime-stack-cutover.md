@@ -843,8 +843,15 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
 
 - [ ] **Step 2: Roll back Workspace if its E2E failed**
 
-  Restore the pre-upgrade runtime pins and all-interface bind in the gitignored
-  Workspace `.env`, then recreate the project without deleting volumes:
+  Restore the pre-upgrade runtime pins and loopback bind in the gitignored
+  Workspace `.env`, then recreate the project without deleting volumes. Keep
+  `CUBECLOUD_BIND_ADDRESS` on loopback for the normal rollback path. If an
+  operator intentionally chooses a non-loopback bind, first require
+  `CUBECLOUD_AUTH_ENABLED=1`, `CUBECLOUD_LOCAL_SINGLE_USER=0`, and an
+  authenticated TLS reverse proxy. If any requirement is not verified, abort
+  before changing `.env` or recreating the project. For that exception, set
+  `$authenticatedTlsReverseProxyReady` to `$true` only after the proxy has been
+  verified.
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
@@ -853,7 +860,18 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     CUBECLOUD_HOST_IMAGE_TAG = "v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c"
     QWEN3_TTS_TAG = "v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e"
     QWEN3_ASR_TAG = "v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
-    CUBECLOUD_BIND_ADDRESS = "0.0.0.0"
+    CUBECLOUD_BIND_ADDRESS = "127.0.0.1"
+  }
+  $authenticatedTlsReverseProxyReady = $false
+  if ($oldValues.CUBECLOUD_BIND_ADDRESS -notin @("127.0.0.1", "::1")) {
+    $currentEnv = @(Get-Content $envFile)
+    if (
+      $currentEnv -notcontains "CUBECLOUD_AUTH_ENABLED=1" -or
+      $currentEnv -notcontains "CUBECLOUD_LOCAL_SINGLE_USER=0" -or
+      -not $authenticatedTlsReverseProxyReady
+    ) {
+      throw "Abort: a non-loopback rollback bind requires auth, non-single-user mode, and an authenticated TLS reverse proxy"
+    }
   }
   $remaining = Get-Content $envFile | Where-Object {
     $_ -notmatch '^(CUBECLOUD_IMAGE_TAG|CUBECLOUD_HOST_IMAGE_TAG|QWEN3_TTS_TAG|QWEN3_ASR_TAG|CUBECLOUD_BIND_ADDRESS)='
