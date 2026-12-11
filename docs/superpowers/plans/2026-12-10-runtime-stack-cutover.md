@@ -848,12 +848,17 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   `CUBECLOUD_BIND_ADDRESS` on loopback for the normal rollback path. If an
   operator intentionally chooses a non-loopback bind, first require
   `CUBECLOUD_AUTH_ENABLED=1`, `CUBECLOUD_LOCAL_SINGLE_USER=0`, and an
-  authenticated TLS reverse proxy. If any requirement is not verified, abort
-  before changing `.env` or recreating the project. For that exception, set
+  authenticated TLS reverse proxy. That public exception also requires the
+  verified `header` provider and the proxy's exact trusted identity header name;
+  set `$validatedPublicAuthProvider` and `$validatedPublicAuthHeader` only
+  after verifying both. If any requirement is not verified, abort before
+  changing `.env` or recreating the project. For that exception, set
   `$authenticatedTlsReverseProxyReady` to `$true` only after the proxy has been
-  verified. Remove all process-scoped Compose overrides first so inherited
-  PowerShell values cannot outrank the gitignored `.env`, including a stale
-  inherited `CUBECLOUD_BIND_ADDRESS=0.0.0.0`.
+  verified. Leave the provider and header validation variables empty for the
+  normal loopback rollback; any stale non-empty effective provider/header pair
+  is rejected. Remove all process-scoped Compose overrides first so inherited
+  PowerShell values cannot outrank the gitignored `.env`, including stale bind
+  or auth-provider/header overrides.
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
@@ -861,6 +866,8 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     "CUBECLOUD_BIND_ADDRESS",
     "CUBECLOUD_AUTH_ENABLED",
     "CUBECLOUD_LOCAL_SINGLE_USER",
+    "CUBECLOUD_AUTH_PROVIDER",
+    "CUBECLOUD_AUTH_HEADER",
     "CUBECLOUD_IMAGE_TAG",
     "CUBECLOUD_HOST_IMAGE_TAG",
     "QWEN3_TTS_TAG",
@@ -879,14 +886,23 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     CUBECLOUD_BIND_ADDRESS = "127.0.0.1"
   }
   $authenticatedTlsReverseProxyReady = $false
+  $validatedPublicAuthProvider = $null
+  $validatedPublicAuthHeader = $null
+  $validatedPublicAuthPair = (
+    $validatedPublicAuthProvider -eq "header" -and
+    -not [string]::IsNullOrWhiteSpace($validatedPublicAuthHeader)
+  )
   if ($oldValues.CUBECLOUD_BIND_ADDRESS -notin @("127.0.0.1", "::1")) {
     $currentEnv = @(Get-Content $envFile)
     if (
       $currentEnv -notcontains "CUBECLOUD_AUTH_ENABLED=1" -or
       $currentEnv -notcontains "CUBECLOUD_LOCAL_SINGLE_USER=0" -or
-      -not $authenticatedTlsReverseProxyReady
+      -not $authenticatedTlsReverseProxyReady -or
+      -not $validatedPublicAuthPair -or
+      $currentEnv -notcontains "CUBECLOUD_AUTH_PROVIDER=$validatedPublicAuthProvider" -or
+      $currentEnv -notcontains "CUBECLOUD_AUTH_HEADER=$validatedPublicAuthHeader"
     ) {
-      throw "Abort: a non-loopback rollback bind requires auth, non-single-user mode, and an authenticated TLS reverse proxy"
+      throw "Abort: a non-loopback rollback bind requires auth, non-single-user mode, an authenticated TLS reverse proxy, and validated provider/header values"
     }
   }
   $remaining = Get-Content $envFile | Where-Object {
@@ -925,13 +941,33 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     $effectiveLocalSingleUserDisabled = (
       [string]$effectiveServer.environment.CUBECLOUD_LOCAL_SINGLE_USER -eq "0"
     )
+    $effectiveAuthProvider = (
+      [string]$effectiveServer.environment.CUBECLOUD_AUTH_PROVIDER
+    )
+    $effectiveAuthHeader = (
+      [string]$effectiveServer.environment.CUBECLOUD_AUTH_HEADER
+    )
+    $effectiveAuthProviderAbsent = (
+      [string]::IsNullOrWhiteSpace($effectiveAuthProvider)
+    )
+    $effectiveAuthHeaderAbsent = (
+      [string]::IsNullOrWhiteSpace($effectiveAuthHeader)
+    )
+    $validatedLoopbackRollback = (
+      $effectiveLoopback -and
+      $effectiveAuthProviderAbsent -and
+      $effectiveAuthHeaderAbsent
+    )
     $authenticatedPublicRollback = (
       $effectiveAuthEnabled -and
       $effectiveLocalSingleUserDisabled -and
-      $authenticatedTlsReverseProxyReady
+      $authenticatedTlsReverseProxyReady -and
+      $validatedPublicAuthPair -and
+      $effectiveAuthProvider -eq $validatedPublicAuthProvider -and
+      $effectiveAuthHeader -eq $validatedPublicAuthHeader
     )
-    if (-not ($effectiveLoopback -or $authenticatedPublicRollback)) {
-      throw "Abort: effective Workspace rollback must bind to loopback or use enabled auth, disabled local-single-user mode, and a verified authenticated TLS proxy"
+    if (-not ($validatedLoopbackRollback -or $authenticatedPublicRollback)) {
+      throw "Abort: effective Workspace rollback must use clean provider/header overrides on loopback or validated provider/header values with enabled auth, disabled local-single-user mode, and a verified authenticated TLS proxy"
     }
     docker compose `
       -f docker-compose.quickstart.yaml `
@@ -944,9 +980,10 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   ```
 
   Expected: process overrides are removed before `.env` is evaluated, the
-  effective Compose server publishes only loopback ports (or the explicit,
-  authenticated TLS-proxy exception is verified), the previous bind and
-  release identities return, and all
+  default effective Compose server publishes only loopback ports with no
+  stale auth provider/header overrides, or the explicit authenticated
+  TLS-proxy exception exactly matches validated provider/header values; the
+  previous bind and release identities return, and all
   `cubecloud-agent-full_*` volumes remain. The upgraded source branch stays in
   place for a corrected redeploy.
 

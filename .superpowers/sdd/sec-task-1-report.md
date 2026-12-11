@@ -50,3 +50,31 @@ The TLS reverse proxy remains an operator-verified prerequisite; the rollback
 defaults that verification to false and the Compose JSON gate independently
 rejects a non-loopback effective bind when the required effective security
 settings are absent.
+
+## Final security review follow-up
+
+- Added `CUBECLOUD_AUTH_PROVIDER` and `CUBECLOUD_AUTH_HEADER` to the
+  process-scoped Compose override cleanup alongside the existing auth mode
+  variables.
+- Extended the effective Compose gate so the default loopback rollback rejects
+  non-empty provider/header overrides left in gitignored or layered
+  configuration.
+- Required the public rollback path to match an explicitly validated `header`
+  provider and exact trusted header name, in addition to the existing auth,
+  single-user, and TLS reverse-proxy gates.
+
+### Final follow-up checks
+
+- Static PowerShell parsing: passed; 45 dedented blocks parsed with 0 errors.
+- `node scripts/check-mojibake.cjs`: passed; 1406 files scanned and 0 new
+  mojibake files.
+- `git diff --check`: passed.
+- No Docker, Compose, container, volume, image, or live-environment operation
+  was performed.
+
+### Final follow-up concern
+
+Provider selection and the trusted header name remain operator-verified inputs,
+but the public branch now fails closed unless the effective Compose environment
+exactly matches those validated values. The default loopback branch accepts no
+non-empty provider/header override.
