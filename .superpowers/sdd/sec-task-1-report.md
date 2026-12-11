@@ -252,11 +252,13 @@ those validations are absent.
   explicit Hermes project plus root and data env files, and validates the exact
   old image, loopback `8642`/`8644`/`9119` ports, two trusted bind mounts per
   service, and private API key identity before recreation.
-- Foundry rollback now verifies the local helper and old service image digests
-  before volume helpers, runs every helper with `--pull never --network none`,
-  pins the legacy service images, sanitizes every Compose interpolation variable,
-  and validates the private env, `cubecloud-stack` project, ports, runtime URLs,
-  profile mount, and gateway key before `up`.
+- Foundry rollback now inspects Alpine and Python only by complete
+  `repository@sha256:<64 hex>` references, requires exact digest equality for
+  every helper and old service image, and executes the verified immutable image
+  IDs. Every helper runs with `--pull never --network none`; the runbook also
+  pins the legacy service images, sanitizes every Compose interpolation
+  variable, and validates the private env, `cubecloud-stack` project, ports,
+  runtime URLs, profile mount, and gateway key before `up`.
 - The rollback remains runtime-only: reviewed source branches stay in place and
   no volume-deleting `down` operation was added.
 

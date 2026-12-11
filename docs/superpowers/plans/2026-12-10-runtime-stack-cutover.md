@@ -1899,7 +1899,7 @@ Assert-TrustedDockerClient
       [Parameter(Mandatory)]
       [string]$Reference,
       [Parameter(Mandatory)]
-      [string]$DigestPrefix
+      [string]$ExpectedDigest
     )
 
     $imageMetadataJson = @(
@@ -1917,11 +1917,11 @@ Assert-TrustedDockerClient
           $repoDigest.Substring($separator + 1)
         }
       } | Where-Object {
-        $_.StartsWith($DigestPrefix, [StringComparison]::Ordinal)
+        [string]$_ -ceq $ExpectedDigest
       } | Sort-Object -Unique
     )
     if ($matchingDigests.Count -ne 1) {
-      throw "Abort: $Reference is not the trusted local digest prefix $DigestPrefix"
+      throw "Abort: $Reference is not the trusted local digest $ExpectedDigest"
     }
     if ([string]::IsNullOrWhiteSpace([string]$imageMetadata.Id)) {
       throw "Abort: local rollback image has no image ID: $Reference"
@@ -1934,40 +1934,44 @@ Assert-TrustedDockerClient
 
   $requiredLocalRollbackImages = [ordered]@{
     AlpineHelper = @{
-      Reference = "alpine:3.22"
-      DigestPrefix = "sha256:49340"
+      Reference =
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
+      ExpectedDigest =
+        "sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
     }
     PythonHelper = @{
-      Reference = "python:3.12-slim"
-      DigestPrefix = "sha256:5b5fe"
+      Reference =
+        "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+      ExpectedDigest =
+        "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
     }
     Foundry = @{
       Reference = $oldFoundryImage
-      DigestPrefix = "sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3"
+      ExpectedDigest = "sha256:c0c4c7e0d2e075ff57030806c161faf2e6f215d96e3e80a507283a560e5f47c3"
     }
     Site = @{
       Reference = $oldFoundrySiteImage
-      DigestPrefix = "sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a"
+      ExpectedDigest = "sha256:ce174be2db7e2b2a44380c5d7b54a936139461b6e57465bf93e1412babf8172a"
     }
     Pause = @{
       Reference = $oldPauseImage
-      DigestPrefix = "sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
+      ExpectedDigest = "sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
     }
     Ontology = @{
       Reference = $oldOntologyImage
-      DigestPrefix = "sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a"
+      ExpectedDigest = "sha256:9d9f168d2db10c72c34ec2ca5873504cc812745a15a5ddcc202628f1f7a3b51a"
     }
     Seaweed = @{
       Reference = $oldSeaweedImage
-      DigestPrefix = "sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882"
+      ExpectedDigest = "sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882"
     }
     Mysql = @{
       Reference = $oldMysqlImage
-      DigestPrefix = "sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b"
+      ExpectedDigest = "sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b"
     }
     Helix = @{
       Reference = $oldHelixImage
-      DigestPrefix = "sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d"
+      ExpectedDigest = "sha256:f22b50fdab8fadbf8b5a881e656f293fdf5c688bad018f503b8dbc2f0f29543d"
     }
   }
   $resolvedLocalRollbackImages = @{}
@@ -1975,7 +1979,7 @@ Assert-TrustedDockerClient
     $resolvedLocalRollbackImages[[string]$entry.Key] =
       Get-TrustedLocalRollbackImage `
         -Reference ([string]$entry.Value.Reference) `
-        -DigestPrefix ([string]$entry.Value.DigestPrefix)
+        -ExpectedDigest ([string]$entry.Value.ExpectedDigest)
   }
   $alpineHelperImageId =
     [string]$resolvedLocalRollbackImages["AlpineHelper"].Id
