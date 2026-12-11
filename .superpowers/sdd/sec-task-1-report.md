@@ -78,3 +78,26 @@ Provider selection and the trusted header name remain operator-verified inputs,
 but the public branch now fails closed unless the effective Compose environment
 exactly matches those validated values. The default loopback branch accepts no
 non-empty provider/header override.
+
+## Task 1 final review follow-up
+
+- Cleared inherited `CUBECLOUD_SERVER_IMAGE`, `CUBECLOUD_IMAGE`,
+  `CUBECLOUD_HOST_IMAGE`, `QWEN3_TTS_IMAGE`, `QWEN3_ASR_IMAGE`, `HERMES_IMAGE`,
+  and `COMPOSE_PROJECT_NAME` alongside the bind, auth, and tag overrides before
+  evaluating Workspace rollback configuration.
+- Pinned both effective config rendering and recreation to the explicit
+  `cubecloud-agent-full` Compose project.
+- Extended the pre-recreation gate to require the effective project name and
+  the exact old server, host, TTS, and ASR image references, in addition to the
+  network and authentication checks.
+- Kept rollback runtime-only: reviewed source branches remain unchanged, and
+  rollback modifies only gitignored runtime pins and runtime state.
+
+### Task 1 final review checks
+
+- Static PowerShell parsing: passed; 46 dedented blocks parsed with 0 errors.
+- `node scripts/check-mojibake.cjs`: passed; 1406 files scanned and 0 new
+  mojibake files.
+- `git diff --check`: passed.
+- No Docker, Compose, container, volume, image, or live-environment operation
+  was performed.

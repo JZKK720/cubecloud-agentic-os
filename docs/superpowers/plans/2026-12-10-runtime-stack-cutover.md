@@ -857,8 +857,8 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   verified. Leave the provider and header validation variables empty for the
   normal loopback rollback; any stale non-empty effective provider/header pair
   is rejected. Remove all process-scoped Compose overrides first so inherited
-  PowerShell values cannot outrank the gitignored `.env`, including stale bind
-  or auth-provider/header overrides.
+  PowerShell values cannot outrank the gitignored `.env`, including stale bind,
+  auth-provider/header, full-image/image-name, and project-name overrides.
 
   ```powershell
   $envFile = "D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker\.env"
@@ -868,11 +868,18 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     "CUBECLOUD_LOCAL_SINGLE_USER",
     "CUBECLOUD_AUTH_PROVIDER",
     "CUBECLOUD_AUTH_HEADER",
+    "CUBECLOUD_SERVER_IMAGE",
+    "CUBECLOUD_IMAGE",
     "CUBECLOUD_IMAGE_TAG",
+    "CUBECLOUD_HOST_IMAGE",
     "CUBECLOUD_HOST_IMAGE_TAG",
+    "QWEN3_TTS_IMAGE",
     "QWEN3_TTS_TAG",
+    "QWEN3_ASR_IMAGE",
     "QWEN3_ASR_TAG",
-    "HERMES_IMAGE_TAG"
+    "HERMES_IMAGE",
+    "HERMES_IMAGE_TAG",
+    "COMPOSE_PROJECT_NAME"
   )
   foreach ($name in $composeOverrideNames) {
     Remove-Item "Env:$name" -ErrorAction SilentlyContinue
@@ -884,6 +891,12 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
     QWEN3_ASR_TAG = "v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
     HERMES_IMAGE_TAG = "sha-8421742@sha256:a816ec5fae534bdad9ecef2f2d7cc1b7788817762a7ec47bd92fff6d0b2a4167"
     CUBECLOUD_BIND_ADDRESS = "127.0.0.1"
+  }
+  $oldImageRefs = [ordered]@{
+    "cubecloud-agent-server" = "ghcr.io/jzkk720/cubecloud-agent-server:v0.18.17@sha256:42e303f085c484ab48876076e8a5615bcf1fb9b379cb26cbda883bca60415338"
+    "cubecloud-agent-host" = "ghcr.io/jzkk720/cubecloud-agent-host:v0.18.17@sha256:463b4239e9f72b8a273742f1ed538e8e11d579a9de78a8ebbf0f71b676ceff4c"
+    "qwen3-tts" = "ghcr.io/jzkk720/cubecloud-agent-qwen3-tts:v0.18.17@sha256:bb0b4f230ff4364436418b0c2bc16df05923eaea3c9d95f048bccd5c7e9c187e"
+    "qwen3-asr" = "ghcr.io/jzkk720/cubecloud-agent-qwen3-asr:v0.18.17@sha256:bef1755d9ff9f0d2966518fd8135c06159e7e8894bb1a3b28e3ceff3218233b6"
   }
   $authenticatedTlsReverseProxyReady = $false
   $validatedPublicAuthProvider = $null
@@ -916,6 +929,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agent\deploy\docker
   try {
     $effectiveComposeJson = docker compose `
+      -p cubecloud-agent-full `
       -f docker-compose.quickstart.yaml `
       -f docker-compose.override.yml `
       -f docker-compose.asr.yml `
@@ -924,6 +938,19 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
       throw "Abort: failed to render the effective Workspace Compose configuration"
     }
     $effectiveCompose = $effectiveComposeJson | ConvertFrom-Json
+    if ([string]$effectiveCompose.name -ne "cubecloud-agent-full") {
+      throw "Abort: effective Workspace Compose project must be cubecloud-agent-full"
+    }
+    foreach ($serviceName in $oldImageRefs.Keys) {
+      $effectiveService = $effectiveCompose.services.$serviceName
+      $expectedImage = $oldImageRefs[$serviceName]
+      if (-not $effectiveService) {
+        throw "Abort: effective Workspace service $serviceName is missing"
+      }
+      if ([string]$effectiveService.image -ne $expectedImage) {
+        throw "Abort: effective Workspace service $serviceName does not use the old image reference $expectedImage"
+      }
+    }
     $effectiveServer = $effectiveCompose.services.'cubecloud-agent-server'
     $effectivePorts = @($effectiveServer.ports)
     if (-not $effectiveServer -or $effectivePorts.Count -eq 0) {
@@ -970,6 +997,7 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
       throw "Abort: effective Workspace rollback must use clean provider/header overrides on loopback or validated provider/header values with enabled auth, disabled local-single-user mode, and a verified authenticated TLS proxy"
     }
     docker compose `
+      -p cubecloud-agent-full `
       -f docker-compose.quickstart.yaml `
       -f docker-compose.override.yml `
       -f docker-compose.asr.yml `
@@ -979,13 +1007,14 @@ $BackupRoot = "D:\backups\cubecloud-runtime\2026-12-10-cutover"
   }
   ```
 
-  Expected: process overrides are removed before `.env` is evaluated, the
-  default effective Compose server publishes only loopback ports with no
-  stale auth provider/header overrides, or the explicit authenticated
-  TLS-proxy exception exactly matches validated provider/header values; the
-  previous bind and release identities return, and all
-  `cubecloud-agent-full_*` volumes remain. The upgraded source branch stays in
-  place for a corrected redeploy.
+  Expected: process image, bind, auth, and project-name overrides are removed
+  before `.env` is evaluated; the effective Compose project is
+  `cubecloud-agent-full`; the server, host, TTS, and ASR services exactly match
+  the old image references; the default effective Compose server publishes
+  only loopback ports with no stale auth provider/header overrides, or the
+  explicit authenticated TLS-proxy exception exactly matches validated
+  provider/header values; and all `cubecloud-agent-full_*` volumes remain. The
+  upgraded source branch stays in place for a corrected redeploy.
 
 - [ ] **Step 3: Roll back Console before Foundry migration**
 
