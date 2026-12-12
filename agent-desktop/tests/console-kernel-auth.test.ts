@@ -96,6 +96,7 @@ function openEventSource(
 async function withKernel(
   options: {
     authToken?: string | null;
+    authTokenExpiresAt?: number | null;
     rendererRoot?: string | null;
     publicOrigin?: string | null;
   },
@@ -112,6 +113,7 @@ async function withKernel(
       options.rendererRoot ?? join(tmpdir(), "console-kernel-test-no-renderer"),
     pushSinks: new Map(),
     authToken: options.authToken ?? null,
+    authTokenExpiresAt: options.authTokenExpiresAt ?? null,
     publicOrigin: options.publicOrigin,
   });
   await new Promise<void>((resolve, reject) => {
@@ -628,6 +630,7 @@ describe("console kernel operator-gating for lifecycle effects", () => {
     const server = createConsoleServer(registry, {
       rendererRoot: join(tmpdir(), "console-kernel-test-no-renderer"),
       authToken: options.authToken ?? null,
+    authTokenExpiresAt: options.authTokenExpiresAt ?? null,
     });
     await new Promise<void>((resolve, reject) => {
       server.listen(0, "127.0.0.1", () => {
@@ -672,6 +675,37 @@ describe("console kernel operator-gating for lifecycle effects", () => {
           });
           expect(res.status, `${name} must require a token`).toBe(401);
         }
+      },
+    );
+  });
+});
+
+describe("console kernel token lifetime", () => {
+  it("refuses an expired operator token with 401", async () => {
+    await withKernel(
+      { authToken: TOKEN, authTokenExpiresAt: Date.now() - 1000 },
+      async (base) => {
+        const res = await request(`${base}/api/console/kernelHome`, {
+          method: "POST",
+          body: "[]",
+          headers: { "x-console-token": TOKEN, origin: `${base}` },
+        });
+        expect(res.status).toBe(401);
+        expect(res.body).toContain("expired");
+      },
+    );
+  });
+
+  it("accepts a not-yet-expired operator token", async () => {
+    await withKernel(
+      { authToken: TOKEN, authTokenExpiresAt: Date.now() + 60_000 },
+      async (base) => {
+        const res = await request(`${base}/api/console/kernelHome`, {
+          method: "POST",
+          body: "[]",
+          headers: { "x-console-token": TOKEN, origin: `${base}` },
+        });
+        expect(res.status).toBe(200);
       },
     );
   });

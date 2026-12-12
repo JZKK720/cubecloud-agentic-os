@@ -94,7 +94,10 @@ services:
       # a smoke script) has no way to learn it. Set CONSOLE_KERNEL_TOKEN to
       # drive the HTTP surface from outside the browser; leave it unset for
       # the normal cookie-only path.
+      # Optional hard expiry for the operator token. ISO-8601, e.g. 2026-12-19T00:00:00Z.
+      # Past that instant the kernel refuses the token (401). Unset = no expiry.
       CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
+      CONSOLE_KERNEL_TOKEN_EXPIRES_AT: ${CONSOLE_KERNEL_TOKEN_EXPIRES_AT:-}
       # Exact external browser origin. Default to the published loopback port;
       # override when TLS or a reverse proxy fronts the kernel.
       CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}
