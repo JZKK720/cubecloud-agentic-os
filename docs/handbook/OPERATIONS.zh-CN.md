@@ -97,6 +97,35 @@ kill -9 <pid>
 2. 在当前安装之上直接运行安装器。
 3. 由于桌面端的 `electron-updater` 会在下一次启动时尝试向前更新，请先在 Settings → Updates 中关闭自动更新。
 
+#### 控制台容器的运维与回滚（2026-12-09 演练）
+
+控制台发布镜像由未跟踪的 `.env` 中的 `CONSOLE_IMAGE_TAG` 精确固定。
+发布或回滚时，应更新该精确的标签与摘要，然后执行受支持的 npm 栈命令：
+
+```powershell
+npm.cmd run stack:status
+npm.cmd run stack:down
+npm.cmd run stack:full
+npm.cmd run stack:status
+```
+
+npm 脚本是具有权威性的操作者命令。原始 Compose 仅用于排障，不能作为第二套
+受支持的发布路径。尤其是，执行 `stack:down` 后绝不能再运行 `down -v`；
+关闭栈时必须保留配置目录、Foundry、Helix 与连接器状态。
+
+对于受支持的控制台接入方式，控制台必须采用与 gateway 相同的 Hermes 配置目录：
+
+```dotenv
+CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data
+```
+
+只有在有意隔离控制台时，才可以使用独立的 `cc_console-data` 卷。
+
+2026-12-09 的测量结果：旧镜像 2.10.89 进入 `healthy` 状态，返回
+`capabilities=345`，`foundryWorkspaces` 请求返回 200，未认证调用仍返回
+401，并保持路径隔离（`/../etc/passwd` → “path must start with /v1/”）。
+重新部署 2.10.90 也进入了 `healthy`。现在由受支持的 npm 命令序列负责重建容器。
+
 #### 备份与恢复
 
 桌面端 Settings → Backup 生成的 tar.gz 包含：
