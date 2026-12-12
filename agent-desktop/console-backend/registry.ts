@@ -63,6 +63,11 @@ export interface ConsoleServerOptions {
   /** Shared-secret required on every data request. When set, callers must
    *  supply it in `x-console-token` or the SameSite console cookie. */
   readonly authToken?: string | null;
+  /** Optional expiry for the token, as epoch milliseconds. After this
+   *  instant the gate refuses with 401 "console token expired" even though
+   *  the value still matches. Omit (or leave undefined) for a token with no
+   *  lifetime - the pre-existing operator-override behavior. */
+  readonly authTokenExpiresAt?: number | null;
   /** Exact browser origin when the kernel is exposed through a reverse
    *  proxy. Added to the fixed loopback origins for the listening port. */
   readonly publicOrigin?: string | null;
@@ -271,6 +276,19 @@ export function createConsoleServer(
         }
         const expected = options.authToken;
         if (expected) {
+          const expiresAt = options.authTokenExpiresAt ?? null;
+          if (expiresAt !== null && Date.now() > expiresAt) {
+            // A token that reached its configured lifetime is no longer
+            // accepted even though the value still matches. Reported
+            // distinctly from "invalid" so an operator (or automation) knows
+            // to fetch a fresh token instead of debugging credentials.
+            res.statusCode = 401;
+            res.setHeader("www-authenticate", 'Bearer error="invalid_token", error_description="console kernel token expired"');
+            res.end(
+              JSON.stringify({ success: false, error: "console token expired" }),
+            );
+            return;
+          }
           const { supplied, explicitHeader } = readConsoleCredential(req);
           const cookieAuthenticated =
             !explicitHeader && supplied === expected;

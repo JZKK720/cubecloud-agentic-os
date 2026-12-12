@@ -295,6 +295,22 @@ async function main(): Promise<void> {
   const authToken =
     process.env.CONSOLE_KERNEL_TOKEN?.trim() ||
     randomBytes(32).toString("hex");
+  // Optional hard expiry for the operator-supplied token, given as an
+  // ISO-8601 timestamp (e.g. 2026-12-13T00:00:00Z). Bound the lifetime of a
+  // long-lived credential instead of leaving it valid until the next edit.
+  // A malformed value fails the boot loudly rather than silently running
+  // with an unbounded token.
+  const rawExpiry = process.env.CONSOLE_KERNEL_TOKEN_EXPIRES_AT?.trim();
+  let authTokenExpiresAt: number | null = null;
+  if (rawExpiry) {
+    const parsed = Date.parse(rawExpiry);
+    if (Number.isNaN(parsed)) {
+      throw new Error(
+        `CONSOLE_KERNEL_TOKEN_EXPIRES_AT is not a parseable date: ${JSON.stringify(rawExpiry)} (expected ISO-8601, e.g. 2026-12-13T00:00:00Z)`,
+      );
+    }
+    authTokenExpiresAt = parsed;
+  }
   const tokenGateEnabled = authToken.length > 0;
   const publicOrigin =
     process.env.CONSOLE_PUBLIC_ORIGIN?.trim() || null;
@@ -303,6 +319,7 @@ async function main(): Promise<void> {
     rendererRoot,
     pushSinks,
     authToken: tokenGateEnabled ? authToken : null,
+    authTokenExpiresAt,
     publicOrigin,
     // AG-UI is the kernel's *edge* protocol: an external client drives a
     // turn over SSE. Backed by the same harness router the desktop chat path
@@ -317,7 +334,7 @@ async function main(): Promise<void> {
   console.log(`console-backend kernel listening on http://${HOST}:${PORT}`);
   console.log(`capabilities: ${registry.size}`);
   console.log(
-    `transport security: origin-check on; token gate ${tokenGateEnabled ? "on (per-boot)" : "off"}`,
+    `transport security: origin-check on; token gate ${tokenGateEnabled ? (authTokenExpiresAt !== null ? `on (expires ${new Date(authTokenExpiresAt).toISOString()})` : "on (per-boot)") : "off"}`,
   );
 
   // Last line of defence. Node >=15 turns an unhandled rejection (or an

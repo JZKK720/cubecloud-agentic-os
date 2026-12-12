@@ -266,7 +266,10 @@ services:
       # Unset = a per-boot random token (the secure default, and what the
       # browser shell uses via its SameSite cookie). Set it for a single-user
       # local stack you also want to drive from scripts.
+      # Optional hard expiry for the operator token. ISO-8601, e.g. 2026-12-19T00:00:00Z.
+      # Past that instant the kernel refuses the token (401). Unset = no expiry.
       CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
+      CONSOLE_KERNEL_TOKEN_EXPIRES_AT: ${CONSOLE_KERNEL_TOKEN_EXPIRES_AT:-}
       # Exact external browser origin, using the host port published by pod.
       CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}
       # Loopback inside the shared netns — the port the pod used to publish.
