@@ -93,6 +93,27 @@ const DESKTOP_ONLY_SHAPE = {
  *  (b) returns the SYMLINK REALPATH — outside node_modules. That second
  *  property is load-bearing: node refuses to type-strip a .ts file whose
  *  realpath is inside node_modules. */
+/**
+ * Default workspace origin for the read-only workspace family. Mirrors the
+ * desktop's resolver (tunnel -> persisted setting -> CUBECLOUD_AGENT_URL ->
+ * loopback) so an arg-less call reaches the same place the desktop would.
+ * Never throws: an unresolvable or absent value yields the loopback default.
+ */
+async function defaultWorkspaceBase(): Promise<string> {
+  try {
+    const { resolveWorkspaceTarget } = await importMain("./workspace-target");
+    const { normalizeWorkspaceOrigin, CUBECLOUD_AGENT_DEFAULT_URL } = (await importMain(
+      "./cubecloud-agent-probe",
+    )) as { normalizeWorkspaceOrigin: (u: unknown) => string | null; CUBECLOUD_AGENT_DEFAULT_URL: string };
+    const resolved = (resolveWorkspaceTarget as () => { baseUrl?: string } | null)();
+    return (
+      normalizeWorkspaceOrigin(resolved?.baseUrl) ?? CUBECLOUD_AGENT_DEFAULT_URL
+    );
+  } catch {
+    return "http://127.0.0.1:6767";
+  }
+}
+
 async function importMain(specifier: string): Promise<Record<string, unknown>> {
   const base = resolve(srcMain, specifier);
   const candidates = [`${base}.ts`, join(base, "index.ts")];
@@ -642,9 +663,10 @@ function manualHandler(
         const authorizationHeader = client.authorizationHeader as (
           b: string,
         ) => Promise<Record<string, string> | null>;
-        const base = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
-          typeof args[0] === "string" ? args[0] : null,
-        ) ?? "";
+        const resolved = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
+          typeof args[0] === "string" && args[0].trim() !== "" ? args[0] : null,
+        );
+        const base = resolved ?? (await defaultWorkspaceBase());
         const auth = base ? await authorizationHeader(base) : null;
         if (channel === "workspace-agents-list") {
           return (listWorkspaceAgents as (b: string, n: number, h: unknown) => Promise<unknown>)(
@@ -669,9 +691,10 @@ function manualHandler(
         const authorizationHeader = client.authorizationHeader as (
           b: string,
         ) => Promise<Record<string, string> | null>;
-        const base = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
-          typeof args[0] === "string" ? args[0] : null,
-        ) ?? "";
+        const resolved = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
+          typeof args[0] === "string" && args[0].trim() !== "" ? args[0] : null,
+        );
+        const base = resolved ?? (await defaultWorkspaceBase());
         const auth = base ? await authorizationHeader(base) : null;
         if (channel === "workspace-governance-surfaces") {
           return (gov.listGovernanceSurfaces as (b: string, h: unknown) => Promise<unknown>)(base, auth);

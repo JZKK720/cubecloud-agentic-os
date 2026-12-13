@@ -138,11 +138,26 @@ async function main(): Promise<void> {
   // NEW-WIRING: these have no desktop IPC channel yet (parity-check
   // finding); the ipcChannel field records the channel name the C1
   // desktop-side wire-up should use.
+  // Resolve the workspace origin the same way the desktop does when a
+  // caller passes no base: tunnel, then persisted setting, then env, then
+  // the loopback default. Passing "" straight into new URL() throws.
+  const resolveWorkspaceBase = async (raw) => {
+    if (typeof raw === "string" && raw.trim() !== "") return raw;
+    const { resolveWorkspaceTarget } = await import(
+      "../src/main/workspace-target.ts"
+    );
+    const { normalizeWorkspaceOrigin, CUBECLOUD_AGENT_DEFAULT_URL } =
+      await import("../src/main/cubecloud-agent-probe.ts");
+    return (
+      normalizeWorkspaceOrigin(resolveWorkspaceTarget().baseUrl) ??
+      CUBECLOUD_AGENT_DEFAULT_URL
+    );
+  };
   registry.register({
     name: "listWorkspaceSessions",
     ipcChannel: "workspace-sessions-list",
     handler: async ([base]) => {
-      const target = String(base ?? "");
+      const target = await resolveWorkspaceBase(base);
       return listWorkspaceSessions(target, {}, await authorizationHeader(target));
     },
   });
@@ -150,7 +165,7 @@ async function main(): Promise<void> {
     name: "getWorkspaceSessionSnapshot",
     ipcChannel: "workspace-session-snapshot",
     handler: async ([base, id]) => {
-      const target = String(base ?? "");
+      const target = await resolveWorkspaceBase(base);
       return getWorkspaceSessionSnapshot(
         target,
         String(id ?? ""),
@@ -162,7 +177,7 @@ async function main(): Promise<void> {
     name: "listWorkspaceAgents",
     ipcChannel: "workspace-agents-list",
     handler: async ([base]) => {
-      const target = String(base ?? "");
+      const target = await resolveWorkspaceBase(base);
       return listWorkspaceAgents(target, 100, await authorizationHeader(target));
     },
   });
