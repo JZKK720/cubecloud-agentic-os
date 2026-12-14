@@ -236,6 +236,30 @@ function originlessCookieAllowed(
   );
 }
 
+/**
+ * Inverse of the shim's `tagBinary`.
+ *
+ * JSON cannot carry bytes, so the browser shell wraps binary arguments as
+ * `{ __kernelBinary: true, data: number[] }`. Electron handlers expect a
+ * Buffer, and `Buffer.from(new Uint8Array(...))` keeps both `length` and the
+ * bytes intact — handing them the tagged object instead made dictation fail
+ * with "unsupported audio format (head=b'')".
+ */
+export function untagBinary(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(untagBinary);
+  if (!value || typeof value !== "object") return value;
+  const tagged = value as { __kernelBinary?: unknown; data?: unknown };
+  if (tagged.__kernelBinary === true && Array.isArray(tagged.data)) {
+    return Buffer.from(Uint8Array.from(tagged.data as number[]));
+  }
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    (value as Record<string, unknown>)[key] = untagBinary(
+      (value as Record<string, unknown>)[key],
+    );
+  }
+  return value;
+}
+
 export function createConsoleServer(
   registry: ConsoleRouteRegistry,
   options: ConsoleServerOptions = {},
@@ -433,6 +457,10 @@ export function createConsoleServer(
           return;
         }
       }
+      // The browser shim tags binary arguments ({__kernelBinary, data}) because
+      // JSON has no bytes and Buffer is absent there. Rebuild the Buffers the
+      // Electron handlers expect before dispatch.
+      parsed = untagBinary(parsed);
       if (!Array.isArray(parsed)) {
         res.statusCode = 400;
         res.end(

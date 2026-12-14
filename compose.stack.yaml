@@ -296,6 +296,10 @@ services:
       # Explicit voice used for suite TTS (the Qwen3 container names its
       # speakers, unlike OpenAI's alloy/nova set).
       VOICE_LOCAL_TTS_VOICE: ${VOICE_LOCAL_TTS_VOICE:-Serena}
+      # Dictation through the suite's own whisper container, same rationale:
+      # without this the console demands a Groq/OpenAI key while a working ASR
+      # runs beside it. Set this empty to force the cloud providers.
+      VOICE_LOCAL_STT_URL: ${VOICE_LOCAL_STT_URL:-http://host.docker.internal:6767}
       HERMES_API_SERVER_KEY: ${HERMES_API_SERVER_KEY:-}
       HERMES_HOME: /data/hermes
       # The kernel bridges read-file / read-directory / read-image-file, which

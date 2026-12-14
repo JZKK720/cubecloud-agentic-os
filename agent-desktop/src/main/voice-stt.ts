@@ -64,6 +64,66 @@ export function resolveSttProvider(
 }
 
 /**
+ * Resolve a local (suite) STT base URL, or null when none is configured.
+ *
+ * `VOICE_LOCAL_STT_URL` points at an OpenAI-compatible
+ * `/v1/audio/transcriptions`. The cubecloud-agent server exposes exactly that
+ * on top of its own whisper container, so a suite deployment transcribes with
+ * no third-party key and no outbound network.
+ */
+export function resolveLocalSttUrl(profile?: string): string | null {
+  const env = loadProfileEnv(profile);
+  const url = env.VOICE_LOCAL_STT_URL?.trim();
+  if (!url) return null;
+  return url.replace(/\/+$/, "");
+}
+
+/**
+ * Transcribe against an OpenAI-compatible local endpoint.
+ *
+ * The file part is named and typed from the bytes we actually hold, so a
+ * caller passing MP3 (e.g. audio the suite just synthesized) is not described
+ * as WebM — whisper sniffs content, but a wrong declared type confuses strict
+ * proxies.
+ */
+async function transcribeWithLocal(
+  url: string,
+  audioBuffer: Buffer,
+): Promise<VoiceTranscriptionResult> {
+  const bytes = new Uint8Array(audioBuffer);
+  const isMp3 = bytes.length > 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0;
+  const extension = isMp3 ? "mp3" : "webm";
+  const mime = isMp3 ? "audio/mpeg" : "audio/webm";
+  const formData = new FormData();
+  formData.append("file", new Blob([bytes], { type: mime }), `recording.${extension}`);
+  formData.append("response_format", "json");
+
+  const res = await fetch(`${url}/v1/audio/transcriptions`, {
+    method: "POST",
+    body: formData,
+    signal: AbortSignal.timeout(120_000),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    return {
+      success: false,
+      text: "",
+      error: `Local STT failed (HTTP ${res.status}): ${body.slice(0, 120)}`,
+      provider: "openai",
+    };
+  }
+
+  const data = (await res.json()) as { text?: string };
+  return {
+    success: true,
+    text: (data.text ?? "").trim(),
+    error: null,
+    provider: "openai",
+  };
+}
+
+/**
  * Load env vars from the profile .env file. Returns a flat
  * Record<string, string>. Falls back to process.env for keys not
  * in the file. Pure-ish: reads the file but does not mutate.
@@ -114,12 +174,36 @@ export async function transcribeAudio(
   profile?: string,
 ): Promise<VoiceTranscriptionResult> {
   const provider = resolveSttProvider(profile);
+  const localUrl = resolveLocalSttUrl(profile);
+
+  // A configured local endpoint is preferred: it needs no key and no outbound
+  // network, which is the normal case on a suite deployment.
+  if (localUrl) {
+    try {
+      const local = await transcribeWithLocal(localUrl, audioBuffer);
+      if (local.success || !provider) return local;
+      // Local failed but a cloud key exists — fall through rather than
+      // stranding the user with no transcript.
+    } catch (err) {
+      if (!provider) {
+        const msg = (err as Error).message ?? "Transcription failed";
+        return {
+          success: false,
+          text: "",
+          error: `Local STT unreachable at ${localUrl}: ${msg.slice(0, 180)}`,
+          provider: null,
+        };
+      }
+    }
+  }
+
   if (!provider) {
     return {
       success: false,
       text: "",
       error:
-        "No STT API key configured. Set GROQ_API_KEY or VOICE_TOOLS_OPENAI_KEY in Settings.",
+        "No STT provider configured. Set VOICE_LOCAL_STT_URL, or GROQ_API_KEY " +
+        "/ VOICE_TOOLS_OPENAI_KEY in Settings.",
       provider: null,
     };
   }

@@ -62,6 +62,10 @@ function loadShim(
     Error,
     URL,
     encodeURIComponent,
+    // Binary revival needs these; a sandbox without them makes the shim throw
+    // on every call, which is exactly how a bare-bones embedder would fail.
+    Uint8Array,
+    ArrayBuffer,
     console,
   };
   sandbox.globalThis = sandbox;
@@ -240,6 +244,39 @@ describe("browser shell shim", () => {
     );
     const result = await (api.kernelHome as () => Promise<unknown>)();
     expect(result).toEqual({ success: true, count: 3, list: [1, 2] });
+  });
+
+  /**
+   * The same JSON limitation applies in the other direction: `Buffer` does not
+   * exist in a browser and `JSON.stringify(new Uint8Array(...))` yields
+   * {"0":255,...}, so binary ARGUMENTS arrived as plain objects. Dictation
+   * failed with "unsupported audio format (head=b'')" — an empty file.
+   */
+  it("tags binary arguments so the kernel receives real bytes", async () => {
+    let sent: string | null = null;
+    const api = loadShim(
+      () => null,
+      async (_url: string, init: { body: string }) => {
+        sent = init.body;
+        return { ok: true, json: async () => ({ success: true }) };
+      },
+    );
+    await (api.kernelHome as (a: unknown) => Promise<unknown>)(
+      new Uint8Array([255, 243, 100, 196]),
+    );
+    expect(sent).not.toBeNull();
+    const parsed = JSON.parse(sent as unknown as string);
+    expect(parsed[0]).toMatchObject({ __kernelBinary: true });
+    expect(parsed[0].data).toEqual([255, 243, 100, 196]);
+  });
+
+  it("provides a Buffer shim so Buffer.from(...) works in a browser", () => {
+    const api = loadShim();
+    expect(api).toBeTruthy();
+    // The renderer builds its STT payload with Buffer.from; without the shim
+    // that identifier is undefined and the call throws before any IPC.
+    const g = globalThis as { Buffer?: { from: (i: unknown) => Uint8Array } };
+    expect(typeof g.Buffer?.from).toBe("function");
   });
 });
 

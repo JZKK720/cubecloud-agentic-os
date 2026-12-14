@@ -178,7 +178,7 @@ async function kernelInvoke(name, args) {
     method: "POST",
     headers: { "content-type": "application/json" },
     credentials: "same-origin",
-    body: JSON.stringify(args ?? []),
+    body: JSON.stringify(tagBinary(args ?? [])),
   });
   if (!response.ok) {
     let message = "kernel HTTP " + response.status;
@@ -186,6 +186,30 @@ async function kernelInvoke(name, args) {
     throw new Error(message);
   }
   return reviveBinary(await response.json());
+}
+// JSON cannot carry binary. Stringifying a Uint8Array yields {"0":255,...} —
+// an object no handler can read as bytes — and Buffer does not exist in a
+// browser at all. Binary ARGUMENTS therefore arrived empty (dictation failed
+// with "unsupported audio format (head=b'')"). Tag them here and untag
+// kernel-side; reviveBinary is the inverse for responses. The renderer also
+// calls Buffer.from(...) to build its transcription payload, so the shim
+// installs a minimal Buffer below to keep that call site working.
+function tagBinary(value) {
+  // ArrayBuffer.isView is realm-safe; instanceof Uint8Array is not, and the
+  // shim may run against bytes from another realm.
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    const bytes = ArrayBuffer.isView(value)
+      ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+      : new Uint8Array(value);
+    return { __kernelBinary: true, data: Array.from(bytes) };
+  }
+  if (Array.isArray(value)) return value.map(tagBinary);
+  if (!value || typeof value !== "object") return value;
+  if (typeof File !== "undefined" && value instanceof File) return value;
+  for (const key of Object.keys(value)) {
+    value[key] = tagBinary(value[key]);
+  }
+  return value;
 }
 // The kernel ships Node Buffers as {"type":"Buffer","data":[...]} because JSON
 // has no binary type. Electron handed the renderer a real Buffer, so consumers
@@ -202,6 +226,17 @@ function reviveBinary(value) {
     value[key] = reviveBinary(value[key]);
   }
   return value;
+}
+// The renderer calls Buffer.from(arrayBuffer) before handing bytes to STT.
+// That identifier exists in Electron's nodeIntegration but not in a browser,
+// where the call threw before the IPC ever happened. A minimal shim keeps the
+// call site correct in both worlds; it produces a Uint8Array, which tagBinary
+// transports as real bytes.
+if (typeof globalThis.Buffer === "undefined") {
+  globalThis.Buffer = {
+    from: (input) =>
+      input instanceof Uint8Array ? input : new Uint8Array(input),
+  };
 }
 window.electron = {
   // The Electron contract for a subscription is "return the unsubscribe
