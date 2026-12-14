@@ -117,6 +117,7 @@ export default {
   speakAloud: "Ler em voz alta",
   stopSpeaking: "Parar leitura",
   generatingSpeech: "Gerando voz…",
+  speechUnavailable: "Áudio indisponível",
   binaryNotPreviewable: "Não é possível pré-visualizar o arquivo binário",
   clickOpenToView: "Clique em Abrir para ver no aplicativo padrão",
   tableBlockInvalid: "Não foi possível ler o bloco de tabela (JSON inválido).",

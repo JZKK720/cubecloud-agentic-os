@@ -15,6 +15,7 @@ export default {
   speakAloud: "朗读",
   stopSpeaking: "停止朗读",
   generatingSpeech: "正在生成语音…",
+  speechUnavailable: "语音不可用",
   custom: "自定义",
   typeModelName: "输入模型名称...",
   emptyTitle: "今天我可以帮你做什么？",

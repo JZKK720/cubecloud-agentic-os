@@ -118,6 +118,7 @@ export default {
   speakAloud: "Bacakan dengan suara",
   stopSpeaking: "Hentikan pembacaan",
   generatingSpeech: "Menghasilkan suara…",
+  speechUnavailable: "Suara tidak tersedia",
   binaryNotPreviewable: "Berkas biner tidak dapat dipratinjau",
   clickOpenToView: "Klik Buka untuk melihat di aplikasi bawaan",
   tableBlockInvalid: "Blok tabel tidak dapat dibaca (JSON tidak valid).",

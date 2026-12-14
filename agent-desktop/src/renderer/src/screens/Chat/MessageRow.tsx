@@ -55,6 +55,10 @@ export const MessageRow = memo(function MessageRow({
   // ── TTS playback state ────────────────────────────────
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [ttsLoading, setTtsLoading] = useState(false);
+  // Why the last "Speak aloud" attempt produced no audio. Without this a
+  // missing provider or an unreachable endpoint looked like a dead button:
+  // the handler swallowed the failure and the icon never changed.
+  const [ttsError, setTtsError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const handleSpeak = useCallback(async () => {
@@ -70,12 +74,28 @@ export const MessageRow = memo(function MessageRow({
     const content = (msg as ChatBubbleMessage).content;
     if (!content?.trim()) return;
     setTtsLoading(true);
+    setTtsError(null);
     try {
       const result = await window.hermesAPI.voiceSynthesize(
         content.slice(0, 4096),
       );
       if (result.success && result.audio) {
-        const blob = new Blob([new Uint8Array(result.audio)], {
+        // `audio` is a Uint8Array from the shim. Older/other transports have
+        // delivered the raw Node Buffer shape ({type:"Buffer",data:[...]}),
+        // and `new Uint8Array(that)` silently yields length 0 — valid MP3 that
+        // never plays. Accept both.
+        const raw = result.audio as unknown;
+        const bytes =
+          raw instanceof Uint8Array
+            ? raw
+            : Array.isArray((raw as { data?: unknown })?.data)
+              ? new Uint8Array((raw as { data: number[] }).data)
+              : null;
+        if (!bytes || bytes.length === 0) {
+          setTtsError(t("chat.speechUnavailable"));
+          return;
+        }
+        const blob = new Blob([new Uint8Array(bytes)], {
           type: "audio/mp3",
         });
         const url = URL.createObjectURL(blob);
@@ -86,14 +106,20 @@ export const MessageRow = memo(function MessageRow({
         };
         audio.onerror = () => {
           setIsSpeaking(false);
+          setTtsError(t("chat.speechUnavailable"));
           URL.revokeObjectURL(url);
         };
         audioRef.current = audio;
         await audio.play();
         setIsSpeaking(true);
+      } else {
+        // The provider answered, but with a reason rather than audio. Show it:
+        // "configure a key" and "endpoint unreachable" are actionable, and
+        // silence is indistinguishable from a broken button.
+        setTtsError(result.error ?? t("chat.speechUnavailable"));
       }
-    } catch {
-      // best-effort —TTS is a convenience, not critical path
+    } catch (err) {
+      setTtsError((err as Error).message || t("chat.speechUnavailable"));
     } finally {
       setTtsLoading(false);
     }
@@ -214,6 +240,11 @@ export const MessageRow = memo(function MessageRow({
             <Volume2 size={14} />
           )}
         </button>
+      )}
+      {ttsError && (
+        <span className="chat-tts-error" role="status" title={ttsError}>
+          {ttsError}
+        </span>
       )}
       {previewAttachment && previewAttachment.dataUrl && (
         <Dialog

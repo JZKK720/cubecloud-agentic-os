@@ -112,6 +112,7 @@ export default {
   speakAloud: "朗讀",
   stopSpeaking: "停止朗讀",
   generatingSpeech: "產生語音中…",
+  speechUnavailable: "語音不可用",
   binaryNotPreviewable: "無法預覽二進位檔案",
   clickOpenToView: "點擊「開啟」以在預設應用程式中檢視",
   tableBlockInvalid: "無法讀取表格區塊（JSON 無效）。",

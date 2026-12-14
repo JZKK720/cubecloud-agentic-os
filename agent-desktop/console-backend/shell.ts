@@ -185,7 +185,23 @@ async function kernelInvoke(name, args) {
     try { message = (await response.json()).error ?? message; } catch {}
     throw new Error(message);
   }
-  return response.json();
+  return reviveBinary(await response.json());
+}
+// The kernel ships Node Buffers as {"type":"Buffer","data":[...]} because JSON
+// has no binary type. Electron handed the renderer a real Buffer, so consumers
+// pass it to Uint8Array or Buffer.from; fed the plain object that yields an
+// empty array and the bytes are silently dropped — TTS produced valid MP3 that
+// never played. Rebuild Buffers at the transport boundary.
+function reviveBinary(value) {
+  if (Array.isArray(value)) return value.map(reviveBinary);
+  if (!value || typeof value !== "object") return value;
+  if (value.type === "Buffer" && Array.isArray(value.data)) {
+    return new Uint8Array(value.data);
+  }
+  for (const key of Object.keys(value)) {
+    value[key] = reviveBinary(value[key]);
+  }
+  return value;
 }
 window.electron = {
   // The Electron contract for a subscription is "return the unsubscribe

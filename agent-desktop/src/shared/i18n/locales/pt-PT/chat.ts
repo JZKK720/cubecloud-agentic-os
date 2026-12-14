@@ -116,6 +116,7 @@ export default {
   speakAloud: "Ler em voz alta",
   stopSpeaking: "Parar leitura",
   generatingSpeech: "A gerar voz…",
+  speechUnavailable: "Áudio indisponível",
   showWorktree: "Mostrar explorador de ficheiros",
   hideWorktree: "Ocultar explorador de ficheiros",
   binaryNotPreviewable: "Não é possível pré-visualizar o ficheiro binário",

@@ -179,4 +179,67 @@ describe("browser shell shim", () => {
     expect(open).not.toHaveBeenCalled();
     expect(fetchShim).not.toHaveBeenCalled();
   });
+
+  /**
+   * A Node Buffer cannot survive JSON, so the kernel sends
+   * {"type":"Buffer","data":[...]}. Electron handed the renderer a real
+   * Buffer; the shim handed it the plain object, and
+   * `new Uint8Array({type,data})` yields length 0. Console TTS therefore
+   * produced valid MP3 that never played. The shim must rebuild the binary.
+   */
+  it("revives a kernel Buffer into real bytes", async () => {
+    const api = loadShim(
+      () => null,
+      async () => ({
+        ok: true,
+        json: async () => ({
+          success: true,
+          audio: { type: "Buffer", data: [255, 243, 100, 196] },
+        }),
+      }),
+    );
+    const result = (await (api.kernelHome as () => Promise<unknown>)()) as {
+      audio: unknown;
+    };
+    // The shim runs in its own VM realm, so instanceof against this realm's
+    // constructor is false even when the bytes are right. Assert the observable
+    // contract instead: a typed Uint8Array carrying the provider's bytes.
+    expect(Object.prototype.toString.call(result.audio)).toBe(
+      "[object Uint8Array]",
+    );
+    expect(Array.from(result.audio as Uint8Array)).toEqual([255, 243, 100, 196]);
+  });
+
+  it("revives a Buffer nested in an array or object", async () => {
+    const api = loadShim(
+      () => null,
+      async () => ({
+        ok: true,
+        json: async () => ({
+          items: [{ blob: { type: "Buffer", data: [1, 2] } }],
+          note: "plain",
+        }),
+      }),
+    );
+    const result = (await (api.kernelHome as () => Promise<unknown>)()) as {
+      items: Array<{ blob: unknown }>;
+      note: string;
+    };
+    expect(Object.prototype.toString.call(result.items[0].blob)).toBe("[object Uint8Array]");
+    expect(Array.from(result.items[0].blob as Uint8Array)).toEqual([1, 2]);
+    expect(result.note).toBe("plain");
+  });
+
+  it("leaves ordinary JSON untouched", async () => {
+    const api = loadShim(
+      () => null,
+      async () => ({
+        ok: true,
+        json: async () => ({ success: true, count: 3, list: [1, 2] }),
+      }),
+    );
+    const result = await (api.kernelHome as () => Promise<unknown>)();
+    expect(result).toEqual({ success: true, count: 3, list: [1, 2] });
+  });
 });
+

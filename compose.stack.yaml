@@ -254,6 +254,12 @@ services:
   # container — both already work exactly that way, so nothing in the app has
   # to learn a new address.
   console-backend:
+    # `build:` is declared but NOT used by `up`: the image below is pulled. It
+    # exists so `docker compose build console-backend` works, which tags the
+    # result as CONSOLE_IMAGE:CONSOLE_IMAGE_TAG — i.e. it OVERWRITES the tag
+    # you pinned. Point CONSOLE_IMAGE_TAG at a sha-<commit> and a local build
+    # then silently replaces that published artifact on this machine. Verify
+    # with `docker images --no-trunc` after any build.
     build:
       context: ./
       dockerfile: agent-desktop/console-backend/Dockerfile
@@ -281,6 +287,15 @@ services:
       FOUNDRY_TOKEN_FILE: /secrets-foundry/site-token
       CUBECLOUD_AGENT_URL: ${CONSOLE_WORKSPACE_URL:-http://host.docker.internal:6767}
       CONSOLE_RUNTIME_BASE_URL: ${CONSOLE_RUNTIME_BASE_URL:-http://host.docker.internal:8642}
+      # Speak through the cubecloud-agent server's OpenAI-compatible
+      # /v1/audio/speech, which fronts the suite's own Qwen3-TTS container.
+      # Without this the console's only TTS provider is OpenAI, so a suite
+      # deployment with no third-party key could never speak. Set this empty
+      # to force the OpenAI path.
+      VOICE_TOOLS_OPENAI_BASE_URL: ${VOICE_TOOLS_OPENAI_BASE_URL:-http://host.docker.internal:6767}
+      # Explicit voice used for suite TTS (the Qwen3 container names its
+      # speakers, unlike OpenAI's alloy/nova set).
+      VOICE_LOCAL_TTS_VOICE: ${VOICE_LOCAL_TTS_VOICE:-Serena}
       HERMES_API_SERVER_KEY: ${HERMES_API_SERVER_KEY:-}
       HERMES_HOME: /data/hermes
       # The kernel bridges read-file / read-directory / read-image-file, which

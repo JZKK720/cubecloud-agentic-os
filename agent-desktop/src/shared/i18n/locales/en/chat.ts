@@ -16,6 +16,7 @@ export default {
   speakAloud: "Speak aloud",
   stopSpeaking: "Stop speaking",
   generatingSpeech: "Generating speech…",
+  speechUnavailable: "Speech unavailable",
   custom: "Custom",
   typeModelName: "Type model name...",
   emptyTitle: "How can I help you today?",
