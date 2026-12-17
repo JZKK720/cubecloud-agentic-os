@@ -486,7 +486,7 @@ Content-Type: text/plain          <- a CORS *simple request*: no preflight
 | Layer | Rule |
 |---|---|
 | Origin check | An `Origin` header that is present and not loopback → **403**, token or not |
-| Token gate | Per-boot 32-byte random token (`CONSOLE_KERNEL_TOKEN` overridable) → missing/mismatched **401** |
+| Token gate | Per-boot 32-byte random token (`CONSOLE_KERNEL_BOOTSTRAP_TOKEN` overridable) → missing/mismatched **401** |
 | Bootstrap | `SameSite=Strict; HttpOnly` cookie set on the shell HTML load |
 
 The token is deliberately **not** embedded in `/shim.js`: a cross-origin page can load and execute a script *without* CORS, so an embedded global would leak. The cookie cannot be read or sent cross-site. Exemptions are minimal and justified — `/health` (the container HEALTHCHECK holds no credential) and `/shim.js` (executes before the shell has one).

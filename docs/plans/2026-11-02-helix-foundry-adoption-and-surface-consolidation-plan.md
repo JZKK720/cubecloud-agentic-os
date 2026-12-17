@@ -422,7 +422,7 @@ Two further things worth recording:
 - **`down -v` is never issued.** `stop` preserves all five volumes, which is
   what keeps the `secrets` volume — and every stored connector credential.
   Verified: `docker volume ls` still lists `secrets` after a stop.
-- **`CONSOLE_KERNEL_TOKEN=""` does not disable the token gate**, despite the
+- **`CONSOLE_KERNEL_BOOTSTRAP_TOKEN=""` does not disable the token gate**, despite the
   source comment saying it does: `?.trim() || randomBytes(32)` falls through to
   a random token. Set a known token instead if you need to drive the kernel from
   a script. (Pre-existing; not touched here.)

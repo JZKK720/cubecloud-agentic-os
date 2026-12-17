@@ -485,9 +485,9 @@ change in the **workspace repo**, tracked as §10.3 items 1–2.
 1. **The kernel selftest needs a token it never sends.**
    `console-backend/selftest.cjs` fails at step 2 with `HTTP 401
    {"success":false,"error":"invalid console token"}`. The kernel gates `/api/*`
-   on a per-boot `CONSOLE_KERNEL_TOKEN` and the selftest never presents it.
+   on a per-boot `CONSOLE_KERNEL_BOOTSTRAP_TOKEN` and the selftest never presents it.
    Verified unrelated to this slice: `registry.ts` and `selftest.cjs` are
-   untouched by this work, and setting `CONSOLE_KERNEL_TOKEN=""` does not disable
+   untouched by this work, and setting `CONSOLE_KERNEL_BOOTSTRAP_TOKEN=""` does not disable
    the gate (the empty string falls through the `||` to a fresh random token).
 2. **One test rewrites the machine's real `desktop.json` — with identical
    content.** Found while verifying that this slice's tests are hermetic.

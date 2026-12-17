@@ -610,7 +610,7 @@
   $env:CONSOLE_HERMES_HOME = $consoleSettings.CONSOLE_HERMES_HOME
   $env:HERMES_API_SERVER_KEY = $consoleSettings.HERMES_API_SERVER_KEY
   $consoleToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
-  $env:CONSOLE_KERNEL_TOKEN = $consoleToken
+  $env:CONSOLE_KERNEL_BOOTSTRAP_TOKEN = $consoleToken
   Push-Location D:\users\joeyzh\github-pr\cubecloud-agentic-os
   try {
     npm.cmd run stack:core
@@ -625,8 +625,8 @@
 - [ ] **Step 2: Run the console E2E with an operator token**
 
   ```powershell
-  if ([string]::IsNullOrWhiteSpace($env:CONSOLE_KERNEL_TOKEN)) {
-    throw "CONSOLE_KERNEL_TOKEN must remain set from Step 1"
+  if ([string]::IsNullOrWhiteSpace($env:CONSOLE_KERNEL_BOOTSTRAP_TOKEN)) {
+    throw "CONSOLE_KERNEL_BOOTSTRAP_TOKEN must remain set from Step 1"
   }
   $env:CONSOLE_E2E_EXPECT_TEXT = "1"
   node D:\users\joeyzh\github-pr\cubecloud-agentic-os\agent-desktop\console-backend\e2e-container.cjs
@@ -708,14 +708,14 @@
 
   ```powershell
   $env:CONSOLE_E2E_URL = "http://127.0.0.1:6770"
-  if ([string]::IsNullOrWhiteSpace($env:CONSOLE_KERNEL_TOKEN)) {
+  if ([string]::IsNullOrWhiteSpace($env:CONSOLE_KERNEL_BOOTSTRAP_TOKEN)) {
     throw "Run Task 7 and Task 8 in the same secured PowerShell session"
   }
   $env:CONSOLE_E2E_EXPECT_TEXT = "1"
   node D:\users\joeyzh\github-pr\cubecloud-agentic-os\agent-desktop\console-backend\e2e-container.cjs
   Remove-Item Env:CONSOLE_E2E_URL -ErrorAction SilentlyContinue
   Remove-Item Env:CONSOLE_E2E_EXPECT_TEXT -ErrorAction SilentlyContinue
-  Remove-Item Env:CONSOLE_KERNEL_TOKEN -ErrorAction SilentlyContinue
+  Remove-Item Env:CONSOLE_KERNEL_BOOTSTRAP_TOKEN -ErrorAction SilentlyContinue
   Remove-Item Env:CONSOLE_IMAGE -ErrorAction SilentlyContinue
   Remove-Item Env:CONSOLE_IMAGE_TAG -ErrorAction SilentlyContinue
   Remove-Item Env:CONSOLE_PULL -ErrorAction SilentlyContinue
@@ -1505,7 +1505,7 @@ Assert-TrustedDockerClient
   process-scoped variable interpolated by the core and observability Compose
   files plus every `COMPOSE_*` selector. Build a private rollback env file from
   exact trusted values instead of inheriting the production `.env` or the
-  operator shell. The env file deliberately omits `CONSOLE_KERNEL_TOKEN`, so
+  operator shell. The env file deliberately omits `CONSOLE_KERNEL_BOOTSTRAP_TOKEN`, so
   rollback does not persist the console's kernel bearer token. Render and
   validate the full effective configuration before recreation:
 
@@ -1541,7 +1541,7 @@ Assert-TrustedDockerClient
       "CONSOLE_RUNTIME_BASE_URL"
       "CONSOLE_WORKSPACE_URL"
       "HERMES_API_SERVER_KEY"
-      "CONSOLE_KERNEL_TOKEN"
+      "CONSOLE_KERNEL_BOOTSTRAP_TOKEN"
     )
     $missingComposeEnvironmentNames = @(
       $requiredComposeEnvironmentNames | Where-Object {
@@ -1651,7 +1651,7 @@ Assert-TrustedDockerClient
     )
     if (
       $rollbackEnvironmentDifference.Count -ne 0 -or
-      $rollbackEnvironmentNames -contains "CONSOLE_KERNEL_TOKEN"
+      $rollbackEnvironmentNames -contains "CONSOLE_KERNEL_BOOTSTRAP_TOKEN"
     ) {
       throw "Abort: console-rollback.env contains values outside the trusted rollback allowlist"
     }
@@ -1771,7 +1771,7 @@ Assert-TrustedDockerClient
     $effectiveKernelToken = Get-EffectiveComposeEnvironment `
       -Service $consoleService `
       -ServiceName "console-backend" `
-      -Name "CONSOLE_KERNEL_TOKEN"
+      -Name "CONSOLE_KERNEL_BOOTSTRAP_TOKEN"
     if (-not [string]::IsNullOrEmpty($effectiveKernelToken)) {
       throw "Abort: Console rollback must not persist a kernel token"
     }
@@ -2222,7 +2222,7 @@ services:
       "CONSOLE_RUNTIME_BASE_URL"
       "CONSOLE_WORKSPACE_URL"
       "HERMES_API_SERVER_KEY"
-      "CONSOLE_KERNEL_TOKEN"
+      "CONSOLE_KERNEL_BOOTSTRAP_TOKEN"
       "FOUNDRY_PORT"
       "FOUNDRY_LOCAL_TOKEN"
       "FOUNDRY_S3_SECRET"
@@ -2337,7 +2337,7 @@ services:
     )
     if (
       $rollbackEnvironmentDifference.Count -ne 0 -or
-      $rollbackEnvironmentNames -contains "CONSOLE_KERNEL_TOKEN"
+      $rollbackEnvironmentNames -contains "CONSOLE_KERNEL_BOOTSTRAP_TOKEN"
     ) {
       throw "Abort: foundry-rollback.env contains values outside the trusted rollback allowlist"
     }
@@ -2479,7 +2479,7 @@ services:
     $effectiveKernelToken = Get-EffectiveComposeEnvironment `
       -Service $consoleService `
       -ServiceName "console-backend" `
-      -Name "CONSOLE_KERNEL_TOKEN"
+      -Name "CONSOLE_KERNEL_BOOTSTRAP_TOKEN"
     if (-not [string]::IsNullOrEmpty($effectiveKernelToken)) {
       throw "Abort: Foundry rollback must not persist a Console kernel token"
     }
