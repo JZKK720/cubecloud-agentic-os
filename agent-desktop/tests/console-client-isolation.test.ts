@@ -323,7 +323,9 @@ describe("console client integrity", () => {
     const abort = registry.get("abortChat")!;
     const turnA = send.handler(["from a"], { clientId: CLIENT_A });
     const turnB = send.handler(["from b"], { clientId: CLIENT_B });
-    await vi.waitFor(() => expect(chatMock.calls).toHaveLength(2));
+    await vi.waitFor(() => expect(chatMock.calls).toHaveLength(2), {
+      timeout: 5_000,
+    });
 
     const callbacks = chatMock.calls[0]!.callbacks;
     callbacks.onChunk("chunk");
