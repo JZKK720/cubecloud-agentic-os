@@ -1,19 +1,14 @@
 /**
  * Main-process helpers for rendering and saving agent-generated media
  * (issue #299). The agent delivers files via `MEDIA:` tokens; the renderer
- * resolves local paths to data URLs through `readMediaAsDataUrl`, and lets
- * the user save any media (data URL / http(s) URL / local path) to disk
- * via `saveMedia`.
+ * resolves authorized local bytes to data URLs and lets the user save any
+ * authorized media (data URL / http(s) URL / bytes) to disk via `saveMedia`.
  */
 
-import {
-  existsSync,
-  readFileSync,
-  writeFileSync,
-  copyFileSync,
-  statSync,
-} from "fs";
-import { extname } from "path";
+import { randomUUID } from "crypto";
+import { writeFileSync } from "fs";
+import { open, rename, rm } from "fs/promises";
+import { basename, dirname, extname, join } from "path";
 import { BrowserWindow, dialog } from "electron";
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
@@ -29,44 +24,134 @@ const MIME_BY_EXT: Record<string, string> = {
   ".avif": "image/avif",
 };
 
-/**
- * Read a local image file and return it as a `data:` URL. Returns null when
- * the file is missing, not an image, too large, or unreadable.
- */
-export function readMediaAsDataUrl(filePath: string): string | null {
+function estimatedBase64Bytes(value: string): number {
+  let encodedCharacters = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    const whitespace = code === 0x20 || (code >= 0x09 && code <= 0x0d);
+    if (!whitespace && code !== 0x3d) encodedCharacters += 1;
+  }
+  return Math.floor((encodedCharacters * 3) / 4);
+}
+
+function declaredResponseBytes(response: Response): number | null {
+  const value = response.headers.get("content-length")?.trim();
+  if (!value || !/^\d+$/.test(value)) return null;
+  const length = Number(value);
+  return Number.isFinite(length) ? length : Number.POSITIVE_INFINITY;
+}
+
+async function cancelResponseBody(
+  body: ReadableStream<Uint8Array> | null,
+): Promise<void> {
+  if (!body) return;
   try {
-    if (!filePath || !existsSync(filePath)) return null;
-    const ext = extname(filePath).toLowerCase();
-    const mime = MIME_BY_EXT[ext];
-    if (!mime) return null;
-    if (statSync(filePath).size > MAX_MEDIA_BYTES) return null;
-    const base64 = readFileSync(filePath).toString("base64");
-    return `data:${mime};base64,${base64}`;
+    await body.cancel();
   } catch {
-    return null;
+    // Cancellation is best-effort after the source has been rejected.
   }
 }
 
-/**
- * True only when `filePath` points at an existing regular file. Used to
- * verify a bare (untagged) path the agent mentioned really is a delivered
- * file before the renderer treats it as media (issue #299).
- */
-export function mediaFileExists(filePath: string): boolean {
+async function cancelReader(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<void> {
   try {
-    return !!filePath && existsSync(filePath) && statSync(filePath).isFile();
+    await reader.cancel();
   } catch {
-    return false;
+    // Cancellation is best-effort after the source has been rejected.
   }
+}
+
+async function streamResponseToFile(
+  response: Response,
+  destination: string,
+): Promise<boolean> {
+  const partialPath = join(
+    dirname(destination),
+    `.${basename(destination)}.${randomUUID()}.part`,
+  );
+  let completed = false;
+  let file: Awaited<ReturnType<typeof open>> | null = null;
+  const body = response.body;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
+  try {
+    file = await open(partialPath, "wx", 0o600);
+    if (body) {
+      reader = body.getReader();
+      let totalBytes = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value.byteLength > MAX_MEDIA_BYTES - totalBytes) {
+          await cancelReader(reader);
+          return false;
+        }
+
+        let offset = 0;
+        while (offset < value.byteLength) {
+          const written = await file.write(
+            value,
+            offset,
+            value.byteLength - offset,
+          );
+          if (written.bytesWritten === 0) return false;
+          offset += written.bytesWritten;
+        }
+        totalBytes += value.byteLength;
+      }
+    }
+
+    await file.close();
+    file = null;
+    await rename(partialPath, destination);
+    completed = true;
+    return true;
+  } catch {
+    if (reader) await cancelReader(reader);
+    return false;
+  } finally {
+    if (reader) {
+      try {
+        reader.releaseLock();
+      } catch {
+        // The reader may already have been released by the response stream.
+      }
+    }
+    if (file) {
+      try {
+        await file.close();
+      } catch {
+        // The source failure is authoritative; close errors are immaterial.
+      }
+    }
+    if (!completed) {
+      await rm(partialPath, { force: true }).catch(() => {});
+    }
+  }
+}
+
+export function mediaDataUrlFromBuffer(
+  buffer: Buffer,
+  extension: string,
+): string | null {
+  const normalized = extension.startsWith(".")
+    ? extension.toLowerCase()
+    : extname(extension).toLowerCase();
+  const mime = MIME_BY_EXT[normalized];
+  if (!mime || buffer.byteLength > MAX_MEDIA_BYTES) return null;
+  return `data:${mime};base64,${buffer.toString("base64")}`;
 }
 
 /**
  * Prompt the user for a destination and write `src` there. `src` may be a
- * `data:` URL, an http(s) URL, or a local filesystem path. Returns true on
- * success, false when canceled or on any error.
+ * bounded `data:` URL, an http(s) URL, or bounded bytes already read through
+ * an authorized file handle. Raw local paths are rejected. Returns true on
+ * success, false when canceled, oversized, or on any error.
  */
 export async function saveMedia(
-  src: string,
+  src: string | Buffer,
   suggestedName: string,
   win: BrowserWindow | null,
 ): Promise<boolean> {
@@ -77,23 +162,38 @@ export async function saveMedia(
     if (result.canceled || !result.filePath) return false;
     const dest = result.filePath;
 
+    if (Buffer.isBuffer(src)) {
+      if (src.byteLength > MAX_MEDIA_BYTES) return false;
+      writeFileSync(dest, src);
+      return true;
+    }
+
     if (src.startsWith("data:")) {
       const comma = src.indexOf(",");
       if (comma === -1) return false;
-      writeFileSync(dest, Buffer.from(src.slice(comma + 1), "base64"));
+      const encoded = src.slice(comma + 1);
+      if (estimatedBase64Bytes(encoded) > MAX_MEDIA_BYTES) return false;
+      const bytes = Buffer.from(encoded, "base64");
+      if (bytes.byteLength > MAX_MEDIA_BYTES) return false;
+      writeFileSync(dest, bytes);
       return true;
     }
 
     if (/^https?:\/\//i.test(src)) {
       const response = await fetch(src);
-      if (!response.ok) return false;
-      const buffer = Buffer.from(await response.arrayBuffer());
-      writeFileSync(dest, buffer);
-      return true;
+      if (!response.ok) {
+        await cancelResponseBody(response.body);
+        return false;
+      }
+      const declaredBytes = declaredResponseBytes(response);
+      if (declaredBytes !== null && declaredBytes > MAX_MEDIA_BYTES) {
+        await cancelResponseBody(response.body);
+        return false;
+      }
+      return streamResponseToFile(response, dest);
     }
 
-    copyFileSync(src, dest);
-    return true;
+    return false;
   } catch {
     return false;
   }

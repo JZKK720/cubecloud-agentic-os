@@ -42,14 +42,38 @@ export function createHermesHarness(): Harness {
       let isDone = false;
       let error: Error | null = null;
       let sawDone = false;
+      let abortRequested = input.signal?.aborted === true;
+      let handle:
+        | Awaited<ReturnType<typeof sendMessage>>
+        | null = null;
+      let handleAborted = false;
 
-      const flush = () => {
+      if (abortRequested) {
+        yield { type: "done", sessionId: input.sessionId };
+        return;
+      }
+
+      const flush = (): void => {
         if (resolveNext) {
           const fn = resolveNext;
           resolveNext = null;
           fn();
         }
       };
+
+      const abortHandle = (): void => {
+        if (handle && !handleAborted) {
+          handleAborted = true;
+          handle.abort();
+        }
+      };
+      const onAbort = (): void => {
+        abortRequested = true;
+        isDone = true;
+        abortHandle();
+        flush();
+      };
+      input.signal?.addEventListener("abort", onAbort, { once: true });
 
       const callbacks: ChatCallbacks = {
         onChunk: (text: string) => {
@@ -103,43 +127,55 @@ export function createHermesHarness(): Harness {
       };
 
       // Call sendMessage — it returns a Promise<ChatHandle> with abort()
-      const handlePromise = sendMessage(
-        input.message,
-        callbacks,
-        undefined, // profile — use default
-        input.sessionId, // resumeSessionId
-        input.history, // history
-      );
-
-      // Yield deltas as they arrive
-      while (!isDone && !error) {
-        if (queue.length > 0) {
-          yield queue.shift()!;
-        } else {
-          // Wait for the next delta
-          await new Promise<void>((resolve) => {
-            resolveNext = resolve;
-          });
+      const handlePromise = (async (): Promise<void> => {
+        try {
+          handle = await sendMessage(
+            input.message,
+            callbacks,
+            undefined, // profile — use default
+            input.sessionId, // resumeSessionId
+            input.history, // history
+          );
+          if (abortRequested) abortHandle();
+        } catch (err) {
+          callbacks.onError(err instanceof Error ? err.message : String(err));
         }
-      }
+      })();
 
-      // Drain any remaining deltas.
-      //
-      // The terminal `done` is always queued alongside any `error`, and
-      // callers rely on it: HermesTurnDelta says a turn ends with `done`,
-      // and the router treats its absence as a stream that was cut off.
-      // Exiting the loop on `isDone` without draining dropped it.
-      while (queue.length > 0) {
-        yield queue.shift()!;
-      }
-      // Guarantee a terminal `done` even if the provider never sent one.
-      if (!sawDone) {
-        yield { type: "done", sessionId: undefined };
-      }
+      try {
+        // Yield deltas as they arrive
+        while (!isDone && !error) {
+          if (queue.length > 0) {
+            yield queue.shift()!;
+          } else {
+            // Wait for the next delta
+            await new Promise<void>((resolve) => {
+              resolveNext = resolve;
+            });
+          }
+        }
 
-      // Ensure the handle promise settles (avoids unhandled rejection).
-      // The turn is already done — no need to abort.
-      void handlePromise;
+        // Drain any remaining deltas.
+        //
+        // The terminal `done` is always queued alongside any `error`, and
+        // callers rely on it: HermesTurnDelta says a turn ends with `done`,
+        // and the router treats its absence as a stream that was cut off.
+        // Exiting the loop on `isDone` without draining dropped it.
+        while (queue.length > 0) {
+          yield queue.shift()!;
+        }
+        // Guarantee a terminal `done` even if the provider never sent one.
+        if (!sawDone) {
+          yield { type: "done", sessionId: undefined };
+        }
+      } finally {
+        input.signal?.removeEventListener("abort", onAbort);
+        if (!sawDone) {
+          abortRequested = true;
+          abortHandle();
+        }
+        void handlePromise;
+      }
     },
 
     async resetSession(_sessionId: string): Promise<void> {

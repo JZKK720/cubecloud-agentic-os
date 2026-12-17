@@ -10,7 +10,7 @@
 // it inherits the kernel's origin + token gate rather than opening a second
 // unauthenticated door.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +63,25 @@ function post(
   });
 }
 
+async function sessionHeaders(base: string): Promise<Record<string, string>> {
+  const bootstrap = await post(
+    `${base}/api/console/bootstrap`,
+    {},
+    {
+      origin: base,
+      "sec-fetch-site": "same-origin",
+      "x-console-token": TOKEN,
+    },
+  );
+  expect(bootstrap.status).toBe(200);
+  const session = JSON.parse(bootstrap.body) as { sessionToken: string };
+  return {
+    origin: base,
+    "sec-fetch-site": "same-origin",
+    "x-console-session": session.sessionToken,
+  };
+}
+
 /** Every `data:` payload in an SSE body, parsed. */
 function sseEvents(body: string): Array<{ type: string } & Record<string, unknown>> {
   return body
@@ -112,6 +131,17 @@ function scriptedSource(deltas: HarnessTurnDelta[]): AgUiTurnSource {
   };
 }
 
+function deferred<T = void>(): {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+} {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
 describe("lastUserMessage", () => {
   it("finds the last user message in a string-content array", () => {
     expect(
@@ -158,7 +188,7 @@ describe("AG-UI run endpoint", () => {
           state: null,
           resume: [],
         },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
 
       expect(res.status).toBe(200);
@@ -188,7 +218,7 @@ describe("AG-UI run endpoint", () => {
       const res = await post(
         `${base}/api/ag-ui/run`,
         { threadId: "t", runId: "r", messages: [{ role: "user", content: "hi" }] },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
       for (const event of sseEvents(res.body)) {
         for (const [key, value] of Object.entries(event)) {
@@ -210,12 +240,154 @@ describe("AG-UI run endpoint", () => {
       const res = await post(
         `${base}/api/ag-ui/run`,
         { threadId: "t", runId: "r", messages: [{ role: "user", content: "hi" }] },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
       const types = sseEvents(res.body).map((e) => e.type);
       expect(types).toContain("RUN_ERROR");
       // A run terminates exactly once: an error is not followed by success.
       expect(types).not.toContain("RUN_FINISHED");
+    });
+  });
+
+  it("emits one terminal error when the handler throws after RUN_ERROR", async () => {
+    const handler: AgUiRunHandler = async (input) => {
+      input.emit({ type: "RUN_ERROR", message: "first terminal error" });
+      throw new Error("second terminal error");
+    };
+
+    await withKernel(handler, async (base) => {
+      const res = await post(
+        `${base}/api/ag-ui/run`,
+        { messages: [{ role: "user", content: "hi" }] },
+        await sessionHeaders(base),
+      );
+      const terminal = sseEvents(res.body).filter(
+        (event) => event.type === "RUN_ERROR",
+      );
+      expect(terminal).toHaveLength(1);
+      expect(terminal[0]?.message).toBe("first terminal error");
+    });
+  });
+
+  it("aborts the handler signal when the client disconnects", async () => {
+    const started = deferred();
+    const aborted = deferred();
+    let signal: AbortSignal | undefined;
+    const handler: AgUiRunHandler = async (input) => {
+      signal = (input as typeof input & { signal?: AbortSignal }).signal;
+      started.resolve();
+      if (!signal) return;
+      await new Promise<void>((resolve) => {
+        signal!.addEventListener("abort", () => {
+          aborted.resolve();
+          resolve();
+        }, { once: true });
+      });
+    };
+
+    await withKernel(handler, async (base) => {
+      const payload = JSON.stringify({
+        messages: [{ role: "user", content: "hi" }],
+      });
+      const req = httpRequest(
+        `${base}/api/ag-ui/run`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "content-length": String(Buffer.byteLength(payload)),
+            ...(await sessionHeaders(base)),
+          },
+        },
+        (res) => res.resume(),
+      );
+      req.on("error", () => {});
+      req.write(payload);
+      req.end();
+
+      await started.promise;
+      try {
+        expect(signal).toBeInstanceOf(AbortSignal);
+        req.destroy();
+        await aborted.promise;
+      } finally {
+        req.destroy();
+      }
+    });
+  });
+
+  it("decodes tagged request state and tags binary event metadata", async () => {
+    const handler: AgUiRunHandler = async (input) => {
+      const state = input.state as {
+        audio: unknown;
+        nested: { chunk: unknown };
+      };
+      expect(Buffer.isBuffer(state.audio)).toBe(true);
+      expect(Array.from(state.audio as Buffer)).toEqual([1, 2, 3]);
+      expect(Buffer.isBuffer(state.nested.chunk)).toBe(true);
+      input.emit({
+        type: "RUN_FINISHED",
+        threadId: input.threadId,
+        runId: input.runId,
+        metadata: { audio: Buffer.from([4, 5, 6]) },
+      });
+    };
+
+    await withKernel(handler, async (base) => {
+      const res = await post(
+        `${base}/api/ag-ui/run`,
+        {
+          messages: [{ role: "user", content: "hi" }],
+          state: {
+            audio: {
+              __cubecloud_binary: true,
+              base64: "AQID",
+            },
+            nested: {
+              chunk: {
+                __cubecloud_binary: true,
+                base64: "BwgJ",
+              },
+            },
+          },
+        },
+        await sessionHeaders(base),
+      );
+
+      expect(res.status).toBe(200);
+      expect(sseEvents(res.body).at(-1)).toMatchObject({
+        type: "RUN_FINISHED",
+        metadata: {
+          audio: {
+            __cubecloud_binary: true,
+            base64: "BAUG",
+          },
+        },
+      });
+    });
+  });
+
+  it("rejects malformed tagged base64 in AG-UI input", async () => {
+    const handler = vi.fn<AgUiRunHandler>(async () => {});
+
+    await withKernel(handler, async (base) => {
+      const res = await post(
+        `${base}/api/ag-ui/run`,
+        {
+          messages: [{ role: "user", content: "hi" }],
+          state: {
+            audio: {
+              __cubecloud_binary: true,
+              base64: "%%%",
+            },
+          },
+        },
+        await sessionHeaders(base),
+      );
+
+      expect(res.status).toBe(400);
+      expect(handler).not.toHaveBeenCalled();
+      expect(res.body).toMatch(/binary|base64/i);
     });
   });
 
@@ -236,12 +408,13 @@ describe("AG-UI run endpoint", () => {
       source: scriptedSource([{ type: "done" }]),
     });
     await withKernel(handler, async (base) => {
+      const auth = await sessionHeaders(base);
       const res = await new Promise<{ status: number }>((resolve, reject) => {
         const req = httpRequest(
           `${base}/api/ag-ui/run`,
           {
             method: "POST",
-            headers: { "content-type": "application/json", "x-console-token": TOKEN },
+            headers: { "content-type": "application/json", ...auth },
           },
           (r) => {
             r.resume();
@@ -261,10 +434,126 @@ describe("AG-UI run endpoint", () => {
       const res = await post(
         `${base}/api/ag-ui/run`,
         { messages: [{ role: "user", content: "hi" }] },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
       expect(res.status).toBe(404);
     });
+  });
+});
+
+describe("AG-UI run lifecycle", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["timeout", false],
+    ["client abort", true],
+  ] as const)(
+    "races a stalled iterator.next() with %s and closes the iterator",
+    async (_label, abortClient) => {
+      vi.useFakeTimers();
+      const close = vi.fn().mockResolvedValue({
+        done: true,
+        value: undefined,
+      });
+      let sourceSignal: AbortSignal | undefined;
+      const source: AgUiTurnSource = {
+        runTurn: (input) => {
+          sourceSignal = input.signal;
+          return {
+            next: () =>
+              new Promise<IteratorResult<HarnessTurnDelta>>((resolve) => {
+                setTimeout(
+                  () => resolve({ done: true, value: undefined }),
+                  100,
+                );
+              }),
+            return: close,
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+          };
+        },
+      };
+      const handler = createAgUiRunHandler({
+        source,
+        timeoutMs: 10,
+      } as Parameters<typeof createAgUiRunHandler>[0] & {
+        timeoutMs: number;
+      });
+      const controller = new AbortController();
+      const events: Array<{ type: string } & Record<string, unknown>> = [];
+
+      const run = handler({
+        threadId: "thread-stall",
+        runId: "run-stall",
+        messages: [{ role: "user", content: "hello" }],
+        state: null,
+        resume: [],
+        signal: controller.signal,
+        emit: (event) => events.push(event as Record<string, unknown> & { type: string }),
+      } as Parameters<typeof handler>[0] & { signal: AbortSignal });
+      if (abortClient) controller.abort();
+      await vi.advanceTimersByTimeAsync(100);
+      await run;
+
+      const terminal = events.filter((event) => event.type === "RUN_ERROR");
+      expect(terminal).toHaveLength(1);
+      expect(terminal[0]?.code).toBe(
+        abortClient ? "turn-cancelled" : "turn-timeout",
+      );
+      expect(sourceSignal).not.toBe(controller.signal);
+      expect(sourceSignal?.aborted).toBe(true);
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(events.some((event) => event.type === "RUN_FINISHED")).toBe(false);
+    },
+  );
+
+  it("waits for iterator cleanup before completing an interrupted run", async () => {
+    vi.useFakeTimers();
+    let releaseClose!: () => void;
+    const close = vi.fn(
+      () =>
+        new Promise<IteratorResult<HarnessTurnDelta>>((resolve) => {
+          releaseClose = () => resolve({ done: true, value: undefined });
+        }),
+    );
+    const source: AgUiTurnSource = {
+      runTurn: () => ({
+        next: () => new Promise<IteratorResult<HarnessTurnDelta>>(() => {}),
+        return: close,
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      }),
+    };
+    const handler = createAgUiRunHandler({
+      source,
+      timeoutMs: 10,
+    });
+    const run = handler({
+      threadId: "thread-cleanup",
+      runId: "run-cleanup",
+      messages: [{ role: "user", content: "hello" }],
+      state: null,
+      resume: [],
+      signal: new AbortController().signal,
+      emit: vi.fn(),
+    } as Parameters<typeof handler>[0]);
+    let settled = false;
+    void run.then(() => {
+      settled = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(10);
+    await Promise.resolve();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+
+    releaseClose();
+    await run;
+    expect(settled).toBe(true);
   });
 });
 
@@ -297,7 +586,7 @@ describe("kernel-sourced AG-UI runs", () => {
       const res = await post(
         `${base}/api/ag-ui/run`,
         { threadId: "t", runId: "r", messages: [{ role: "user", content: "hi" }] },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
       const events = sseEvents(res.body);
       const content = events
@@ -316,7 +605,7 @@ describe("kernel-sourced AG-UI runs", () => {
       const res = await post(
         `${base}/api/ag-ui/run`,
         { threadId: "t", runId: "r", messages: [{ role: "user", content: "hi" }] },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
       const errorEvent = sseEvents(res.body).find((e) => e.type === "RUN_ERROR");
       expect(errorEvent).toBeDefined();
@@ -348,7 +637,7 @@ describe("kernel-sourced AG-UI runs", () => {
       const res = await post(
         `${base}/api/ag-ui/run`,
         { threadId: "t", runId: "r", messages: [{ role: "user", content: "hi" }] },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
       const content = sseEvents(res.body)
         .filter((e) => e.type === "TEXT_MESSAGE_CONTENT")
@@ -394,7 +683,7 @@ describe("harness-backed AG-UI runs", () => {
             { role: "user", content: "now this" },
           ],
         },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
 
       const events = sseEvents(res.body);
@@ -438,7 +727,7 @@ describe("harness-backed AG-UI runs", () => {
       const res = await post(
         `${base}/api/ag-ui/run`,
         { threadId: "t", runId: "r", messages: [{ role: "user", content: "hi" }] },
-        { "x-console-token": TOKEN },
+        await sessionHeaders(base),
       );
       const types = sseEvents(res.body).map((e) => e.type);
       expect(types).toContain("RUN_ERROR");

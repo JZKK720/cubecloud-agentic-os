@@ -22,6 +22,17 @@
 // per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import { gzipSync, gunzipSync } from "zlib";
+import { workspaceOperationPath } from "../shared/workspace-contract.generated";
+import {
+  verifyWorkspaceControlContract,
+  WORKSPACE_CONTROL_CONTRACT_UNSUPPORTED_ERROR,
+} from "./cubecloud-agent-probe";
+import {
+  createWorkspaceActionId,
+  recordWorkspaceAction,
+  workspaceAuditErrorMessage,
+  type WorkspaceAuditOptions,
+} from "./workspace-audit";
 
 export interface AgentBundleInput {
   /** Unique bundle/agent name — becomes the workspace "model". */
@@ -44,6 +55,8 @@ export interface AgentPromotionResult {
   /** True when the server rejected the name as already existing (409). */
   conflict: boolean;
   error: string | null;
+  /** Present only when the promotion could not be durably audited. */
+  auditError?: string;
 }
 
 // ── Tar building (POSIX ustar, gzip via CompressionStream) ──────────
@@ -57,6 +70,16 @@ interface TarEntry {
 
 function enc(s: string): Uint8Array {
   return new TextEncoder().encode(s);
+}
+
+function normalizeAgentBundleInput(
+  input: AgentBundleInput,
+): AgentBundleInput {
+  const name = input.name.trim();
+  if (name.length === 0) {
+    throw new Error("agent bundle needs a non-empty name");
+  }
+  return { ...input, name };
 }
 
 function buildTar(entries: TarEntry[]): Uint8Array {
@@ -127,15 +150,16 @@ async function gzipBytes(input: Uint8Array): Promise<Uint8Array> {
 }
 
 function yamlQuote(value: string): string {
-  if (/[:#"'\n]|^\s|\s$/.test(value)) {
-    return JSON.stringify(value);
-  }
-  return value;
+  return JSON.stringify(value);
 }
 
 /** Build config.yaml content for the persona bundle (same shape the
  *  workspace's own SPA emits). */
 export function buildBundleConfigYaml(input: AgentBundleInput): string {
+  return buildNormalizedBundleConfigYaml(normalizeAgentBundleInput(input));
+}
+
+function buildNormalizedBundleConfigYaml(input: AgentBundleInput): string {
   const lines: string[] = ["spec_version: 1", ""];
   lines.push(`name: ${yamlQuote(input.name)}`);
   if (input.description) {
@@ -161,13 +185,8 @@ export function buildBundleConfigYaml(input: AgentBundleInput): string {
 export async function compileAgentBundle(
   input: AgentBundleInput,
 ): Promise<Uint8Array> {
-  const entries: TarEntry[] = [
-    { name: "config.yaml", data: enc(buildBundleConfigYaml(input)) },
-  ];
-  if (input.instructions) {
-    entries.push({ name: "AGENTS.md", data: enc(input.instructions) });
-  }
-  return gzipBytes(buildTar(entries));
+  const normalizedInput = normalizeAgentBundleInput(input);
+  return gzipBytes(buildTar(toEntries(normalizedInput)));
 }
 
 /** Async tar reader — inflates and returns entries as text (test and
@@ -226,19 +245,59 @@ export async function promoteAgentBundle(
   baseUrl: string,
   input: AgentBundleInput,
   authHeaders?: Record<string, string> | null,
+  auditOptions: WorkspaceAuditOptions = {},
 ): Promise<AgentPromotionResult> {
-  if (!input.name || input.name.trim() === "") {
-    return {
-      success: false,
-      agentId: null,
-      agentName: null,
-      conflict: false,
-      error: "agent bundle needs a non-empty name",
-    };
-  }
+  const actionId = createWorkspaceActionId();
+  let normalizedInput: AgentBundleInput;
   try {
-    const gz = await gzipPromise(buildTar(toEntries(input)));
+    normalizedInput = normalizeAgentBundleInput(input);
+  } catch {
+    return finishPromotionAudit(
+      {
+        success: false,
+        agentId: null,
+        agentName: null,
+        conflict: false,
+        error: "agent bundle needs a non-empty name",
+      },
+      actionId,
+      "bundle:unnamed",
+      null,
+      auditOptions,
+    );
+  }
+  const agentName = normalizedInput.name;
+  const auditTarget = `bundle:${agentName}`;
+  try {
+    const verification = await verifyWorkspaceControlContract(
+      baseUrl,
+      authHeaders,
+    );
+    if (!verification.allowed) {
+      return finishPromotionAudit(
+        {
+          success: false,
+          agentId: null,
+          agentName,
+          conflict: false,
+          error:
+            verification.error ?? WORKSPACE_CONTROL_CONTRACT_UNSUPPORTED_ERROR,
+        },
+        actionId,
+        auditTarget,
+        null,
+        auditOptions,
+      );
+    }
+    const gz = await gzipPromise(buildTar(toEntries(normalizedInput)));
     const form = new FormData();
+    form.append(
+      "metadata",
+      JSON.stringify({
+        title: agentName,
+        labels: {},
+      }),
+    );
     form.append(
       "bundle",
       new Blob([gz as BlobPart], { type: "application/gzip" }),
@@ -248,36 +307,51 @@ export async function promoteAgentBundle(
     const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
     try {
       const response = await fetch(
-        `${baseUrl.replace(/\/+$/, "")}/v1/sessions`,
+        `${baseUrl.replace(/\/+$/, "")}${workspaceOperationPath("createSession")}`,
         {
           method: "POST",
           body: form,
           signal: controller.signal,
-          headers: { ...(authHeaders ?? {}) },
+          headers: {
+            ...(authHeaders ?? {}),
+            "X-Cubecloud-Action-Id": actionId,
+          },
         },
       );
       if (response.status === 409) {
-        return {
-          success: false,
-          agentId: null,
-          agentName: input.name,
-          conflict: true,
-          error: `name "${input.name}" already exists in the workspace bundle registry (409)`,
-        };
+        return finishPromotionAudit(
+          {
+            success: false,
+            agentId: null,
+            agentName,
+            conflict: true,
+            error: `name "${agentName}" already exists in the workspace bundle registry (409)`,
+          },
+          actionId,
+          auditTarget,
+          response.headers.get("X-Request-Id"),
+          auditOptions,
+        );
       }
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as
           | { detail?: string }
           | null;
-        return {
-          success: false,
-          agentId: null,
-          agentName: null,
-          conflict: false,
-          error:
-            body?.detail ??
-            `session-create promotion failed with HTTP ${response.status}`,
-        };
+        return finishPromotionAudit(
+          {
+            success: false,
+            agentId: null,
+            agentName,
+            conflict: false,
+            error:
+              body?.detail ??
+              `session-create promotion failed with HTTP ${response.status}`,
+          },
+          actionId,
+          auditTarget,
+          response.headers.get("X-Request-Id"),
+          auditOptions,
+        );
       }
       const created = (await response.json().catch(() => ({}))) as {
         id?: string;
@@ -293,30 +367,71 @@ export async function promoteAgentBundle(
       // return the conversation id.
       const agentId =
         created.agent_id ?? created.session?.agent_id ?? created.id ?? null;
-      return {
-        success: true,
-        agentId,
-        agentName: created.agent_name ?? created.name ?? input.name,
-        conflict: false,
-        error: null,
-      };
+      return finishPromotionAudit(
+        {
+          success: true,
+          agentId,
+          agentName,
+          conflict: false,
+          error: null,
+        },
+        actionId,
+        auditTarget,
+        response.headers.get("X-Request-Id"),
+        auditOptions,
+      );
     } finally {
       clearTimeout(timer);
     }
   } catch (err) {
+    return finishPromotionAudit(
+      {
+        success: false,
+        agentId: null,
+        agentName,
+        conflict: false,
+        error: String(err),
+      },
+      actionId,
+      auditTarget,
+      null,
+      auditOptions,
+    );
+  }
+}
+
+async function finishPromotionAudit(
+  result: AgentPromotionResult,
+  actionId: string,
+  target: string,
+  requestId: string | null,
+  auditOptions: WorkspaceAuditOptions,
+): Promise<AgentPromotionResult> {
+  try {
+    await recordWorkspaceAction(
+      {
+        actionId,
+        requestId,
+        actor: "local-operator",
+        action: "bundle.promote",
+        scope: "workspace.bundle.promote",
+        target,
+        result: result.success ? "success" : "failure",
+      },
+      auditOptions,
+    );
+    return result;
+  } catch (error) {
     return {
-      success: false,
-      agentId: null,
-      agentName: null,
-      conflict: false,
-      error: String(err),
+      ...result,
+      auditError: workspaceAuditErrorMessage(error),
     };
   }
 }
 
 function toEntries(input: AgentBundleInput): TarEntry[] {
   const entries: TarEntry[] = [
-    { name: "config.yaml", data: enc(buildBundleConfigYaml(input)) },
+    { name: "config.yaml", data: enc(buildNormalizedBundleConfigYaml(input)) },
   ];
   if (input.instructions) {
     entries.push({ name: "AGENTS.md", data: enc(input.instructions) });

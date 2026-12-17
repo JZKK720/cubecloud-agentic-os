@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveLocalTtsUrl, resolveTtsApiKey, resolveTtsVoice, synthesizeSpeech } from "../src/main/voice-tts";
+import {
+  resolveLocalTtsUrl,
+  resolveTtsApiKey,
+  resolveTtsVoice,
+  synthesizeSpeech,
+} from "../src/main/voice-tts";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 /**
  * Voice TTS module tests.
@@ -194,5 +204,31 @@ describe("resolveTtsVoice", () => {
     expect(resolveTtsVoice("nova", true, "nonexistent-profile-xyz")).toBe(
       "nova",
     );
+  });
+});
+
+describe("synthesizeSpeech", () => {
+  it("returns exact fake audio bytes as a desktop-compatible Buffer", async () => {
+    vi.stubEnv("VOICE_TOOLS_OPENAI_KEY", "test-openai-key");
+    vi.stubEnv("VOICE_LOCAL_TTS_URL", "");
+    vi.stubEnv("VOICE_TOOLS_OPENAI_BASE_URL", "");
+    const bytes = Uint8Array.from([0, 1, 2, 127, 128, 255]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => bytes.slice().buffer,
+      })),
+    );
+
+    const result = await synthesizeSpeech(
+      "speak this",
+      "nova",
+      "nonexistent-profile-xyz",
+    );
+
+    expect(result.success).toBe(true);
+    expect(Buffer.isBuffer(result.audio)).toBe(true);
+    expect(Array.from(result.audio as Buffer)).toEqual(Array.from(bytes));
   });
 });

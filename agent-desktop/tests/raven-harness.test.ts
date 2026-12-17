@@ -131,6 +131,49 @@ describe("raven harness adapter (I-phase)", () => {
     expect(deltas.at(-1)!.type).toBe("done");
   });
 
+  it("relays the requesting turn abort into the Raven fetch", async () => {
+    let observedSignal: AbortSignal | null = null;
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      observedSignal = init?.signal ?? null;
+      return new Promise<Response>((_resolve, reject) => {
+        observedSignal?.addEventListener(
+          "abort",
+          () =>
+            reject(
+              new DOMException("The operation was aborted", "AbortError"),
+            ),
+          { once: true },
+        );
+      });
+    });
+    const { createRavenHarness } = await import(
+      "../src/main/harnesses/raven-harness"
+    );
+    const controller = new AbortController();
+    const iterator = createRavenHarness()
+      .turns.runTurn({
+        message: "hi",
+        sessionId: "s-abort",
+        signal: controller.signal,
+      })
+      [Symbol.asyncIterator]();
+    const next = iterator.next();
+    await vi.waitFor(() => expect(observedSignal).not.toBeNull());
+    controller.abort();
+
+    const outcome = await Promise.race([
+      next.then(() => "settled" as const),
+      new Promise<"timed-out">((resolve) =>
+        setTimeout(() => resolve("timed-out"), 50),
+      ),
+    ]);
+
+    expect(observedSignal?.aborted).toBe(true);
+    expect(outcome).toBe("settled");
+    const first = await next;
+    expect(first.value?.type).toBe("done");
+  });
+
   // V2.10.84 — Raven has no /v1/chat/completions route (verified against
   // the live 0.2.8 gateway: /v1/* all 404, /rpc 401). A 404 must therefore
   // surface as an error delta, not a silent empty turn.

@@ -17,7 +17,7 @@
  *   - Provider is selected by which API key is available. Priority:
  *     Groq (fast, free tier, Whisper Large) → OpenAI (Whisper).
  *   - Audio is captured in the renderer (MediaRecorder API) and sent
- *     to the main process as a Buffer. The main process forwards it
+ *     to the main process as binary bytes. The main process forwards it
  *     to the STT provider's API. Audio never touches disk.
  *   - Never throws — degrades to an error string the renderer can
  *     display.
@@ -88,7 +88,7 @@ export function resolveLocalSttUrl(profile?: string): string | null {
  */
 async function transcribeWithLocal(
   url: string,
-  audioBuffer: Buffer,
+  audioBuffer: Uint8Array,
 ): Promise<VoiceTranscriptionResult> {
   const bytes = new Uint8Array(audioBuffer);
   const isMp3 = bytes.length > 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0;
@@ -170,7 +170,7 @@ function loadProfileEnv(profile?: string): Record<string, string> {
  * Never throws — all failures degrade to `{ success: false, error }`.
  */
 export async function transcribeAudio(
-  audioBuffer: Buffer,
+  audioBuffer: Uint8Array,
   profile?: string,
 ): Promise<VoiceTranscriptionResult> {
   const provider = resolveSttProvider(profile);
@@ -229,7 +229,7 @@ export async function transcribeAudio(
  * Groq is preferred — it's fast and has a free tier.
  */
 async function transcribeWithGroq(
-  audioBuffer: Buffer,
+  audioBuffer: Uint8Array,
   apiKey: string,
 ): Promise<VoiceTranscriptionResult> {
   const formData = new FormData();
@@ -268,7 +268,7 @@ async function transcribeWithGroq(
  * Transcribe using OpenAI's Whisper API.
  */
 async function transcribeWithOpenAI(
-  audioBuffer: Buffer,
+  audioBuffer: Uint8Array,
   apiKey: string,
 ): Promise<VoiceTranscriptionResult> {
   const formData = new FormData();

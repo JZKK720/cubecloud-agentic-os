@@ -1,5 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveLocalSttUrl, resolveSttProvider, transcribeAudio } from "../src/main/voice-stt";
+import {
+  resolveLocalSttUrl,
+  resolveSttProvider,
+  transcribeAudio,
+} from "../src/main/voice-stt";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+function readBlob(blob: Blob): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(reader.result as ArrayBuffer));
+    reader.addEventListener("error", () => reject(reader.error));
+    reader.readAsArrayBuffer(blob);
+  });
+}
 
 /**
  * Voice STT module tests.
@@ -131,5 +149,35 @@ describe("transcribeAudio against a local endpoint", () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain("VOICE_LOCAL_STT_URL");
     expect(result.error).toContain("GROQ_API_KEY");
+  });
+});
+
+describe("transcribeAudio", () => {
+  it("uploads the exact fake binary recording bytes to Groq", async () => {
+    vi.stubEnv("GROQ_API_KEY", "test-groq-key");
+    vi.stubEnv("VOICE_LOCAL_STT_URL", "");
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      void url;
+      void init;
+      return {
+        ok: true,
+        json: async () => ({ text: "  hello from audio  " }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const audio = Uint8Array.from([0, 1, 2, 127, 128, 255]);
+
+    const result = await transcribeAudio(audio, "nonexistent-profile-xyz");
+
+    expect(result).toEqual({
+      success: true,
+      text: "hello from audio",
+      error: null,
+      provider: "groq",
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const file = (init.body as FormData).get("file") as Blob;
+    expect(new Uint8Array(await readBlob(file))).toEqual(audio);
   });
 });
