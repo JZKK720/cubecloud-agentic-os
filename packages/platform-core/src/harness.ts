@@ -51,6 +51,8 @@ export interface HarnessTurnInput {
   history?: Array<{ role: string; content: string }>;
   /** Optional model override (otherwise uses the harness default). */
   model?: string;
+  /** Cancels this turn when the requesting transport disconnects. */
+  signal?: AbortSignal;
   /**
    * Tool allow-list for this turn.
    *

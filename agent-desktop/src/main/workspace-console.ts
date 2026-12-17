@@ -61,7 +61,17 @@ export function resolveWorkspaceConsoleUrl(
   normalize: (raw: string | null | undefined) => string | null,
   fallback: string,
 ): string {
-  return normalize(resolveTarget()) ?? fallback;
+  let target = resolveTarget();
+  try {
+    const url = new URL(target);
+    if (url.hostname.toLowerCase() === "host.docker.internal") {
+      url.hostname = "127.0.0.1";
+      target = url.toString();
+    }
+  } catch {
+    // Let the supplied normalizer reject malformed values below.
+  }
+  return normalize(target) ?? fallback;
 }
 
 /** Strip preload and force the hardened guest preferences for the embed. */

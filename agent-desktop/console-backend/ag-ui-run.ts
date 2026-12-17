@@ -26,6 +26,7 @@ export interface AgUiTurnRequest {
   runId: string;
   message: string;
   history: Array<{ role: string; content: string }>;
+  signal: AbortSignal;
 }
 
 /** What a run needs from the harness layer. */
@@ -42,6 +43,67 @@ export interface CreateAgUiRunHandlerOptions {
   source: AgUiTurnSource;
   /** Protocol version stamped on RUN_STARTED. Defaults to the codec's 1.0. */
   protocolVersion?: string;
+  /** Overall wall-clock limit for a turn. Primarily injectable by tests. */
+  timeoutMs?: number;
+}
+
+const DEFAULT_RUN_TIMEOUT_MS = 180_000;
+
+class AgUiRunInterruption extends Error {
+  readonly code: "turn-timeout" | "turn-cancelled";
+
+  constructor(
+    message: string,
+    code: "turn-timeout" | "turn-cancelled",
+  ) {
+    super(message);
+    this.name = "AgUiRunInterruption";
+    this.code = code;
+  }
+}
+
+async function nextIteratorValue(
+  iterator: AsyncIterator<HarnessTurnDelta>,
+  signal: AbortSignal,
+  remainingMs: number,
+  timeoutMs: number,
+): Promise<IteratorResult<HarnessTurnDelta>> {
+  if (signal.aborted) {
+    throw new AgUiRunInterruption(
+      "AG-UI client disconnected before the turn completed",
+      "turn-cancelled",
+    );
+  }
+
+  const next = Promise.resolve().then(() => iterator.next());
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let onAbort: (() => void) | null = null;
+  const interrupted = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new AgUiRunInterruption(
+            `turn exceeded ${Math.round(timeoutMs / 1000)}s`,
+            "turn-timeout",
+          ),
+        ),
+      Math.max(0, remainingMs),
+    );
+    onAbort = () =>
+      reject(
+        new AgUiRunInterruption(
+          "AG-UI client disconnected before the turn completed",
+          "turn-cancelled",
+        ),
+      );
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([next, interrupted]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
 }
 
 /** Pull the text of the last user message out of an AG-UI `messages` array.
@@ -113,12 +175,20 @@ export function historyFromMessages(
 export function createAgUiRunHandler(
   options: CreateAgUiRunHandlerOptions,
 ): AgUiRunHandler {
-
   return async (input) => {
     const { source } = options;
-    const { threadId, runId, emit } = input;
+    const { threadId, runId, emit, signal } = input;
+    const runController = new AbortController();
+    const relayAbort = (): void => runController.abort();
+    if (signal.aborted) {
+      runController.abort();
+    } else {
+      signal.addEventListener("abort", relayAbort, { once: true });
+    }
     const message = lastUserMessage(input.messages);
     if (!message) {
+      signal.removeEventListener("abort", relayAbort);
+      runController.abort();
       emit({
         type: "RUN_ERROR",
         message: "no user message in the run input",
@@ -134,55 +204,90 @@ export function createAgUiRunHandler(
         : {}),
     });
 
-    // Track whether the turn reported its own terminal state. The codec's
-    // `finish()` closes a run that ended without one, but a turn that already
-    // emitted RUN_ERROR must not be followed by RUN_FINISHED — AG-UI treats a
-    // run as terminating exactly once.
     let terminated = false;
-
-    // A turn that never settles must not hang the client forever.
-    //
-    // There was no deadline here at all: a gateway that accepted the
-    // connection and then stalled left the response open indefinitely, and
-    // the caller saw neither text nor an error. An explicit RUN_ERROR is the
-    // honest outcome — a consumer can act on it, whereas silence reads as
-    // "the model said nothing".
-    const RUN_TIMEOUT_MS = 180_000;
-    const deadline = Date.now() + RUN_TIMEOUT_MS;
-
-    for await (const delta of source.runTurn({
-      threadId,
-      runId,
-      message,
-      history: historyFromMessages(input.messages),
-    })) {
+    let iterator: AsyncIterator<HarnessTurnDelta> | null = null;
+    let iteratorDone = false;
+    const timeoutMs = options.timeoutMs ?? DEFAULT_RUN_TIMEOUT_MS;
+    const deadline = Date.now() + timeoutMs;
+    const emitEncoded = (delta: HarnessTurnDelta): void => {
+      if (terminated) return;
       for (const event of encoder.push(delta)) {
         if (event.type === "RUN_ERROR" || event.type === "RUN_FINISHED") {
           terminated = true;
         }
         emit(event);
       }
-      if (delta.type === "error") terminated = true;
-      // A run terminates exactly once. The encoder resets its `started` flag
-      // after a terminal event, so feeding a trailing `done` would begin a
-      // *second* run on the same response — RUN_STARTED then RUN_FINISHED
-      // after RUN_ERROR. Stop as soon as the turn is decided.
-      if (terminated) break;
-      if (Date.now() > deadline) {
-        for (const event of encoder.push({
-          type: "error",
-          message: `turn exceeded ${Math.round(RUN_TIMEOUT_MS / 1000)}s`,
-          code: "turn-timeout",
-        })) {
-          if (event.type === "RUN_ERROR") terminated = true;
+    };
+
+    try {
+      const turn = source.runTurn({
+        threadId,
+        runId,
+        message,
+        history: historyFromMessages(input.messages),
+        signal: runController.signal,
+      });
+      iterator = turn[Symbol.asyncIterator]();
+
+      while (!terminated) {
+        const step = await nextIteratorValue(
+          iterator,
+          runController.signal,
+          deadline - Date.now(),
+          timeoutMs,
+        );
+        if (step.done) {
+          iteratorDone = true;
+          break;
+        }
+        emitEncoded(step.value);
+      }
+
+      if (!terminated) {
+        if (runController.signal.aborted) {
+          throw new AgUiRunInterruption(
+            "AG-UI client disconnected before the turn completed",
+            "turn-cancelled",
+          );
+        }
+        for (const event of encoder.finish()) {
+          if (event.type === "RUN_ERROR" || event.type === "RUN_FINISHED") {
+            terminated = true;
+          }
           emit(event);
         }
-        break;
       }
-    }
-
-    if (!terminated) {
-      for (const event of encoder.finish()) emit(event);
+    } catch (error) {
+      runController.abort();
+      if (!terminated) {
+        const interrupted =
+          error instanceof AgUiRunInterruption
+            ? error
+            : runController.signal.aborted
+              ? new AgUiRunInterruption(
+                  "AG-UI client disconnected before the turn completed",
+                  "turn-cancelled",
+                )
+              : null;
+        emitEncoded({
+          type: "error",
+          message:
+            interrupted?.message ??
+            (error instanceof Error ? error.message : String(error)),
+          code: interrupted?.code ?? "turn-error",
+        });
+      }
+    } finally {
+      signal.removeEventListener("abort", relayAbort);
+      if (iterator && !iteratorDone) {
+        runController.abort();
+        try {
+          const closed = iterator.return?.();
+          if (closed) await Promise.resolve(closed);
+        } catch {
+          // Iterator cleanup is best effort after the transport has ended.
+        }
+      }
     }
   };
 }
@@ -211,7 +316,9 @@ export function createKernelAgUiRunHandler(
   registry: {
     get(name: string): { handler: (args: unknown[]) => Promise<unknown> } | undefined;
   },
-  options: { protocolVersion?: string; source?: AgUiTurnSource } = {},
+  options: Omit<CreateAgUiRunHandlerOptions, "source"> & {
+    source?: AgUiTurnSource;
+  } = {},
 ): AgUiRunHandler {
   return createAgUiRunHandler({
     ...options,

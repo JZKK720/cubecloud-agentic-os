@@ -46,13 +46,14 @@ export function createHarnessAgUiSource(
   let registry: ReturnType<typeof createHarnessRegistry> | null = null;
 
   return {
-    async *runTurn({ threadId, runId, message, history }) {
+    async *runTurn({ threadId, runId, message, history, signal }) {
       registry ??= makeRegistry();
       const sessionId = sessionIdFor({ threadId, runId });
       for await (const delta of registry.router.runTurn(sessionId, {
         sessionId,
         message,
         ...(history.length > 0 ? { history } : {}),
+        signal,
       })) {
         yield delta;
       }

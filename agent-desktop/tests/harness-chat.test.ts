@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { HarnessTurnDelta } from "@cubecloud/platform-core";
 import {
   canRouteThroughHarness,
@@ -42,6 +44,14 @@ function callbacks(): HarnessChatCallbacks & {
 const OPTIONS = { sessionId: "s1", input: { sessionId: "s1", message: "hi" } };
 
 describe("runTurnThroughHarness", () => {
+  it("propagates the renderer ChatHandle abort signal into harness turns", () => {
+    const source = readFileSync(join(__dirname, "..", "src", "main", "hermes.ts"), "utf8");
+
+    expect(source).toMatch(
+      /input:\s*\{[\s\S]{0,300}signal:\s*stop\.signal/,
+    );
+  });
+
   it("forwards text deltas to onChunk and reports content", async () => {
     const cb = callbacks();
     const result = await runTurnThroughHarness(

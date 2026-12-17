@@ -99,7 +99,14 @@ export interface ManagedAppGovernance {
   /** Pending operator-gated items (e.g. elicitation approvals). */
   pending: Array<{ id: string; kind: string; summary: string }>;
   /** Resolve a pending item. The ONLY write path for governance. */
-  resolve: (id: string, verdict: "accept" | "decline" | "cancel") => Promise<{ ok: boolean; error: string | null }>;
+  resolve: (
+    id: string,
+    verdict: "accept" | "decline" | "cancel",
+  ) => Promise<{
+    ok: boolean;
+    error: string | null;
+    auditError?: string;
+  }>;
 }
 
 /** The ONE interface every external app implements. */

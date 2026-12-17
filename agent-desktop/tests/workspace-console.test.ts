@@ -122,6 +122,18 @@ describe("resolveWorkspaceConsoleUrl", () => {
     ).toBe(FALLBACK);
   });
 
+  it("maps host.docker.internal to host loopback with the same port", async () => {
+    const { resolveWorkspaceConsoleUrl } = await import("../src/main/workspace-console");
+    const { normalizeWorkspaceOrigin } = await import("../src/main/cubecloud-agent-probe");
+    expect(
+      resolveWorkspaceConsoleUrl(
+        () => "http://host.docker.internal:7444",
+        normalizeWorkspaceOrigin,
+        FALLBACK,
+      ),
+    ).toBe("http://127.0.0.1:7444");
+  });
+
   it("falls back when resolution itself is unusable", async () => {
     const { resolveWorkspaceConsoleUrl } = await import("../src/main/workspace-console");
     expect(resolveWorkspaceConsoleUrl(() => "", () => null, FALLBACK)).toBe(FALLBACK);

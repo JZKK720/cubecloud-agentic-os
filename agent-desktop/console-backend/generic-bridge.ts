@@ -21,9 +21,15 @@ import { createRequire } from "module";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import type { ConsoleRouteRegistry } from "./registry.ts";
-import type { ServerResponse } from "http";
-// These bindings keep the kernel's dynamic main-module imports typed. The
-// XERJ boundary validator is the one runtime import shared with the desktop.
+import {
+  isConsoleChatEventChannel,
+  stringifyConsoleJson,
+  type ConsoleCapabilityContext,
+  type ConsolePushSinks,
+} from "./console-session.ts";
+// These bindings keep dynamic main-module imports typed. Pure validators,
+// credential serializers, and the renderer read policy are static runtime
+// imports shared with Electron so their security contracts cannot drift.
 import type {
   EverOsAddResult,
   EverOsConfig,
@@ -40,6 +46,7 @@ import type {
   HeadroomRetrieveResult,
   HeadroomStats,
 } from "../src/main/headroom.ts";
+import type { DocumentConverterOutcome } from "../src/main/converters.ts";
 import type { FoundryReadConnection } from "../src/main/helix-foundry.ts";
 import {
   validateXerjConfiguredProbeOptionsInput,
@@ -48,28 +55,88 @@ import {
   type XerjConfigPatch,
   type XerjPublicConfig,
 } from "../src/main/managed-apps/tools.ts";
+import { HERMES_HOME } from "../src/main/homer.ts";
+import {
+  RENDERER_CONVERSION_MAX_BYTES,
+  RENDERER_LOCAL_SAVE_MAX_BYTES,
+  RENDERER_MEDIA_MAX_BYTES,
+  readRendererDirectory,
+  readRendererFileBinary,
+  readRendererImageFile,
+  readRendererTextFile,
+  rendererFileExists,
+  stageRendererFileForConversion,
+} from "../src/main/renderer-file-read.ts";
+import { hermesRendererCredentialPaths } from "../src/main/renderer-file-read-policy.ts";
+import {
+  publicWorkspaceCredentialRefreshResult,
+  publicWorkspaceCredentialStatus,
+  publicWorkspaceDevicePollResult,
+  validateWorkspaceDeviceAuthorizationOptions,
+  workspaceCredentialPath,
+  type DevicePollResult,
+  type RefreshResult,
+  type WorkspaceCredential,
+  type WorkspaceDevicePollOptions,
+} from "../src/main/workspace-client.ts";
+import type { WorkspaceDelegatedScope } from "../src/shared/workspace-scopes.ts";
+import {
+  normalizeTrustedWorkspaceOrigin,
+  resolveWorkspaceActionOrigin,
+} from "../src/main/cubecloud-agent-probe.ts";
+import { resolveWorkspaceTarget } from "../src/main/workspace-target.ts";
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 const srcMain = resolve(moduleDir, "..", "src", "main");
+const workspaceDevicePollControllers = new Map<string, AbortController>();
 
 /** CJS resolution anchored at the kernel, used only for bare workspace
  *  specifiers (see `importMain`). */
 const packageRequire = createRequire(import.meta.url);
 
-/** Live push sinks (channel → SSE response), shared with server.ts. */
-export type PushSinks = Map<string, ServerResponse>;
+function consoleRendererCredentialPaths(): string[] {
+  const tokenPath = process.env.CONSOLE_KERNEL_TOKEN_FILE?.trim();
+  return hermesRendererCredentialPaths(
+    HERMES_HOME,
+    workspaceCredentialPath(),
+    tokenPath || undefined,
+  );
+}
+
+/** Live push sinks (channel → client-bound SSE responses), shared with server.ts. */
+export type PushSinks = ConsolePushSinks;
 
 /** Kernel-side emit: the webContents.send analog. */
 export function emitKernelEvent(
   pushSinks: PushSinks,
   channel: string,
   payload: unknown,
+  clientId?: string,
 ): void {
-  const sink = pushSinks.get(channel);
-  if (!sink) return;
+  const sinks = pushSinks.get(channel);
+  if (!sinks) return;
+  const requiresTarget =
+    isConsoleChatEventChannel(channel) || clientId !== undefined;
+  if (requiresTarget && !clientId) return;
+  let frame: string;
   try {
-    sink.write(`data: ${JSON.stringify(payload)}\n\n`);
+    frame = `data: ${stringifyConsoleJson(payload)}\n\n`;
   } catch {
+    return;
+  }
+  for (const sink of sinks) {
+    if (sink.response.destroyed || sink.response.writableEnded) {
+      sinks.delete(sink);
+      continue;
+    }
+    if (requiresTarget && sink.clientId !== clientId) continue;
+    try {
+      sink.response.write(frame);
+    } catch {
+      sinks.delete(sink);
+    }
+  }
+  if (sinks.size === 0 && pushSinks.get(channel) === sinks) {
     pushSinks.delete(channel);
   }
 }
@@ -79,6 +146,50 @@ const DESKTOP_ONLY_SHAPE = {
   desktopOnly: true,
   error: "desktop-only capability (Electron API not available in the kernel)",
 };
+const WORKSPACE_LIFECYCLE_DESKTOP_ONLY = {
+  ok: false,
+  desktopOnly: true,
+  error: "Managed lifecycle is available in the desktop/operator CLI",
+};
+
+function actionOrigin(rawUrl: unknown): string {
+  const target = resolveWorkspaceActionOrigin(
+    rawUrl,
+    resolveWorkspaceTarget().baseUrl,
+  );
+  if (!target.ok) throw new TypeError(target.error);
+  return target.baseUrl;
+}
+
+function workspaceDevicePollKey(origin: string, deviceCode: string): string {
+  return `${origin}\u0000${deviceCode}`;
+}
+
+function cancellationOrigin(rawUrl: unknown): string {
+  if (rawUrl === null || rawUrl === undefined) return actionOrigin(rawUrl);
+  const origin =
+    typeof rawUrl === "string"
+      ? normalizeTrustedWorkspaceOrigin(rawUrl)
+      : null;
+  if (!origin) {
+    throw new TypeError(
+      "invalid workspace target: cancellation origin must be HTTP(S)",
+    );
+  }
+  return origin;
+}
+
+function cancelWorkspaceDevicePoll(
+  origin: string,
+  deviceCode: string,
+): boolean {
+  const key = workspaceDevicePollKey(origin, deviceCode);
+  const controller = workspaceDevicePollControllers.get(key);
+  if (!controller) return false;
+  workspaceDevicePollControllers.delete(key);
+  controller.abort();
+  return true;
+}
 
 /** Dynamic import of a main module by its index.ts specifier. The
  *  specifier is extensionless (Bundler-conventional); append .ts (or
@@ -185,6 +296,7 @@ export function channelToName(channel: string): string {
 export async function seedGenericBridge(
   registry: ConsoleRouteRegistry,
   pushSinks: PushSinks,
+  dependencies: GenericBridgeDependencies = {},
 ): Promise<{ registered: number; skipped: number; desktopOnly: number; manual: number }> {
   const table = JSON.parse(
     readFileSync(join(moduleDir, "dispatch-table.json"), "utf8"),
@@ -246,7 +358,7 @@ export async function seedGenericBridge(
     // Checking manual first is what makes the hand-mapped SSH branch reachable.
     // Measured 2026-11-03: before this, `get-config` answered
     // `{success:true}` (the local writer's shape) instead of a value.
-    const manual = manualHandler(entry.channel, pushSinks);
+    const manual = manualHandler(entry.channel, pushSinks, dependencies);
     if (manual) {
       manualCount++;
       registry.register({ name, ipcChannel: entry.channel, handler: manual });
@@ -308,7 +420,7 @@ export async function seedGenericBridge(
       [...claimedChannels].some((c) => channelToName(c) === name) ||
       registry.list().some((r) => r.name === name);
     if (alreadyRegistered) continue;
-    const handler = manualHandler(channel, pushSinks);
+    const handler = manualHandler(channel, pushSinks, dependencies);
     if (!handler) {
       throw new Error(`explicit bridge channel ${channel} has no manual handler`);
     }
@@ -337,31 +449,45 @@ type GatewayStatusConn = ConnMode & {
 function manualHandler(
   channel: string,
   pushSinks: PushSinks,
-): ((args: unknown[]) => Promise<unknown>) | null {
+  dependencies: GenericBridgeDependencies,
+): ((
+  args: unknown[],
+  context?: ConsoleCapabilityContext,
+) => Promise<unknown>) | null {
   switch (channel) {
+    case "workspace-lifecycle-inspect":
+    case "workspace-lifecycle-adopt":
+    case "workspace-lifecycle-status":
+    case "workspace-lifecycle-start":
+    case "workspace-lifecycle-stop":
+    case "workspace-lifecycle-restart":
+      return async (args: unknown[]) => {
+        actionOrigin(args[0]);
+        return { ...WORKSPACE_LIFECYCLE_DESKTOP_ONLY };
+      };
+    case "workspace-supervisor-start":
+    case "workspace-supervisor-stop":
+      return async (args: unknown[]) => {
+        actionOrigin(args[0]);
+        return { ...WORKSPACE_LIFECYCLE_DESKTOP_ONLY };
+      };
+    case "workspace-audit-list":
+      return async (args: unknown[]) => {
+        const mod = await importMain("./workspace-audit");
+        return (
+          mod.workspaceAuditList as (limit?: unknown) => Promise<unknown>
+        )(args[0]);
+      };
     // ── Chat stream (the core push path) ──
     case "send-message":
-      return chatSendHandler(pushSinks);
-    // Version refresh: index.ts's handler has an SSH branch plus a
-    // cache-busting `clearVersionCache()` the generic delegate path cannot
-    // express (a delegate calls the module function directly). Without this
-    // the channel fell through to the "no kernel bridge yet" envelope, so
-    // the renderer stored an error OBJECT where `string | null` was
-    // promised and `v.match(...)` threw on every refresh. The SSH branch
-    // is dead in the container (no ssh config), so take the local path.
-    case "refresh-hermes-version":
-      return async () => {
-        const { clearVersionCache, getHermesVersion } = await importMain(
-          "./installer",
-        );
-        (clearVersionCache as () => void)();
-        return (getHermesVersion as () => unknown)();
-      };
+      return chatSendHandler(pushSinks, dependencies);
     case "abort-chat":
-      return async () => {
-        if (chatAbort) {
-          chatAbort();
-          chatAbort = null;
+      return async (_args, context) => {
+        const clientId = requireConsoleClientId(context);
+        const abort = chatAborts.get(clientId);
+        if (abort) {
+          chatAborts.delete(clientId);
+          abort();
         }
         return { success: true };
       };
@@ -566,96 +692,152 @@ function manualHandler(
         error: "External URLs are opened by the browser shell",
       });
     // ── Filesystem family ──
-    // The Electron originals read any path the renderer hands them, with no
-    // confinement at all: readFile(filePath) and readdir(dirPath) go straight
-    // to fs. In Electron the renderer is our own bundle, so that was already
-    // loose but contained. The kernel listens on HTTP, so "read whatever path
-    // the caller names" would be a file-disclosure primitive for anything that
-    // reaches the port. These handlers therefore confine reads to an explicit
-    // root list (CONSOLE_FS_ROOTS, defaulting to HERMES_HOME) and reject
-    // anything that resolves outside it, symlinks included.
+    // Electron grants canonical roots through the native folder picker; the
+    // kernel grants only CONSOLE_FS_ROOTS (default HERMES_HOME). Both surfaces
+    // use the same renderer-file reader so symlink resolution, sensitive-path
+    // filtering, and sorted directory listings cannot drift.
     case "read-file":
     case "read-directory":
     case "read-image-file":
+    case "read-media-file":
+    case "media-file-exists":
       return async (args: unknown[]) => {
         const target = String(args[0] ?? "");
-        if (!target) return null; // the renderer treats null as "could not load"
-        const { realpath, stat, readFile: readFileAsync, readdir } = await import("fs/promises");
-        const { extname } = await import("path");
-        const { allowedFsRoots, isInsideRoots } = await import("./fs-roots");
+        const { allowedFsRoots } = await import("./fs-roots");
         const roots = allowedFsRoots();
-        let resolved: string;
-        try {
-          // realpath collapses `..` AND resolves symlinks, so a link planted
-          // inside the root cannot be used to walk out of it.
-          resolved = await realpath(target);
-        } catch {
-          return null;
-        }
-        if (!isInsideRoots(resolved, roots)) {
-          console.warn("[kernel] blocked filesystem read outside CONSOLE_FS_ROOTS");
-          return null;
-        }
-        if (channel === "read-directory") {
-          const entries = await readdir(resolved, { withFileTypes: true });
-          return entries
-            .map((e) => ({ name: e.name, isDirectory: e.isDirectory() }))
-            .sort((a, b) =>
-              a.isDirectory === b.isDirectory
-                ? a.name.localeCompare(b.name)
-                : a.isDirectory
-                  ? -1
-                  : 1,
-            );
-        }
-        const info = await stat(resolved);
-        if (!info.isFile()) return null;
-        if (channel === "read-image-file") {
-          const buffer = await readFileAsync(resolved);
-          const ext = extname(resolved).toLowerCase().slice(1);
-          const mime =
-            ext === "png" ? "image/png"
-            : ext === "jpg" || ext === "jpeg" ? "image/jpeg"
-            : ext === "gif" ? "image/gif"
-            : ext === "webp" ? "image/webp"
-            : ext === "svg" ? "image/svg+xml"
-            : null;
-          if (!mime) return null;
-          return `data:${mime};base64,${buffer.toString("base64")}`;
-        }
-        const limit = typeof args[1] === "number" ? (args[1] as number) : 102400;
-        const buffer = await readFileAsync(resolved);
-        return {
-          content: buffer.subarray(0, limit).toString("utf-8"),
-          truncated: buffer.length > limit,
+        const options = {
+          allowedRoots: roots,
+          deniedPaths: consoleRendererCredentialPaths(),
         };
+        if (channel === "read-directory") {
+          return readRendererDirectory(target, options);
+        }
+        if (channel === "read-image-file") {
+          return readRendererImageFile(
+            target,
+            options,
+            RENDERER_MEDIA_MAX_BYTES,
+          );
+        }
+        if (channel === "read-media-file") {
+          const file = await readRendererFileBinary(
+            target,
+            options,
+            RENDERER_MEDIA_MAX_BYTES,
+          );
+          if (!file) return null;
+          const media = await importMain("./media");
+          return (
+            media.mediaDataUrlFromBuffer as (
+              buffer: Buffer,
+              extension: string,
+            ) => string | null
+          )(file.buffer, file.extension);
+        }
+        if (channel === "media-file-exists") {
+          return rendererFileExists(target, options);
+        }
+        return readRendererTextFile(target, args[1], options);
+      };
+    case "save-media-file":
+      return async (args: unknown[]) => {
+        const source = args[0];
+        const suggestedName = args[1];
+        if (typeof source !== "string" || typeof suggestedName !== "string") {
+          return false;
+        }
+
+        if (source.startsWith("data:") || /^https?:\/\//i.test(source)) {
+          const media = await importMain("./media");
+          return (
+            media.saveMedia as (
+              src: string | Buffer,
+              name: string,
+              win: unknown,
+            ) => Promise<boolean>
+          )(source, suggestedName, null);
+        }
+
+        const { allowedFsRoots } = await import("./fs-roots");
+        const file = await readRendererFileBinary(
+          source,
+          {
+            allowedRoots: allowedFsRoots(),
+            deniedPaths: consoleRendererCredentialPaths(),
+          },
+          RENDERER_LOCAL_SAVE_MAX_BYTES,
+        );
+        if (!file) return false;
+        const media = await importMain("./media");
+        return (
+          media.saveMedia as (
+            src: string | Buffer,
+            name: string,
+            win: unknown,
+          ) => Promise<boolean>
+        )(file.buffer, suggestedName, null);
+      };
+    case "convert-file-to-markdown":
+      return async (args: unknown[]) => {
+        const source = args[0];
+        const { allowedFsRoots } = await import("./fs-roots");
+        const staged = await stageRendererFileForConversion(
+          source,
+          {
+            allowedRoots: allowedFsRoots(),
+            deniedPaths: consoleRendererCredentialPaths(),
+          },
+          RENDERER_CONVERSION_MAX_BYTES,
+        );
+        if (!staged) {
+          return rendererConversionFailure(true);
+        }
+        try {
+          const converters = await importMain("./converters");
+          return sanitizeRendererConversionOutcome(
+            await (
+              converters.convertFileToMarkdown as (
+                path: string,
+              ) => Promise<DocumentConverterOutcome>
+            )(staged.path),
+          );
+        } catch {
+          return rendererConversionFailure();
+        } finally {
+          await staged.cleanup();
+        }
       };
     // ── Workspace family ──
     // These reach the Cubecloud Agent control plane over HTTP with a bearer the
-    // console already holds. Each one resolves its origin through
-    // normalizeWorkspaceOrigin and attaches authorizationHeader(baseUrl), which
-    // is the same credential path server.ts uses for its get-only seeds.
+    // console already holds. The probe resolves its effective origin once, then
+    // uses that same origin for credential lookup and fetch.
     case "workspace-probe":
       return async (args: unknown[]) => {
-        const { normalizeWorkspaceOrigin } = await importMain("./cubecloud-agent-probe");
-        const { probeCubecloudAgent } = await importMain("./cubecloud-agent-probe");
+        const probeModule = await importMain("./cubecloud-agent-probe");
         const client = await importMain("./workspace-client");
-        const authorizationHeader = client.authorizationHeader as (
+        const target = await importMain("./workspace-target");
+        const resolveWorkspaceTarget =
+          target.resolveWorkspaceTarget as () => { baseUrl: string };
+        const storedAuthorizationHeader = client.storedAuthorizationHeader as (
           b: string,
-        ) => Promise<Record<string, string> | null>;
-        const base = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
-          typeof args[0] === "string" ? args[0] : null,
-        );
-        if (!base) return { reachable: false, status: null, reason: "unreachable" };
-        return (probeCubecloudAgent as (b: string, h: unknown) => Promise<unknown>)(
-          base,
-          await authorizationHeader(base),
+        ) => Record<string, string> | null;
+        return (
+          probeModule.probeCubecloudAgentWithAuthorization as (
+            rawUrl: unknown,
+            lookup: (
+              baseUrl: string,
+            ) => Record<string, string> | null,
+            configuredDefaultUrl?: string,
+          ) => Promise<unknown>
+        )(
+          args[0],
+          storedAuthorizationHeader,
+          resolveWorkspaceTarget().baseUrl,
         );
       };
     case "workspace-sessions-list":
     case "workspace-agents-list":
       return async (args: unknown[]) => {
-        const { normalizeWorkspaceOrigin } = await importMain("./cubecloud-agent-probe");
         const { listWorkspaceSessions, listWorkspaceAgents } = await importMain(
           "./cubecloud-agent-sessions",
         );
@@ -663,11 +845,14 @@ function manualHandler(
         const authorizationHeader = client.authorizationHeader as (
           b: string,
         ) => Promise<Record<string, string> | null>;
-        const resolved = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
-          typeof args[0] === "string" && args[0].trim() !== "" ? args[0] : null,
-        );
-        const base = resolved ?? (await defaultWorkspaceBase());
-        const auth = base ? await authorizationHeader(base) : null;
+        const rawBase = args[0];
+        const base =
+          rawBase === undefined ||
+          rawBase === null ||
+          (typeof rawBase === "string" && rawBase.trim() === "")
+            ? await defaultWorkspaceBase()
+            : actionOrigin(rawBase);
+        const auth = await authorizationHeader(base);
         if (channel === "workspace-agents-list") {
           return (listWorkspaceAgents as (b: string, n: number, h: unknown) => Promise<unknown>)(
             base,
@@ -681,21 +866,50 @@ function manualHandler(
           auth,
         );
       };
+    case "workspace-helix-mcp-status":
+      return async () => {
+        const mod = await importMain("./workspace-helix-mcp");
+        return (
+          mod.getWorkspaceHelixMcpStatus as () => unknown
+        )();
+      };
+    case "workspace-helix-mcp-register":
+      return async (args: unknown[]) => {
+        const target = actionOrigin(args[0]);
+        const client = await importMain("./workspace-client");
+        const authorizationHeader = client.authorizationHeader as (
+          baseUrl: string,
+        ) => Promise<Record<string, string> | null>;
+        const mod = await importMain("./workspace-helix-mcp");
+        return (
+          mod.registerHelixMcp as (
+            baseUrl: string,
+            sessionId: string,
+            authHeaders?: Record<string, string> | null,
+          ) => Promise<unknown>
+        )(
+          target,
+          typeof args[1] === "string" ? args[1] : "",
+          await authorizationHeader(target),
+        );
+      };
     case "workspace-governance-surfaces":
     case "workspace-governance-elicitations":
     case "workspace-governance-resolve":
       return async (args: unknown[]) => {
-        const { normalizeWorkspaceOrigin } = await importMain("./cubecloud-agent-probe");
         const gov = await importMain("./cubecloud-agent-governance");
         const client = await importMain("./workspace-client");
         const authorizationHeader = client.authorizationHeader as (
           b: string,
         ) => Promise<Record<string, string> | null>;
-        const resolved = (normalizeWorkspaceOrigin as (u: unknown) => string | null)(
-          typeof args[0] === "string" && args[0].trim() !== "" ? args[0] : null,
-        );
-        const base = resolved ?? (await defaultWorkspaceBase());
-        const auth = base ? await authorizationHeader(base) : null;
+        const rawBase = args[0];
+        const base =
+          rawBase === undefined ||
+          rawBase === null ||
+          (typeof rawBase === "string" && rawBase.trim() === "")
+            ? await defaultWorkspaceBase()
+            : actionOrigin(rawBase);
+        const auth = await authorizationHeader(base);
         if (channel === "workspace-governance-surfaces") {
           return (gov.listGovernanceSurfaces as (b: string, h: unknown) => Promise<unknown>)(base, auth);
         }
@@ -709,10 +923,29 @@ function manualHandler(
           );
         }
         const elicitationId = String(args[2] ?? "");
-        const action = String(args[3] ?? "");
-        if (!elicitationId || !action) {
-          return { success: false, error: "elicitationId and action are required" };
+        const rawVerdict: {
+          action?: unknown;
+          content?: unknown;
+          targetSessionId?: unknown;
+        } =
+          typeof args[3] === "object" && args[3] !== null
+            ? (args[3] as {
+                action?: unknown;
+                content?: unknown;
+                targetSessionId?: unknown;
+              })
+            : {};
+        if (!elicitationId) {
+          return { success: false, error: "elicitationId is required" };
         }
+        const verdictBody = (
+          gov.validateGovernanceVerdictBody as (value: unknown) => unknown
+        )(rawVerdict);
+        const deliverSession =
+          typeof rawVerdict.targetSessionId === "string" &&
+          rawVerdict.targetSessionId.length > 0
+            ? rawVerdict.targetSessionId
+            : sessionId;
         return (gov.resolveElicitation as (
           b: string,
           s: string,
@@ -721,9 +954,9 @@ function manualHandler(
           h: unknown,
         ) => Promise<unknown>)(
           base,
-          sessionId,
+          deliverSession,
           elicitationId,
-          { action },
+          verdictBody,
           auth,
         );
       };
@@ -734,46 +967,118 @@ function manualHandler(
     case "workspace-credential-status":
       return async (args: unknown[]) => {
         const client = await importMain("./workspace-client");
-        const origin = (client.workspaceCredentialPath as () => string)();
-        const cred = (client.readWorkspaceCredential as (o: string) => {
-          origin?: string;
-          expiresAt?: number;
-          tokenType?: string;
-        } | null)(String(args[0] ?? ""));
-        return {
-          success: true,
-          storePath: origin,
-          signedIn: Boolean(cred),
-          expiresAt: cred?.expiresAt ?? null,
-        };
+        const base = actionOrigin(args[0]);
+        const credential = (
+          client.readWorkspaceCredential as (
+            origin: string,
+          ) => WorkspaceCredential | null
+        )(base);
+        return publicWorkspaceCredentialStatus(credential);
       };
     case "workspace-credential-refresh":
       return async (args: unknown[]) => {
+        if (args.length > 2) {
+          throw new TypeError(
+            "workspaceCredentialRefresh accepts at most url and options arguments",
+          );
+        }
+        const authorizationOptions =
+          validateWorkspaceDeviceAuthorizationOptions(args[1]);
         const client = await importMain("./workspace-client");
-        return (client.refreshWorkspaceCredential as (b: string) => Promise<unknown>)(
-          String(args[0] ?? ""),
-        );
+        const base = actionOrigin(args[0]);
+        const result = await (
+          client.refreshWorkspaceCredential as (
+            origin: string,
+            options?: {
+              includeMcpScope: boolean;
+              includeBundleScope?: boolean;
+            },
+          ) => Promise<RefreshResult>
+        )(base, authorizationOptions);
+        return publicWorkspaceCredentialRefreshResult(result);
       };
     case "workspace-credential-sign-out":
       return async (args: unknown[]) => {
         const client = await importMain("./workspace-client");
-        (client.clearWorkspaceCredential as (o: string) => void)(String(args[0] ?? ""));
-        return { success: true };
+        const base = actionOrigin(args[0]);
+        const result = await (client.revokeWorkspaceCredential as (
+          baseUrl: string,
+        ) => Promise<{ success: boolean; reason?: string; error?: string }>)(base);
+        return {
+          success: result.success,
+          reason: result.reason,
+          error: result.error,
+        };
       };
     case "workspace-device-authorize":
       return async (args: unknown[]) => {
+        if (args.length > 2) {
+          throw new TypeError(
+            "workspaceDeviceAuthorize accepts at most url and options arguments",
+          );
+        }
+        const authorizationOptions =
+          validateWorkspaceDeviceAuthorizationOptions(args[1]);
         const client = await importMain("./workspace-client");
-        return (client.requestDeviceAuthorization as (b: string) => Promise<unknown>)(
-          String(args[0] ?? ""),
-        );
+        const base = actionOrigin(args[0]);
+        return (
+          client.requestDeviceAuthorization as (
+            b: string,
+            options?: {
+              includeMcpScope: boolean;
+              includeBundleScope?: boolean;
+            },
+          ) => Promise<unknown>
+        )(base, authorizationOptions);
       };
     case "workspace-device-poll":
       return async (args: unknown[]) => {
         const client = await importMain("./workspace-client");
-        return (client.pollForDeviceToken as (b: string, o: unknown) => Promise<unknown>)(
-          String(args[0] ?? ""),
-          { deviceCode: String(args[1] ?? ""), interval: Number(args[2] ?? 5) },
-        );
+        const base = actionOrigin(args[0]);
+        const options =
+          typeof args[1] === "object" && args[1] !== null
+            ? (args[1] as {
+                deviceCode?: unknown;
+                interval?: unknown;
+                expiresIn?: unknown;
+                expectedScopes?: unknown;
+              })
+            : {};
+        const pollOptions: WorkspaceDevicePollOptions = {
+          deviceCode: String(options.deviceCode ?? ""),
+          interval:
+            typeof options.interval === "number" ? options.interval : 5,
+          expiresIn:
+            typeof options.expiresIn === "number" ? options.expiresIn : 600,
+          expectedScopes: Array.isArray(options.expectedScopes)
+            ? (options.expectedScopes as WorkspaceDelegatedScope[])
+            : [],
+        };
+        const key = workspaceDevicePollKey(base, pollOptions.deviceCode);
+        workspaceDevicePollControllers.get(key)?.abort();
+        const controller = new AbortController();
+        workspaceDevicePollControllers.set(key, controller);
+        try {
+          const result = await (
+            client.pollForDeviceToken as (
+              origin: string,
+              options: WorkspaceDevicePollOptions,
+            ) => Promise<DevicePollResult>
+          )(base, {
+            ...pollOptions,
+            signal: controller.signal,
+          });
+          return publicWorkspaceDevicePollResult(result);
+        } finally {
+          if (workspaceDevicePollControllers.get(key) === controller) {
+            workspaceDevicePollControllers.delete(key);
+          }
+        }
+      };
+    case "workspace-device-poll-cancel":
+      return async (args: unknown[]) => {
+        const base = cancellationOrigin(args[0]);
+        return cancelWorkspaceDevicePoll(base, String(args[1] ?? ""));
       };
     // ── Learnings family (read-only analytics over the profile) ──
     case "learnings-search":
@@ -841,39 +1146,76 @@ function manualHandler(
     // ── Wiki ingest (confined to the fs roots, same as read-file) ──
     case "wiki-ingest-file-as-markdown":
       return async (args: unknown[]) => {
-        const source = String(args[0] ?? "");
-        if (!source) return { success: false, error: "sourcePath is required" };
-        const { realpath } = await import("fs/promises");
-        const { allowedFsRoots, isInsideRoots } = await import("./fs-roots");
-        let resolved: string;
-        try {
-          resolved = await realpath(source);
-        } catch {
-          return { success: false, error: "source not found" };
+        const source = typeof args[0] === "string" ? args[0] : "";
+        if (!source) {
+          return { success: false, error: "sourcePath is required" };
         }
-        if (!isInsideRoots(resolved, allowedFsRoots())) {
-          console.warn("[kernel] blocked wiki ingest outside CONSOLE_FS_ROOTS");
-          return { success: false, error: "source is outside the allowed roots" };
-        }
-        const w = await importMain("./wiki");
-        const m = await importMain("./converters");
-        const converted = await (m.convertFileToMarkdown as (p: string) => Promise<string>)(
-          resolved,
+        const { allowedFsRoots } = await import("./fs-roots");
+        const staged = await stageRendererFileForConversion(
+          source,
+          {
+            allowedRoots: allowedFsRoots(),
+            deniedPaths: consoleRendererCredentialPaths(),
+          },
+          RENDERER_CONVERSION_MAX_BYTES,
         );
-        const target = (w.writeWikiRawSource as (n: string, c: string) => string)(
-          resolved.split(/[\\/]/).pop() ?? "source.txt",
-          converted,
-        );
-        try {
-          (w.appendWikiLog as (e: unknown) => void)({
-            action: "ingest",
-            detail: target,
-            at: new Date().toISOString(),
-          });
-        } catch {
-          /* log append is best-effort */
+        if (!staged) {
+          return { success: false, error: "File access denied." };
         }
-        return { success: true, path: target };
+
+        try {
+          const w = await importMain("./wiki");
+          const m = await importMain("./converters");
+          const conversion = sanitizeRendererConversionOutcome(
+            await (
+              m.convertFileToMarkdown as (
+                path: string,
+              ) => Promise<DocumentConverterOutcome>
+            )(staged.path),
+          );
+          if (!conversion.success) {
+            return { success: false, error: conversion.error };
+          }
+          const displayName =
+            (typeof args[1] === "string" && args[1].trim()) ||
+            source.split(/[\\/]/).pop() ||
+            "untitled";
+          const profile = typeof args[2] === "string" ? args[2] : undefined;
+          const written = (
+            w.writeWikiRawSource as (
+              name: string,
+              content: string,
+              profile?: string,
+            ) => { relPath: string; size: number }
+          )(displayName, conversion.result.markdown, profile);
+          try {
+            (
+              w.appendWikiLog as (
+                profile: string | undefined,
+                kind: "ingest",
+                title: string,
+                body: string,
+              ) => void
+            )(
+              profile,
+              "ingest",
+              displayName,
+              `Converted via ${conversion.result.converter} (${conversion.result.markdown.length} bytes) → ${written.relPath}`,
+            );
+          } catch {
+            // Log append is best-effort.
+          }
+          return {
+            success: true,
+            conversion,
+            relPath: written.relPath,
+            size: written.size,
+          };
+        } catch {
+          return { success: false, error: "File conversion failed." };
+        } finally {
+          await staged.cleanup();
+        }
       };
     // ── Auxiliary probes ──
     case "weknora-probe":
@@ -1251,14 +1593,7 @@ function manualHandler(
           input: Record<string, unknown>,
           authHeaders?: Record<string, string> | null,
         ) => Promise<unknown>;
-        const { normalizeWorkspaceOrigin, CUBECLOUD_AGENT_DEFAULT_URL } =
-          await importMain("./cubecloud-agent-probe");
-        const normalize = normalizeWorkspaceOrigin as (
-          raw?: string | null,
-        ) => string | null;
-        const fallback = CUBECLOUD_AGENT_DEFAULT_URL as string;
-        const base =
-          normalize(typeof args[0] === "string" ? args[0] : null) ?? fallback;
+        const base = actionOrigin(args[0]);
         // The credential the console already holds must ride along, or an
         // auth-enabled workspace rejects the promote before it can answer 409.
         const client = await importMain("./workspace-client");
@@ -1429,15 +1764,44 @@ function manualHandler(
   }
 }
 
-// Lazy singletons (mirrors of the index.ts closures).
-let chatAbort: (() => void) | null = null;
+const chatAborts = new Map<string, () => void>();
+
+interface ChatBridgeHermes {
+  sendMessage: (...a: unknown[]) => Promise<{
+    abort: () => void;
+    promise: Promise<{ response: string; sessionId?: string }>;
+  }>;
+  isRemoteMode: () => boolean;
+  isGatewayRunning: () => boolean;
+  startGateway: (p?: string) => unknown;
+}
+
+export interface GenericBridgeDependencies {
+  loadHermes?: () => Promise<ChatBridgeHermes>;
+}
+
+function requireConsoleClientId(
+  context?: ConsoleCapabilityContext,
+): string {
+  if (!context?.clientId) {
+    throw new TypeError("console client context required");
+  }
+  return context.clientId;
+}
 
 /** send-message: the desktop's chat stream. Streams chunks to the
  *  chat-chunk / chat-reasoning-chunk / chat-tool-progress / chat-usage
  *  SSE channels and resolves with the full response (the invoke return
  *  value the renderer awaits). */
-function chatSendHandler(pushSinks: PushSinks) {
-  return async (args: unknown[]) => {
+function chatSendHandler(
+  pushSinks: PushSinks,
+  dependencies: GenericBridgeDependencies,
+) {
+  return async (
+    args: unknown[],
+    context?: ConsoleCapabilityContext,
+  ) => {
+    const clientId = requireConsoleClientId(context);
     const message = String(args[0] ?? "");
     const profile = typeof args[1] === "string" ? args[1] : undefined;
     const resumeSessionId =
@@ -1446,36 +1810,43 @@ function chatSendHandler(pushSinks: PushSinks) {
     const attachments = Array.isArray(args[4]) ? args[4] : undefined;
     const contextFolder =
       typeof args[5] === "string" ? args[5] : undefined;
-    const hermes = (await importMain("./hermes")) as {
-      sendMessage: (...a: unknown[]) => Promise<{
-        abort: () => void;
-        promise: Promise<{ response: string; sessionId?: string }>;
-      }>;
-      isRemoteMode: () => boolean;
-      isGatewayRunning: () => boolean;
-      startGateway: (p?: string) => unknown;
-    };
+    const hermes = dependencies.loadHermes
+      ? await dependencies.loadHermes()
+      : ((await importMain("./hermes")) as unknown as ChatBridgeHermes);
     if (!hermes.isRemoteMode() && !hermes.isGatewayRunning()) {
       hermes.startGateway(profile);
     }
-    let fullResponse = "";
     const handle = await hermes.sendMessage(
       message,
       {
         onChunk: (chunk: string) => {
-          fullResponse += chunk;
-          emitKernelEvent(pushSinks, "chat-chunk", chunk);
+          emitKernelEvent(pushSinks, "chat-chunk", chunk, clientId);
         },
         onReasoningChunk: (chunk: string) =>
-          emitKernelEvent(pushSinks, "chat-reasoning-chunk", chunk),
+          emitKernelEvent(
+            pushSinks,
+            "chat-reasoning-chunk",
+            chunk,
+            clientId,
+          ),
         onDone: (sessionId: string) =>
-          emitKernelEvent(pushSinks, "chat-done", sessionId || ""),
+          emitKernelEvent(
+            pushSinks,
+            "chat-done",
+            sessionId || "",
+            clientId,
+          ),
         onError: (error: string) =>
-          emitKernelEvent(pushSinks, "chat-error", error),
+          emitKernelEvent(pushSinks, "chat-error", error, clientId),
         onToolProgress: (tool: unknown) =>
-          emitKernelEvent(pushSinks, "chat-tool-progress", tool),
+          emitKernelEvent(
+            pushSinks,
+            "chat-tool-progress",
+            tool,
+            clientId,
+          ),
         onUsage: (usage: unknown) =>
-          emitKernelEvent(pushSinks, "chat-usage", usage),
+          emitKernelEvent(pushSinks, "chat-usage", usage, clientId),
       },
       profile,
       resumeSessionId,
@@ -1483,8 +1854,15 @@ function chatSendHandler(pushSinks: PushSinks) {
       attachments,
       contextFolder,
     );
-    chatAbort = handle.abort;
-    return handle.promise;
+    const abort = handle.abort;
+    chatAborts.set(clientId, abort);
+    try {
+      return await handle.promise;
+    } finally {
+      if (chatAborts.get(clientId) === abort) {
+        chatAborts.delete(clientId);
+      }
+    }
   };
 }
 
@@ -1706,4 +2084,22 @@ function approvalHandlers(channel: string) {
         return null;
     }
   };
+}
+
+function rendererConversionFailure(
+  permanent?: boolean,
+): DocumentConverterOutcome {
+  return {
+    success: false,
+    error: "File conversion failed.",
+    ...(permanent === undefined ? {} : { permanent }),
+  };
+}
+
+function sanitizeRendererConversionOutcome(
+  outcome: DocumentConverterOutcome,
+): DocumentConverterOutcome {
+  return outcome.success
+    ? outcome
+    : rendererConversionFailure(outcome.permanent);
 }

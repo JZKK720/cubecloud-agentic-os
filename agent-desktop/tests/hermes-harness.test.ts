@@ -5,6 +5,7 @@
 // This test verifies the adapter correctly translates between the two.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { HarnessTurnDelta } from "@cubecloud/platform-core";
 
 // Mock hermes.ts — we only need sendMessage and ensureInitialized
 vi.mock("../src/main/hermes", () => ({
@@ -210,5 +211,55 @@ describe("HermesHarness", () => {
     // Should have a done delta with no sessionId (error case)
     const doneDelta = deltas.find((d) => d.type === "done");
     expect(doneDelta).toBeDefined();
+  });
+
+  it("aborts the active ChatHandle when the requesting turn is cancelled", async () => {
+    const abort = vi.fn();
+    mockSendMessage.mockReturnValue({
+      abort,
+    } as ReturnType<typeof sendMessage>);
+
+    const controller = new AbortController();
+    const iterator = createHermesHarness().turns.runTurn({
+      sessionId: "test-abort",
+      message: "hi",
+      signal: controller.signal,
+    })[Symbol.asyncIterator]();
+    const next = iterator.next();
+    await Promise.resolve();
+    controller.abort();
+
+    const outcome = await Promise.race([
+      next,
+      new Promise<"timed-out">((resolve) =>
+        setTimeout(() => resolve("timed-out"), 25),
+      ),
+    ]);
+
+    expect(outcome).not.toBe("timed-out");
+    expect(abort).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a turn when the request is already aborted", async () => {
+    mockSendMessage.mockImplementation((_message, callbacks) => {
+      callbacks.onDone("should-not-run");
+      return Promise.resolve({ abort: vi.fn() });
+    });
+    const controller = new AbortController();
+    controller.abort();
+
+    const deltas: HarnessTurnDelta[] = [];
+    for await (const delta of createHermesHarness().turns.runTurn({
+      sessionId: "pre-aborted",
+      message: "hi",
+      signal: controller.signal,
+    })) {
+      deltas.push(delta);
+    }
+
+    expect(mockSendMessage).not.toHaveBeenCalled();
+    expect(deltas).toEqual([
+      { type: "done", sessionId: "pre-aborted" },
+    ]);
   });
 });

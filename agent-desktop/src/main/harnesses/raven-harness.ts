@@ -150,6 +150,12 @@ export function createRavenHarness(): Harness {
         () => controller.abort(),
         RAVEN_CHAT_TIMEOUT_MS,
       );
+      const relayAbort = (): void => controller.abort();
+      if (input.signal?.aborted) {
+        controller.abort();
+      } else {
+        input.signal?.addEventListener("abort", relayAbort, { once: true });
+      }
       const messages: Array<{ role: string; content: string }> = [];
       if (input.history && input.history.length > 0) {
         for (const msg of input.history) {
@@ -183,8 +189,13 @@ export function createRavenHarness(): Harness {
         if (!response.ok || !response.body) {
           throw new Error(`raven gateway HTTP ${response.status}`);
         }
-      } catch (err) {
+      } catch {
         clearTimeout(timer);
+        input.signal?.removeEventListener("abort", relayAbort);
+        if (input.signal?.aborted) {
+          yield { type: "done", sessionId: input.sessionId };
+          return;
+        }
         // Mirror the Hermes adapter: surface the failure as an `error`
         // delta then `done`, instead of ending the turn silently.
         //
@@ -237,6 +248,7 @@ export function createRavenHarness(): Harness {
         /* stream error — fall through to done (fail-open adapter) */
       } finally {
         clearTimeout(timer);
+        input.signal?.removeEventListener("abort", relayAbort);
         reader.releaseLock?.();
       }
       yield { type: "done", sessionId: settled ? input.sessionId : undefined };

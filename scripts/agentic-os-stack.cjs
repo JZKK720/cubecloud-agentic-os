@@ -71,6 +71,16 @@ const HTTP_REQUEST_TIMEOUT_MS = 5_000;
 const DOCKER_READINESS_TIMEOUT_MS = 10_000;
 const FOUNDRY_PROBE_TIMEOUT_MS = 10_000;
 const DOCKER_COMMAND_TIMEOUT_MS = 120_000;
+const FULL_POD_SERVICES = [
+  "pod",
+  "foundry",
+  "ontology-agent",
+  "storage",
+  "mysql",
+  "helix",
+  "console-backend",
+];
+const FULL_POD_CONSUMERS = FULL_POD_SERVICES.slice(1);
 // Foundry health checks allow 60 retries at 5-second intervals.
 const COMPOSE_WAIT_TIMEOUT_SECONDS = 300;
 // A first run may still need to pull several large images after Compose starts
@@ -270,6 +280,74 @@ function composeArgs(project, action, extra = []) {
   }
   args.push(action, ...extra);
   return args;
+}
+
+function planStartMode(mode, { noBuild = false } = {}) {
+  const resolvedMode = resolveMode(mode);
+  if (typeof noBuild !== "boolean") {
+    throw new Error("Compose noBuild plan option must be a boolean");
+  }
+  const baseUpArgs = [
+    "-d",
+    "--wait",
+    "--wait-timeout",
+    String(COMPOSE_WAIT_TIMEOUT_SECONDS),
+  ];
+  if (noBuild) baseUpArgs.push("--no-build");
+  const commands = [composeArgs(resolvedMode, "up", baseUpArgs)];
+  if (resolvedMode === "full") {
+    const recreateArgs = [
+      "-d",
+      "--no-deps",
+      "--force-recreate",
+      ...(noBuild ? ["--no-build"] : []),
+      ...FULL_POD_SERVICES,
+    ];
+    commands.push(composeArgs(resolvedMode, "up", recreateArgs));
+  }
+  return commands;
+}
+
+function containerReference(record) {
+  for (const key of ["ID", "Id", "id", "Name", "name"]) {
+    const value = record?.[key];
+    if (typeof value === "string" && value.trim() !== "") {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+function sameContainerId(left, right) {
+  if (left === right) return true;
+  if (left.length < 12 || right.length < 12) return false;
+  return left.startsWith(right) || right.startsWith(left);
+}
+
+function assertFullPodNetworkInspection(inspections) {
+  const pod = inspections?.pod;
+  const podId = typeof pod?.Id === "string" ? pod.Id.trim() : "";
+  if (podId === "") {
+    throw new Error("full stack pod network mismatch: pod container ID missing");
+  }
+  const expectedNetworkMode = `container:${podId}`;
+
+  for (const service of FULL_POD_CONSUMERS) {
+    const inspection = inspections?.[service];
+    if (!inspection) {
+      throw new Error(
+        `full stack pod network mismatch: ${service} container inspection missing`,
+      );
+    }
+    const networkMode = inspection.HostConfig?.NetworkMode;
+    if (networkMode !== expectedNetworkMode) {
+      throw new Error(
+        `full stack pod network mismatch: ${service} ` +
+          `HostConfig.NetworkMode ${String(networkMode)} does not equal ` +
+          expectedNetworkMode,
+      );
+    }
+  }
 }
 
 function dockerRun(
@@ -671,19 +749,83 @@ function createOperator({
       timeoutMs: COMPOSE_PROCESS_TIMEOUT_MS,
     };
     if (env !== undefined) runOptions.env = env;
-    const upArgs = [
-      "-d",
-      "--wait",
-      "--wait-timeout",
-      String(COMPOSE_WAIT_TIMEOUT_SECONDS),
-    ];
-    if (operatorEnv.CUBECLOUD_STACK_LOCAL_DEPLOY === "1") {
-      upArgs.push("--no-build");
+    const commands = planStartMode(resolvedMode, {
+      noBuild: operatorEnv.CUBECLOUD_STACK_LOCAL_DEPLOY === "1",
+    });
+    for (const argv of commands) {
+      runChecked(argv, runOptions);
     }
-    runChecked(
-      composeArgs(resolvedMode, "up", upArgs),
-      runOptions,
+    if (resolvedMode === "full") {
+      assertFullPodNetwork();
+    }
+  }
+
+  function assertFullPodNetwork() {
+    const listed = runChecked(
+      composeArgs("full", "ps", [
+        "--all",
+        "--format",
+        "json",
+        ...FULL_POD_SERVICES,
+      ]),
+      {
+        capture: true,
+        label: "Docker Compose full pod service listing",
+        timeoutMs: DOCKER_READINESS_TIMEOUT_MS,
+      },
     );
+    const records = parseComposeRecords(listed.stdout);
+    const references = [];
+    for (const service of FULL_POD_SERVICES) {
+      const matches = records.filter(
+        (record) => (record.Service ?? record.service) === service,
+      );
+      if (matches.length !== 1) {
+        throw new Error(
+          `full stack pod network mismatch: expected one ${service} container, ` +
+            `found ${matches.length}`,
+        );
+      }
+      const reference = containerReference(matches[0]);
+      if (!reference) {
+        throw new Error(
+          `full stack pod network mismatch: ${service} container ID missing`,
+        );
+      }
+      references.push(reference);
+    }
+
+    const inspected = runChecked(
+      ["inspect", "--type", "container", ...references],
+      {
+        capture: true,
+        label: "Docker full pod network inspection",
+        timeoutMs: DOCKER_READINESS_TIMEOUT_MS,
+      },
+    );
+    const inspectionRecords = parseComposeRecords(
+      inspected.stdout,
+      "container",
+    );
+    if (inspectionRecords.length !== FULL_POD_SERVICES.length) {
+      throw new Error(
+        "full stack pod network mismatch: Docker returned an unexpected " +
+          `container inspection count ${inspectionRecords.length}`,
+      );
+    }
+    const inspections = {};
+    for (const [index, service] of FULL_POD_SERVICES.entries()) {
+      const inspection = inspectionRecords[index];
+      const inspectionId = containerReference(inspection);
+      if (!inspectionId || !sameContainerId(inspectionId, references[index])) {
+        throw new Error(
+          `full stack pod network mismatch: ${service} inspection does not ` +
+            "match its Compose container",
+        );
+      }
+      inspections[service] = inspection;
+    }
+    assertFullPodNetworkInspection(inspections);
   }
 
   async function waitForHttp(url, timeoutMs, headers) {
@@ -1111,6 +1253,7 @@ function createOperator({
     downProject,
     startStoppedProject,
     startMode,
+    assertFullPodNetwork,
     waitForHttp,
     waitForServices,
     assertFoundryInsideConsole,
@@ -1141,6 +1284,7 @@ module.exports = {
   CANONICAL_FOUNDRY_VOLUMES,
   LEGACY_FULL_APP_VOLUMES,
   FOUNDRY_PROBE_SCRIPT,
+  FULL_POD_SERVICES,
   READINESS_TIMEOUT_MS,
   DOCKER_COMMAND_TIMEOUT_MS,
   COMPOSE_WAIT_TIMEOUT_SECONDS,
@@ -1148,7 +1292,9 @@ module.exports = {
   MODES,
   planVolumes,
   planSwitch,
+  planStartMode,
   composeArgs,
+  assertFullPodNetworkInspection,
   dockerRun,
   parseComposeRecords,
   parsePublishedLoopbackPort,

@@ -331,8 +331,26 @@ export function createDeepSeekHarness(
       const queue: HarnessTurnDelta[] = [];
       let finished = false;
       let wake: (() => void) | null = null;
+      let cancelled = false;
       /** Set when the runtime reports a provider failure. */
       let failure: { message: string; code?: string } | null = null;
+      const cancel = (): void => {
+        if (cancelled) return;
+        cancelled = true;
+        client.kill();
+        const fn = wake;
+        wake = null;
+        fn?.();
+      };
+      if (input.signal?.aborted) {
+        cancel();
+      } else {
+        input.signal?.addEventListener("abort", cancel, { once: true });
+      }
+      if (cancelled) {
+        yield { type: "done", sessionId: input.sessionId };
+        return;
+      }
 
       const push = (delta: HarnessTurnDelta): void => {
         queue.push(delta);
@@ -415,7 +433,7 @@ export function createDeepSeekHarness(
 
         const deadline = Date.now() + TURN_IDLE_TIMEOUT_MS;
 
-        while (!finished) {
+        while (!finished && !cancelled) {
           // Drain everything currently queued.
           while (queue.length > 0) {
             yield queue.shift()!;
@@ -447,14 +465,17 @@ export function createDeepSeekHarness(
         while (queue.length > 0) {
           yield queue.shift()!;
         }
-        yield {
-          type: "error",
-          message: err instanceof Error ? err.message : String(err),
-          code: "DSH_TRANSPORT",
-        };
+        if (!cancelled) {
+          yield {
+            type: "error",
+            message: err instanceof Error ? err.message : String(err),
+            code: "DSH_TRANSPORT",
+          };
+        }
         yield { type: "done", sessionId: undefined };
         return;
       } finally {
+        input.signal?.removeEventListener("abort", cancel);
         unlisten?.();
         await client.dispose().catch(() => {
           /* best effort */

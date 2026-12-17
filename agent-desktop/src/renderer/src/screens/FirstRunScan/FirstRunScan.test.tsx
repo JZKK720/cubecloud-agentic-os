@@ -25,10 +25,18 @@ function makeProbe(
 ): ProbeResult {
   return {
     reachable: true,
+    transportUnreachable: false,
     baseUrl: "http://127.0.0.1:6767",
     health: { status: "ok", body: { status: "ok" } },
+    healthRefusal: null,
+    healthStatus: 200,
     info: { name: "cubecloud-agent", version: "0.4.0" },
     stack: null,
+    manifest: null,
+    manifestRefused: false,
+    manifestRefusal: null,
+    manifestStatus: null,
+    contractDrift: "none",
     error: null,
     scannedAt: new Date().toISOString(),
     ...overrides,

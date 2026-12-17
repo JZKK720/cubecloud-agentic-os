@@ -9,7 +9,7 @@
 // Usage (requires a running kernel — compose.console.yaml or local node):
 //   node console-backend/bench-kernel.cjs
 //   KERNEL_URL=http://127.0.0.1:6770 node console-backend/bench-kernel.cjs
-//   CONSOLE_KERNEL_TOKEN=<token> node console-backend/bench-kernel.cjs
+//   CONSOLE_KERNEL_BOOTSTRAP_TOKEN=<token> node console-backend/bench-kernel.cjs
 //
 // Reports p50/p95/max per route and flags any route whose p95 approaches its
 // declared client budget. Exit 0 = all within budget, 1 = a route is at risk.
@@ -17,8 +17,9 @@ const { request } = require("http");
 const { performance } = require("perf_hooks");
 
 const BASE = (process.env.KERNEL_URL || "http://127.0.0.1:6770").replace(/\/+$/, "");
-const TOKEN = process.env.CONSOLE_KERNEL_TOKEN || null;
+const TOKEN = process.env.CONSOLE_KERNEL_BOOTSTRAP_TOKEN || null;
 const ITERATIONS = Number(process.env.BENCH_ITERATIONS || 20);
+let SESSION = null;
 
 /** Routes under test, with the client budget each one must fit inside.
  *  Budgets mirror the real callers (see src/shared/workspace-probe-timing.ts). */
@@ -67,7 +68,16 @@ function once(route) {
         path: url.pathname + url.search,
         headers: {
           "content-type": "application/json",
-          ...(TOKEN && !route.omitToken ? { "x-console-token": TOKEN } : {}),
+          ...(route.path.startsWith("/api/console/")
+            ? { "x-console-client-id": "console-benchmark" }
+            : {}),
+          ...(SESSION && !route.omitToken
+            ? {
+                origin: BASE,
+                "sec-fetch-site": "same-origin",
+                "x-console-session": SESSION,
+              }
+            : {}),
         },
       },
       (res) => {
@@ -92,11 +102,33 @@ const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor((p / 10
 (async () => {
   // Discover the token from /shim.js? No — the token is never in the shim
   // (by design). A tokenless kernel needs none; a token-gated one needs
-  // CONSOLE_KERNEL_TOKEN. Probe once to report which mode we are in.
+  // CONSOLE_KERNEL_BOOTSTRAP_TOKEN. Probe once to report which mode we are in.
   const probe = await once({ path: "/health", method: "GET", budgetMs: 1_000 });
   if (probe.status === 0) {
     console.error(`kernel unreachable at ${BASE} — start it first`);
     process.exit(1);
+  }
+  if (TOKEN) {
+    const bootstrap = await fetch(`${BASE}/api/console/bootstrap`, {
+      method: "POST",
+      headers: {
+        origin: BASE,
+        "sec-fetch-site": "same-origin",
+        "x-console-token": TOKEN,
+      },
+      credentials: "omit",
+      cache: "no-store",
+    });
+    const body = await bootstrap.json().catch(() => null);
+    if (
+      bootstrap.status !== 200 ||
+      bootstrap.headers.get("set-cookie") ||
+      typeof body?.sessionToken !== "string"
+    ) {
+      console.error(`Console session bootstrap failed: HTTP ${bootstrap.status}`);
+      process.exit(1);
+    }
+    SESSION = body.sessionToken;
   }
   const gated = await (async () => {
     // Detect gating by probing WITHOUT the token: with one supplied, a 200
@@ -111,11 +143,11 @@ const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor((p / 10
     return r.status === 401;
   })();
   console.log(`kernel      : ${BASE}`);
-  console.log(`token gate  : ${gated ? (TOKEN ? "on (token supplied)" : "ON — pass CONSOLE_KERNEL_TOKEN") : "off"}`);
+  console.log(`token gate  : ${gated ? (TOKEN ? "on (token supplied)" : "ON — pass CONSOLE_KERNEL_BOOTSTRAP_TOKEN") : "off"}`);
   console.log(`iterations  : ${ITERATIONS} per route\n`);
   if (gated && !TOKEN) {
     console.error("Refusing to benchmark: the kernel is token-gated and no");
-    console.error("CONSOLE_KERNEL_TOKEN was supplied, so every route would 401.");
+    console.error("CONSOLE_KERNEL_BOOTSTRAP_TOKEN was not supplied, so every route would 401.");
     process.exit(1);
   }
 

@@ -20,6 +20,7 @@ import {
 } from "../src/main/dsh-provider-config";
 import { probeLocalLlm, findFirstReachableLocalLlm } from "../src/main/local-llm-probe";
 import {
+  DshJsonRpcClient,
   dshEventToFailure,
   dshEventToReasoning,
   dshEventToText,
@@ -110,6 +111,28 @@ describe("createDeepSeekHarness", () => {
     // so this test fails if the client regresses.
     const harness = fixtureHarness();
     expect(harness.profile.transport).toBe("stdio");
+  });
+
+  it("kills the child when the requesting turn is already cancelled", async () => {
+    const kill = vi
+      .spyOn(DshJsonRpcClient.prototype, "kill")
+      .mockImplementation(() => {});
+    const controller = new AbortController();
+    controller.abort();
+
+    const deltas = await collect(
+      fixtureHarness().turns.runTurn({
+        sessionId: "cancelled-before-start",
+        message: "hello",
+        signal: controller.signal,
+      }),
+    );
+
+    expect(kill).toHaveBeenCalledTimes(1);
+    expect(deltas.at(-1)).toEqual({
+      type: "done",
+      sessionId: "cancelled-before-start",
+    });
   });
 
   it("streams a turn from the fixture runtime over stdio", async () => {

@@ -43,6 +43,8 @@
     "url": "https://opencollective.com/JZKK720"
   },
   "scripts": {
+    "contract:workspace:generate": "node scripts/generate-workspace-contract.mjs",
+    "contract:workspace:check": "node scripts/generate-workspace-contract.mjs --check",
     "format": "prettier --write .",
     "lint": "eslint --cache .",
     "test": "vitest run",

@@ -16,14 +16,17 @@
 - Full suite must report `Test Files > 0` and `Tests > 0`; `passWithNoTests: true` makes a green exit prove nothing.
 - Version is declared in exactly two manifests: root `package.json` and `agent-desktop/package.json`.
 - Never `docker compose down -v`; volumes carry Foundry secrets, MySQL and workspace state.
-- `/api/*` needs `x-console-token` (or the SameSite cookie). Console capability bodies are JSON **arrays**.
+- `/api/*` needs the short-lived `x-console-session` returned by a
+  same-origin `POST /api/console/bootstrap`; `x-console-token` is
+  bootstrap-only and cookies never authenticate. Console capability bodies
+  are JSON **arrays**.
 
 ## Review Focus
 
 - **`git clean` / branch switch before the commit lands.** The work lived only in the working tree for an hour. Now committed as `f3451c7`; a push is the only durable state.
 - **A `:edge` deploy is not a pin.** `:edge` moves on every `main` push, so a later merge can silently change a "verified" host. Release tags exist to stop that.
 - **Unvalidated args reach every handler.** A non-array JSON body makes `cap.handler(args)` throw inside the handler's own spread (`args[0]` on `{...}`), surfacing as a 500 that looks like a code defect.
-- **Per-boot kernel token.** Unset `CONSOLE_KERNEL_TOKEN` means the token rotates on every recreate, so any script holding one breaks silently after a restart.
+- **Per-boot kernel token.** Unset `CONSOLE_KERNEL_BOOTSTRAP_TOKEN` means the token rotates on every recreate, so any script holding one breaks silently after a restart.
 - **Local build vs registry image.** `deploy-console.cjs` builds locally and verifies the served bundle hash; it cannot tell you whether the *published* image is correct. Only a pull can.
 
 ---
@@ -141,19 +144,27 @@ docker exec cubecloud-stack-console-backend-1 \
 Expected: `0`.
 
 ```bash
-TOK=$(docker exec cubecloud-stack-console-backend-1 printenv CONSOLE_KERNEL_TOKEN)
+TOK=$(docker exec cubecloud-stack-console-backend-1 cat /tmp/cubecloud-console/6770/operator-token)
+SESSION=$(curl -sS -X POST http://127.0.0.1:6770/api/console/bootstrap \
+  -H "x-console-token: $TOK" \
+  -H 'origin: http://127.0.0.1:6770' \
+  -H 'sec-fetch-site: same-origin' |
+  node -e 'let d=""; process.stdin.on("data", c => d += c); process.stdin.on("end", () => process.stdout.write(JSON.parse(d).sessionToken))')
 curl -s -X POST http://127.0.0.1:6770/api/console/workspaceConsoleUrl \
-  -H "x-console-token: $TOK" -H 'content-type: application/json' -d '[ ]'
+  -H "x-console-session: $SESSION" \
+  -H 'origin: http://127.0.0.1:6770' \
+  -H 'sec-fetch-site: same-origin' \
+  -H 'content-type: application/json' -d '[ ]'
 ```
 
 Expected: `"http://host.docker.internal:6767"` — not `null`.
 
 - [ ] **Step 4: Optional — make the token stable for scripted use**
 
-Unset `CONSOLE_KERNEL_TOKEN` rotates per boot. To drive the kernel from scripts across restarts, set it in `.env`:
+Unset `CONSOLE_KERNEL_BOOTSTRAP_TOKEN` rotates per boot. To drive the kernel from scripts across restarts, set it in `.env`:
 
 ```
-CONSOLE_KERNEL_TOKEN=<32+ char random hex>
+CONSOLE_KERNEL_BOOTSTRAP_TOKEN=<32+ char random hex>
 ```
 
 Then recreate. Do not commit `.env`.

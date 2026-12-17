@@ -2153,6 +2153,7 @@ async function trySendViaHarness(
               sessionId,
               message,
               history,
+              signal: stop.signal,
             },
           },
         );

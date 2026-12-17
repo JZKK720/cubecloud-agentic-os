@@ -32,7 +32,7 @@ import BrandWordmark from "../../components/common/BrandWordmark";
 import { useI18n } from "../../components/useI18n";
 import {
   WORKSPACE_MANUAL_PROBE_TIMEOUT_MS,
-  WORKSPACE_PROBE_CLIENT_TIMEOUT_MS,
+  WORKSPACE_PROBE_TOTAL_TIMEOUT_MS,
 } from "../../../../shared/workspace-probe-timing";
 
 type Phase = "scanning" | "found" | "not-found" | "connected";
@@ -51,7 +51,7 @@ const DOCKER_QUICKSTART_CMD =
 
 /** Per-probe timeout for the scan phase (doc §7: the not-found screen
  *  must always be reachable, so every probe is bounded). */
-const SCAN_TIMEOUT_MS = WORKSPACE_PROBE_CLIENT_TIMEOUT_MS;
+const SCAN_TIMEOUT_MS = WORKSPACE_PROBE_TOTAL_TIMEOUT_MS;
 
 /** Session-list page size for the found-card count. The card shows the
  *  live first page as an activity indicator, not an audit total. */

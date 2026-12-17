@@ -97,8 +97,7 @@ services:
     restart: unless-stopped
 
   # Owns the shared namespace. Every other Foundry service joins it, and so
-  # does the console below. Only two host ports exist in the whole project:
-  # the site (3900) and Foundry's S3 store (8333).
+  # does the console below. Host ports remain loopback-only.
   pod:
     image: registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a
     ports:
@@ -108,6 +107,9 @@ services:
       # its port has to be published here — a service that borrows a netns
       # cannot publish ports of its own. 6770 is the kernel's own default.
       - "127.0.0.1:${CONSOLE_PORT:-6770}:6770"
+      # The read-only Helix MCP broker shares the console process but keeps a
+      # separate, loopback-only host publication for runner registration.
+      - "127.0.0.1:${FOUNDRY_MCP_HOST_PORT:-6786}:6785"
     extra_hosts:
       - "host.docker.internal:host-gateway"
       # Containers that borrow this netns get no DNS entry of their own
@@ -269,13 +271,23 @@ services:
     environment:
       CONSOLE_KERNEL_PORT: "6770"
       CONSOLE_KERNEL_HOST: "0.0.0.0"
-      # Unset = a per-boot random token (the secure default, and what the
-      # browser shell uses via its SameSite cookie). Set it for a single-user
-      # local stack you also want to drive from scripts.
+      # Unset = a per-boot random operator token. The active value is stored
+      # at /tmp/cubecloud-console/6770/operator-token (0600), outside the
+      # mounted Hermes profile and never in anonymous HTML. Retrieve it with:
+      # docker compose -p cubecloud-stack -f compose.stack.yaml exec -T console-backend cat /tmp/cubecloud-console/6770/operator-token
+      # Submit it on /sign-in or in x-console-token at bootstrap. Kernel,
+      # AG-UI, and SSE calls then use the returned x-console-session.
+      # Set CONSOLE_KERNEL_BOOTSTRAP_TOKEN for trusted automation that needs
+      # a stable explicit value. CONSOLE_KERNEL_TOKEN is deprecated/ignored.
       # Optional hard expiry for the operator token. ISO-8601, e.g. 2026-12-19T00:00:00Z.
       # Past that instant the kernel refuses the token (401). Unset = no expiry.
-      CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
+      CONSOLE_KERNEL_BOOTSTRAP_TOKEN: ${CONSOLE_KERNEL_BOOTSTRAP_TOKEN:-}
+      CONSOLE_KERNEL_TOKEN_FILE: ${CONSOLE_KERNEL_TOKEN_FILE:-}
       CONSOLE_KERNEL_TOKEN_EXPIRES_AT: ${CONSOLE_KERNEL_TOKEN_EXPIRES_AT:-}
+      FOUNDRY_MCP_HOST: ${FOUNDRY_MCP_HOST:-0.0.0.0}
+      FOUNDRY_MCP_PORT: "6785"
+      FOUNDRY_MCP_HOST_PORT: "${FOUNDRY_MCP_HOST_PORT:-6786}"
+      FOUNDRY_MCP_ADVERTISED_HOST: ${FOUNDRY_MCP_ADVERTISED_HOST:-host.docker.internal}
       # Exact external browser origin, using the host port published by pod.
       CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}
       # Loopback inside the shared netns — the port the pod used to publish.
@@ -286,6 +298,9 @@ services:
       # as the site's group so it may read the file.
       FOUNDRY_TOKEN_FILE: /secrets-foundry/site-token
       CUBECLOUD_AGENT_URL: ${CONSOLE_WORKSPACE_URL:-http://host.docker.internal:6767}
+      # Must match CUBECLOUD_DEVICE_CLIENT_SECRET on the attached workspace
+      # when its device-grant client gate is enabled.
+      CUBECLOUD_DEVICE_CLIENT_SECRET: ${CUBECLOUD_DEVICE_CLIENT_SECRET:-}
       CONSOLE_RUNTIME_BASE_URL: ${CONSOLE_RUNTIME_BASE_URL:-http://host.docker.internal:8642}
       # Speak through the cubecloud-agent server's OpenAI-compatible
       # /v1/audio/speech, which fronts the suite's own Qwen3-TTS container.
@@ -311,14 +326,15 @@ services:
       # CONSOLE_HERMES_HOME points at a real profile directory to adopt it.
       # Left unset this falls back to the `console-data` named volume, which is
       # created from the image's /data/hermes (uid 1000, so it is writable).
-      # Adopting a host directory requires its uid to match the container's
-      # `user:` below, or every config write fails with EACCES.
+      # For an adopted bind mount, set CONSOLE_UID to its owner and retain
+      # CONSOLE_GID=1000 for the Foundry site-token group, or writes/read access
+      # fail with EACCES.
       - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
       # The worktree browser reads this; without the mount every read of the
       # coding workspace resolves to a path that does not exist.
       - ${CONSOLE_WORKSPACE_DIR:-./}:/work:ro
       - secrets:/secrets-foundry:ro
-    user: "1000:1000"
+    user: "${CONSOLE_UID:-1000}:${CONSOLE_GID:-1000}"
     depends_on:
       <<: *secrets-first
       foundry: { condition: service_healthy }

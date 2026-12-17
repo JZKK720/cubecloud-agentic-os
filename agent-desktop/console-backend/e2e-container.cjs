@@ -12,8 +12,8 @@
 // compose.console.yaml up -d` locally.
 //
 // Usage:
-//   CONSOLE_KERNEL_TOKEN=<token> node console-backend/e2e-container.cjs
-//   CONSOLE_E2E_URL=http://127.0.0.1:6771 CONSOLE_KERNEL_TOKEN=<token> \
+//   CONSOLE_KERNEL_BOOTSTRAP_TOKEN=<token> node console-backend/e2e-container.cjs
+//   CONSOLE_E2E_URL=http://127.0.0.1:6771 CONSOLE_KERNEL_BOOTSTRAP_TOKEN=<token> \
 //     node console-backend/e2e-container.cjs
 //
 //   CONSOLE_E2E_EXPECT_TEXT=1  also require the turn to produce assistant
@@ -32,7 +32,7 @@ const BASE = (process.env.CONSOLE_E2E_URL || "http://127.0.0.1:6770").replace(
   /\/+$/,
   "",
 );
-const TOKEN = process.env.CONSOLE_KERNEL_TOKEN || "";
+const TOKEN = process.env.CONSOLE_KERNEL_BOOTSTRAP_TOKEN || "";
 const EXPECT_TEXT = process.env.CONSOLE_E2E_EXPECT_TEXT === "1";
 const TURN_TIMEOUT_MS = Number(process.env.CONSOLE_E2E_TURN_TIMEOUT_MS || 120_000);
 
@@ -139,28 +139,168 @@ async function main() {
     `${healthBody.routes?.length ?? 0} routes`,
   );
 
-  // ── 2. The shell is actually served ─────────────────────────────
-  const index = await getJson("/");
-  check("GET / serves the shell", index.status === 200, `status=${index.status}`);
+  // ── 2. Anonymous shell load redirects to /sign-in; bootstrap opens a
+  // short-lived browser session without a cookie. ────────────────────────
+  const loginResponse = await fetch(`${BASE}/`);
+  const loginBody = await loginResponse.text();
+  check(
+    "anonymous GET / contains the sign-in prelude",
+    loginResponse.status === 200 &&
+      loginBody.includes("/console-prelude.js") &&
+      loginBody.includes("/shim.js"),
+    `status=${loginResponse.status}`,
+  );
+  const preludeResponse = await fetch(`${BASE}/console-prelude.js`);
+  const preludeBody = await preludeResponse.text();
+  check(
+    "session prelude redirects without embedding a token",
+    preludeResponse.ok &&
+      preludeBody.includes('location.replace("/sign-in")') &&
+      (!TOKEN || !preludeBody.includes(TOKEN)),
+  );
+  check(
+    "anonymous GET / only clears the legacy console cookie",
+    loginResponse.headers.get("set-cookie") ===
+      "console_token=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/",
+    loginResponse.headers.get("set-cookie") || "missing deletion",
+  );
+  const signInResponse = await fetch(`${BASE}/sign-in`);
+  const signInBody = await signInResponse.text();
+  check(
+    "sign-in page does not contain the operator token",
+    signInResponse.ok &&
+      signInBody.includes('id="console-token"') &&
+      signInBody.includes('type="password"') &&
+      (!TOKEN || !signInBody.includes(TOKEN)),
+    TOKEN ? "token redacted" : "no token supplied",
+  );
+  check(
+    "sign-in page contains an accessible error state",
+    /role="alert"/i.test(signInBody) &&
+      /aria-live="polite"/i.test(signInBody),
+  );
+  check(
+    "sign-in page copy contains no em dash",
+    !signInBody.includes("\u2014"),
+  );
 
-  const shimRef = index.body.match(/src="([^"]*shim\.js)"/);
-  check("shell references /shim.js", shimRef !== null, shimRef?.[1]);
-
-  const assetRef = index.body.match(/src="(\.?\/assets\/[^"]+\.js)"/);
-  if (assetRef) {
-    const assetPath = assetRef[1].replace(/^\./, "");
-    const asset = await fetch(`${BASE}${assetPath}`);
-    // Measure the decoded body, not content-length: the kernel streams
-    // assets, so no content-length header is sent and the header-based
-    // size reads 0 for a perfectly valid response.
-    const bytes = (await asset.arrayBuffer()).byteLength;
+  let index = null;
+  let session = null;
+  let sessionHeaders = {};
+  if (TOKEN) {
+    const badBootstrap = await fetch(`${BASE}/api/console/bootstrap`, {
+      method: "POST",
+      headers: {
+        origin: BASE,
+        "sec-fetch-site": "same-origin",
+        "x-console-token": "not-the-token",
+      },
+    });
     check(
-      "the built renderer bundle is served",
-      asset.ok && bytes > 100_000,
-      `${assetPath} status=${asset.status} bytes=${bytes}`,
+      "bootstrap rejects a wrong token",
+      badBootstrap.status === 401 &&
+        !badBootstrap.headers.get("set-cookie"),
+      `status=${badBootstrap.status}`,
+    );
+
+    const bootstrap = await fetch(`${BASE}/api/console/bootstrap`, {
+      method: "POST",
+      headers: {
+        origin: BASE,
+        "sec-fetch-site": "same-origin",
+        "x-console-token": TOKEN,
+      },
+    });
+    check(
+      "bootstrap accepts the exact token",
+      bootstrap.status === 200,
+      `status=${bootstrap.status}`,
+    );
+    const bootstrapBody = await bootstrap.json().catch(() => null);
+    check(
+      "bootstrap returns a short-lived session without a cookie",
+      !bootstrap.headers.get("set-cookie") &&
+        typeof bootstrapBody?.sessionToken === "string" &&
+        bootstrapBody.sessionToken.length >= 32 &&
+        Number.isFinite(bootstrapBody?.expiresAt),
+      bootstrap.headers.get("set-cookie") ? "cookie present" : "cookie absent",
+    );
+    if (
+      bootstrap.status === 200 &&
+      typeof bootstrapBody?.sessionToken === "string"
+    ) {
+      session = bootstrapBody;
+      sessionHeaders = {
+        origin: BASE,
+        "sec-fetch-site": "same-origin",
+        "x-console-session": session.sessionToken,
+        "x-console-client-id": "e2e-client-a",
+      };
+      const app = await fetch(`${BASE}/`, {
+        credentials: "omit",
+        cache: "no-store",
+      });
+      index = { status: app.status, body: await app.text() };
+      const protectedRoute = await fetch(
+        `${BASE}/api/console/kernelHome`,
+        {
+          method: "POST",
+          headers: sessionHeaders,
+          body: "[]",
+        },
+      );
+      check(
+        "bootstrap session authenticates an API route",
+        protectedRoute.status === 200,
+        `status=${protectedRoute.status}`,
+      );
+      const cookieOnly = await fetch(`${BASE}/api/console/kernelHome`, {
+        method: "POST",
+        headers: {
+          cookie: "console_token=legacy-operator-cookie",
+          origin: BASE,
+          "sec-fetch-site": "same-origin",
+        },
+        body: "[]",
+      });
+      check(
+        "Cookie cannot authenticate an API route",
+        cookieOnly.status === 401,
+        `status=${cookieOnly.status}`,
+      );
+    }
+    check(
+      "GET / serves the shell after bootstrap",
+      index?.status === 200,
+      `status=${index?.status ?? "not requested"}`,
     );
   } else {
-    fail("the built renderer bundle is served", "no /assets/*.js in the shell");
+    skip(
+      "bootstrap and authenticated shell",
+      "pass CONSOLE_KERNEL_BOOTSTRAP_TOKEN retrieved out of band",
+    );
+  }
+
+  if (index) {
+    const shimRef = index.body.match(/src="([^"]*shim\.js)"/);
+    check("shell references /shim.js", shimRef !== null, shimRef?.[1]);
+
+    const assetRef = index.body.match(/src="(\.?\/assets\/[^"]+\.js)"/);
+    if (assetRef) {
+      const assetPath = assetRef[1].replace(/^\./, "");
+      const asset = await fetch(`${BASE}${assetPath}`);
+      // Measure the decoded body, not content-length: the kernel streams
+      // assets, so no content-length header is sent and the header-based
+      // size reads 0 for a perfectly valid response.
+      const bytes = (await asset.arrayBuffer()).byteLength;
+      check(
+        "the built renderer bundle is served",
+        asset.ok && bytes > 100_000,
+        `${assetPath} status=${asset.status} bytes=${bytes}`,
+      );
+    } else {
+      fail("the built renderer bundle is served", "no /assets/*.js in the shell");
+    }
   }
 
   const shim = await fetch(`${BASE}/shim.js`);
@@ -170,22 +310,30 @@ async function main() {
     shim.ok && shimBody.length > 1_000,
     `status=${shim.status} bytes=${shimBody.length}`,
   );
+  check(
+    "browser shim creates and forwards a console client id",
+    shimBody.includes("const consoleClientId = createConsoleClientId()") &&
+      shimBody.includes('"x-console-client-id"') &&
+      shimBody.includes("crypto.randomUUID()"),
+  );
 
   // ── Icon/manifest: the shell must reference and serve them ─────────
   // The browser shell previously shipped no favicon and no manifest at
   // all — /favicon.ico fell through the SPA fallback to text/html, so
   // the tab showed a broken icon and the container console was
   // indistinguishable from an unconfigured app.
-  check(
-    "shell links a favicon",
-    /<link[^>]+rel="icon"/i.test(index.body),
-    index.body.match(/<link[^>]+rel="icon"[^>]*>/i)?.[0] ?? "none",
-  );
-  check(
-    "shell links a web manifest",
-    /<link[^>]+rel="manifest"/i.test(index.body),
-    index.body.match(/<link[^>]+rel="manifest"[^>]*>/i)?.[0] ?? "none",
-  );
+  if (index) {
+    check(
+      "shell links a favicon",
+      /<link[^>]+rel="icon"/i.test(index.body),
+      index.body.match(/<link[^>]+rel="icon"[^>]*>/i)?.[0] ?? "none",
+    );
+    check(
+      "shell links a web manifest",
+      /<link[^>]+rel="manifest"/i.test(index.body),
+      index.body.match(/<link[^>]+rel="manifest"[^>]*>/i)?.[0] ?? "none",
+    );
+  }
   const icon = await fetch(`${BASE}/icon.png`);
   const iconBytes = (await icon.arrayBuffer()).byteLength;
   const iconMime = icon.headers.get("content-type") ?? "";
@@ -212,7 +360,7 @@ async function main() {
   if (TOKEN) {
     const sup = await fetch(`${BASE}/api/console/workspaceSupervisorStatus`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-console-token": TOKEN },
+      headers: { "content-type": "application/json", ...sessionHeaders },
       body: "[]",
     });
     const supBody = await sup.json().catch(() => null);
@@ -224,7 +372,7 @@ async function main() {
 
     const probeUrl = await fetch(`${BASE}/api/console/workspaceProbeUrl`, {
       method: "POST",
-      headers: { "x-console-token": TOKEN },
+      headers: sessionHeaders,
     });
     const probeValue = await probeUrl.json().catch(() => null);
     check(
@@ -235,7 +383,7 @@ async function main() {
 
     const home = await fetch(`${BASE}/api/console/kernelHome`, {
       method: "POST",
-      headers: { "x-console-token": TOKEN },
+      headers: sessionHeaders,
     });
     const homeBody = await home.json().catch(() => null);
     check(
@@ -258,7 +406,7 @@ async function main() {
       const args = name === "getConfig" ? ["network.proxy"] : [];
       const res = await fetch(`${BASE}/api/console/${name}`, {
         method: "POST",
-        headers: { "x-console-token": TOKEN, "content-type": "application/json" },
+        headers: { ...sessionHeaders, "content-type": "application/json" },
         body: JSON.stringify(args),
       });
       const value = await res.json().catch(() => "unparseable");
@@ -273,8 +421,24 @@ async function main() {
     const sseController = new AbortController();
     const sseTimer = setTimeout(() => sseController.abort(), 5_000);
     try {
+      const noClientHeaders = { ...sessionHeaders };
+      delete noClientHeaders["x-console-client-id"];
+      const missingClient = await fetch(
+        `${BASE}/api/events/install-progress`,
+        {
+          method: "POST",
+          headers: noClientHeaders,
+        },
+      );
+      check(
+        "SSE push transport requires a console client id",
+        missingClient.status === 400,
+        `status=${missingClient.status}`,
+      );
+
       const sse = await fetch(`${BASE}/api/events/install-progress`, {
-        headers: { "x-console-token": TOKEN },
+        method: "POST",
+        headers: sessionHeaders,
         signal: sseController.signal,
       });
       check(
@@ -282,7 +446,26 @@ async function main() {
         (sse.headers.get("content-type") || "").includes("text/event-stream"),
         sse.headers.get("content-type"),
       );
+      const secondClientSse = await fetch(
+        `${BASE}/api/events/install-progress`,
+        {
+          method: "POST",
+          headers: {
+            ...sessionHeaders,
+            "x-console-client-id": "e2e-client-b",
+          },
+          signal: sseController.signal,
+        },
+      );
+      check(
+        "SSE accepts two distinct browser client ids",
+        (secondClientSse.headers.get("content-type") || "").includes(
+          "text/event-stream",
+        ),
+        secondClientSse.headers.get("content-type"),
+      );
       await sse.body?.cancel();
+      await secondClientSse.body?.cancel();
     } catch (err) {
       // An abort means the stream stayed open, which is what SSE does.
       if (err?.name === "AbortError") {
@@ -307,9 +490,9 @@ async function main() {
   if (!TOKEN) {
     skip(
       "transport gate rejects a missing token",
-      "no CONSOLE_KERNEL_TOKEN supplied; kernel issues a per-boot cookie token",
+      "no CONSOLE_KERNEL_BOOTSTRAP_TOKEN supplied for comparison",
     );
-    skip("transport gate rejects a wrong token", "no token to compare against");
+    skip("transport gate rejects a wrong session", "no token to bootstrap with");
   } else {
     const noToken = await postTurn({}, turnPayload);
     check(
@@ -318,16 +501,24 @@ async function main() {
       `status=${noToken.status}`,
     );
     const badToken = await postTurn(
-      { "x-console-token": "not-the-token" },
+      {
+        origin: BASE,
+        "sec-fetch-site": "same-origin",
+        "x-console-session": "not-the-session",
+      },
       turnPayload,
     );
     check(
-      "transport gate rejects a wrong token",
+      "transport gate rejects a wrong session",
       badToken.status === 401,
       `status=${badToken.status}`,
     );
     const crossOrigin = await postTurn(
-      { "x-console-token": TOKEN, origin: "https://evil.example" },
+      {
+        ...sessionHeaders,
+        origin: "https://evil.example",
+        "sec-fetch-site": "cross-site",
+      },
       turnPayload,
     );
     check(
@@ -338,7 +529,15 @@ async function main() {
   }
 
   // ── 4. A real AG-UI run reaches a terminal event ────────────────
-  const headers = TOKEN ? { "x-console-token": TOKEN } : {};
+  if (!TOKEN) {
+    skip(
+      "AG-UI run completes",
+      "retrieve the operator token and set CONSOLE_KERNEL_BOOTSTRAP_TOKEN",
+    );
+    finish();
+    return;
+  }
+  const headers = session ? sessionHeaders : {};
   let turnRes;
   try {
     turnRes = await postTurn(headers, turnPayload);

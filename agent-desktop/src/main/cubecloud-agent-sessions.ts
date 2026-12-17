@@ -80,6 +80,7 @@ export interface WorkspaceAgentBundle {
   name: string;
   description: string | null;
   createdAt: number | null;
+  mcpServersEditable?: boolean | null;
 }
 
 export interface WorkspaceAgentListResult {
@@ -106,6 +107,7 @@ export interface WorkspaceInventoryReconciliation {
 }
 
 import { classifyWorkspaceResponse, type WorkspaceResponseClass } from "./workspace-client";
+import { workspaceOperationPath } from "../shared/workspace-contract.generated";
 
 function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
@@ -210,9 +212,10 @@ export async function listWorkspaceSessions(
   params.set("limit", String(options.limit ?? LIST_PAGE_SIZE));
   if (options.searchQuery) params.set("search_query", options.searchQuery);
   if (options.kind) params.set("kind", options.kind);
+  const path = workspaceOperationPath("listSessions");
   try {
     const { ok, status, body } = await fetchJson(
-      `${trimTrailingSlash(baseUrl)}/v1/sessions?${params.toString()}`,
+      `${trimTrailingSlash(baseUrl)}${path}?${params.toString()}`,
       authHeaders,
     );
     if (!ok || typeof body !== "object" || body === null) {
@@ -225,7 +228,7 @@ export async function listWorkspaceSessions(
         hasMore: false,
         status,
         reason: classifyWorkspaceResponse(ok ? 200 : status),
-        error: `HTTP ${status} from /v1/sessions`,
+        error: `HTTP ${status} from ${path}`,
       };
     }
     const data = (body as Record<string, unknown>).data;
@@ -256,9 +259,12 @@ export async function getWorkspaceSessionSnapshot(
   sessionId: string,
   authHeaders?: Record<string, string> | null,
 ): Promise<WorkspaceSessionSnapshot> {
+  const path = workspaceOperationPath("sessionSnapshot", {
+    session_id: sessionId,
+  });
   try {
     const { ok, status, body } = await fetchJson(
-      `${trimTrailingSlash(baseUrl)}/v1/sessions/${encodeURIComponent(sessionId)}?include_items=true`,
+      `${trimTrailingSlash(baseUrl)}${path}?include_items=true`,
       authHeaders,
     );
     if (!ok || typeof body !== "object" || body === null) {
@@ -267,7 +273,7 @@ export async function getWorkspaceSessionSnapshot(
         status: null,
         summary: null,
         items: [],
-        error: `HTTP ${status} from /v1/sessions/${sessionId}`,
+        error: `HTTP ${status} from ${path}`,
       };
     }
     const record = body as Record<string, unknown>;
@@ -301,9 +307,10 @@ export async function listWorkspaceAgents(
   limit = 100,
   authHeaders?: Record<string, string> | null,
 ): Promise<WorkspaceAgentListResult> {
+  const path = workspaceOperationPath("listAgents");
   try {
     const { ok, status, body } = await fetchJson(
-      `${trimTrailingSlash(baseUrl)}/v1/agents?limit=${encodeURIComponent(String(limit))}`,
+      `${trimTrailingSlash(baseUrl)}${path}?limit=${encodeURIComponent(String(limit))}`,
       authHeaders,
     );
     if (!ok || typeof body !== "object" || body === null) {
@@ -313,7 +320,7 @@ export async function listWorkspaceAgents(
         hasMore: false,
         status,
         reason: classifyWorkspaceResponse(ok ? 200 : status),
-        error: `HTTP ${status} from /v1/agents`,
+        error: `HTTP ${status} from ${path}`,
       };
     }
     const record = body as Record<string, unknown>;
@@ -330,6 +337,7 @@ export async function listWorkspaceAgents(
           name: asStringOrNull(raw.name) ?? asStringOrNull(raw.id) ?? "",
           description: asStringOrNull(raw.description),
           createdAt: asNumberOrNull(raw.created_at),
+          mcpServersEditable: asBoolOrNull(raw.mcp_servers_editable),
         }))
         .filter((a) => a.id.length > 0),
       hasMore: record.has_more === true,

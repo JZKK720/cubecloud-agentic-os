@@ -16,6 +16,7 @@ const stack = requireCjs(
   COMPOSE_WAIT_TIMEOUT_SECONDS: number;
   COMPOSE_PROCESS_TIMEOUT_MS: number;
   FOUNDRY_PROBE_SCRIPT: string;
+  FULL_POD_SERVICES: string[];
   MODES: {
     core: { project: string; files: string[] };
     full: { project: string; files: string[] };
@@ -77,6 +78,13 @@ const stack = requireCjs(
         stopProjects: string[];
       }
     | { ok: false; error: string };
+  planStartMode: (
+    mode: "core" | "full" | "standaloneFoundry",
+    options?: { noBuild?: boolean },
+  ) => string[][];
+  assertFullPodNetworkInspection: (
+    inspections: Record<string, Record<string, unknown>>,
+  ) => void;
   createOperator: (dependencies: {
     run: (
       argv: string[],
@@ -297,6 +305,119 @@ describe("composeArgs", () => {
   });
 });
 
+describe("full pod recreation", () => {
+  it("keeps the exact service list together for one forced recreation", () => {
+    expect(stack.FULL_POD_SERVICES).toEqual([
+      "pod",
+      "foundry",
+      "ontology-agent",
+      "storage",
+      "mysql",
+      "helix",
+      "console-backend",
+    ]);
+  });
+
+  it("plans the base up before the atomic pod and consumer recreation", () => {
+    expect(
+      stack.planStartMode("full", { noBuild: true }),
+    ).toEqual([
+      stack.composeArgs("full", "up", [
+        "-d",
+        "--wait",
+        "--wait-timeout",
+        String(stack.COMPOSE_WAIT_TIMEOUT_SECONDS),
+        "--no-build",
+      ]),
+      stack.composeArgs("full", "up", [
+        "-d",
+        "--no-deps",
+        "--force-recreate",
+        "--no-build",
+        ...stack.FULL_POD_SERVICES,
+      ]),
+    ]);
+  });
+
+  it("accepts empty consumer sandboxes with exact pod network modes", () => {
+    const podId =
+      "37d00000000000000000000000000000000000000000000000000000000000000";
+    const inspections = Object.fromEntries(
+      stack.FULL_POD_SERVICES.map((service) => [
+        service,
+        {
+          Id: service === "pod" ? podId : `${service}-container-id`,
+          HostConfig: {
+            NetworkMode:
+              service === "pod"
+                ? "default"
+                : `container:${podId}`,
+          },
+          NetworkSettings: {
+            SandboxID:
+              service === "pod" ? "pod-sandbox" : "",
+            SandboxKey:
+              service === "pod" ? "pod-sandbox-key" : "",
+          },
+        },
+      ]),
+    );
+
+    expect(() =>
+      stack.assertFullPodNetworkInspection(inspections),
+    ).not.toThrow();
+  });
+
+  it("rejects a consumer mode that only abbreviates the current pod ID", () => {
+    const podId =
+      "37d00000000000000000000000000000000000000000000000000000000000000";
+    const inspections = Object.fromEntries(
+      stack.FULL_POD_SERVICES.map((service) => [
+        service,
+        {
+          Id: service === "pod" ? podId : `${service}-container-id`,
+          HostConfig: {
+            NetworkMode:
+              service === "storage"
+                ? `container:${podId.slice(0, 12)}`
+                : service === "pod"
+                  ? "default"
+                  : `container:${podId}`,
+          },
+          NetworkSettings: {
+            SandboxID: "ignored-sandbox",
+          },
+        },
+      ]),
+    );
+
+    expect(() =>
+      stack.assertFullPodNetworkInspection(inspections),
+    ).toThrow("storage");
+    expect(() =>
+      stack.assertFullPodNetworkInspection(inspections),
+    ).toThrow("NetworkMode");
+  });
+
+  it("rejects a missing current pod inspection", () => {
+    const inspections = Object.fromEntries(
+      stack.FULL_POD_SERVICES.slice(1).map((service) => [
+        service,
+        {
+          Id: `${service}-container-id`,
+          HostConfig: {
+            NetworkMode: "container:pod-container-id",
+          },
+        },
+      ]),
+    );
+
+    expect(() =>
+      stack.assertFullPodNetworkInspection(inspections),
+    ).toThrow("pod container ID missing");
+  });
+});
+
 describe("planVolumes", () => {
   const canonicalConsole = "cc_console-data";
   const canonicalFoundry = [
@@ -397,6 +518,7 @@ function createFakeOperator({
   consolePortOutput = "127.0.0.1:6770\n",
   foundryPortOutput = "127.0.0.1:3000\n",
   portOutputs = {},
+  fullPodInspections = {},
   httpStatuses = {},
   probeResult = {
     status: 0,
@@ -422,6 +544,7 @@ function createFakeOperator({
   consolePortOutput?: string;
   foundryPortOutput?: string;
   portOutputs?: Record<string, string>;
+  fullPodInspections?: Record<string, Record<string, unknown>>;
   httpStatuses?: Record<string, number>;
   probeResult?: { status: number; stdout?: string; stderr?: string };
 } = {}) {
@@ -487,6 +610,23 @@ function createFakeOperator({
       }
       if (argv[0] === "compose" && argv.includes("ps")) {
         const project = argv[2];
+        const isFullPodInspection =
+          project === "cubecloud-stack" &&
+          stack.FULL_POD_SERVICES.every((service) =>
+            argv.includes(service),
+          );
+        if (isFullPodInspection) {
+          return {
+            status: 0,
+            stdout: JSON.stringify(
+              stack.FULL_POD_SERVICES.map((Service) => ({
+                Service,
+                ID: `${Service}-container-id`,
+                State: "running",
+              })),
+            ),
+          };
+        }
         const sequence = serviceRecordsSequencesByProject[project];
         const sequenceIndex =
           serviceRecordSequenceIndexes.get(project) ?? 0;
@@ -533,6 +673,35 @@ function createFakeOperator({
       }
       if (argv[0] === "compose" && argv.includes("exec")) {
         return probeResult;
+      }
+      if (argv[0] === "inspect") {
+        const records = argv
+          .slice(3)
+          .map((containerId) => {
+            const service = containerId.replace(
+              /-container-id$/,
+              "",
+            );
+            return (
+              fullPodInspections[service] ?? {
+                Id: containerId,
+                HostConfig: {
+                  NetworkMode:
+                    service === "pod"
+                      ? "default"
+                      : "container:pod-container-id",
+                },
+                NetworkSettings: {
+                  SandboxID: "",
+                  SandboxKey: "",
+                },
+              }
+            );
+          });
+        return {
+          status: 0,
+          stdout: JSON.stringify(records),
+        };
       }
       const action = ["up", "down", "stop", "start"].find((candidate) =>
         argv.includes(candidate),
@@ -1121,16 +1290,15 @@ describe("full readiness", () => {
 
     await expect(operator.up("full")).resolves.toBeUndefined();
 
-    expect(composeProjectCalls(calls, "up")).toEqual([
-      stack.composeArgs("full", "up", [
-        "-d",
-        "--wait",
-        "--wait-timeout",
-        String(stack.COMPOSE_WAIT_TIMEOUT_SECONDS),
-      ]),
-    ]);
-    const upIndex = calls.findIndex((argv) => argv.includes("up"));
-    expect(runOptions[upIndex].env).toEqual({ CONSOLE_PULL: "build" });
+    const upCalls = composeProjectCalls(calls, "up");
+    expect(upCalls).toEqual(stack.planStartMode("full"));
+    expect(upCalls[0]).not.toContain("--no-build");
+    expect(upCalls[1]).not.toContain("--no-build");
+    for (const upCall of upCalls) {
+      expect(runOptions[calls.indexOf(upCall)].env).toEqual({
+        CONSOLE_PULL: "build",
+      });
+    }
   });
 
   it("reconciles an active full mode for a local deploy marker", async () => {
@@ -1144,27 +1312,24 @@ describe("full readiness", () => {
 
     await expect(operator.up("full")).resolves.toBeUndefined();
 
-    expect(composeProjectCalls(calls, "up")).toEqual([
-      stack.composeArgs("full", "up", [
-        "-d",
-        "--wait",
-        "--wait-timeout",
-        String(stack.COMPOSE_WAIT_TIMEOUT_SECONDS),
-        "--no-build",
-      ]),
-    ]);
+    const upCalls = composeProjectCalls(calls, "up");
+    expect(upCalls).toEqual(
+      stack.planStartMode("full", { noBuild: true }),
+    );
     expect(composeProjectCalls(calls, "stop")).toEqual([]);
     expect(composeProjectCalls(calls, "down")).toEqual([]);
-    const upIndex = calls.findIndex((argv) => argv.includes("up"));
+    const upIndex = calls.indexOf(upCalls[0]!);
     expect(
       composeProjectCalls(calls, "ps").some(
         (argv) => calls.indexOf(argv) < upIndex,
       ),
     ).toBe(true);
-    expect(runOptions[upIndex].env).toEqual({
-      CONSOLE_PULL: "build",
-      CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
-    });
+    for (const upCall of upCalls) {
+      expect(runOptions[calls.indexOf(upCall)].env).toEqual({
+        CONSOLE_PULL: "build",
+        CUBECLOUD_STACK_LOCAL_DEPLOY: "1",
+      });
+    }
   });
 
   it("keeps the active full target when reconciliation readiness fails", async () => {
@@ -1186,7 +1351,9 @@ describe("full readiness", () => {
 
     await expect(operator.up("full")).rejects.toThrow("loki");
 
-    expect(composeProjectCalls(calls, "up")).toHaveLength(1);
+    expect(composeProjectCalls(calls, "up")).toEqual(
+      stack.planStartMode("full", { noBuild: true }),
+    );
     expect(
       composeProjectCalls(calls, "down").filter(
         (argv) => argv[2] === "cubecloud-stack",
@@ -1216,6 +1383,80 @@ describe("full readiness", () => {
         (argv) => argv[2] === "cubecloud-stack",
       ),
     ).toBe(true);
+  });
+
+  it("refuses and removes a new full stack with a wrong pod network mode", async () => {
+    const { calls, operator } = createFakeOperator({
+      fullPodInspections: {
+        storage: {
+          Id: "storage-container-id",
+          HostConfig: {
+            NetworkMode: "container:stale-pod-container-id",
+          },
+          NetworkSettings: {
+            SandboxID: "",
+            SandboxKey: "",
+          },
+        },
+      },
+    });
+
+    await expect(operator.up("full")).rejects.toThrow("storage");
+
+    expect(composeProjectCalls(calls, "up")).toEqual(
+      stack.planStartMode("full"),
+    );
+    expect(
+      composeProjectCalls(calls, "down").map((argv) => argv[2]),
+    ).toEqual(["cubecloud-stack"]);
+    expect(calls.some((argv) => argv[0] === "inspect")).toBe(true);
+  });
+
+  it("retains endpoint readiness after recreating a full pod with empty consumer sandboxes", async () => {
+    const { calls, events, fetchCalls, operator } = createFakeOperator({
+      fullPodInspections: Object.fromEntries(
+        stack.FULL_POD_SERVICES.map((service) => [
+          service,
+          {
+            Id: `${service}-container-id`,
+            HostConfig: {
+              NetworkMode:
+                service === "pod"
+                  ? "default"
+                  : "container:pod-container-id",
+            },
+            NetworkSettings: {
+              SandboxID:
+                service === "pod" ? "pod-sandbox-id" : "",
+              SandboxKey:
+                service === "pod" ? "pod-sandbox-key" : "",
+            },
+          },
+        ]),
+      ),
+    });
+
+    await expect(operator.up("full")).resolves.toBeUndefined();
+
+    expect(composeProjectCalls(calls, "up")).toEqual(
+      stack.planStartMode("full"),
+    );
+    expect(calls.some((argv) => argv[0] === "inspect")).toBe(true);
+    expect(fetchCalls).toEqual([
+      "http://127.0.0.1:6770/health",
+      "http://127.0.0.1:3100/ready",
+      "http://127.0.0.1:9598/health",
+      "http://127.0.0.1:3000/ask",
+    ]);
+    expect(
+      calls.some(
+        (argv) => argv[0] === "compose" && argv.includes("exec"),
+      ),
+    ).toBe(true);
+    const recreateIndex = events.lastIndexOf("cubecloud-stack:up");
+    expect(recreateIndex).toBeGreaterThan(-1);
+    expect(events.indexOf("fetch:http://127.0.0.1:6770/health"))
+      .toBeGreaterThan(recreateIndex);
   });
 
   it("removes standalone Foundry without mutating an already-running target", async () => {
@@ -1464,9 +1705,9 @@ describe("full readiness", () => {
     expect(composeProjectCalls(calls, "stop").map((argv) => argv[2])).toEqual(
       ["cc", "cubecloud-foundry"],
     );
-    expect(composeProjectCalls(calls, "up").map((argv) => argv[2])).toEqual([
-      "cubecloud-stack",
-    ]);
+    expect(composeProjectCalls(calls, "up")).toEqual(
+      stack.planStartMode("full"),
+    );
     expect(composeProjectCalls(calls, "down").map((argv) => argv[2])).toEqual([
       "cubecloud-stack",
     ]);
@@ -1905,8 +2146,8 @@ describe("operator Docker I/O", () => {
       "cc",
       "cubecloud-foundry",
     ]);
-    expect(composeProjectCalls(calls, "up").map((argv) => argv[2])).toEqual([
-      "cubecloud-stack",
+    expect(composeProjectCalls(calls, "up")).toEqual([
+      stack.planStartMode("full")[0],
     ]);
     for (const upCall of composeProjectCalls(calls, "up")) {
       expect(upCall.slice(-4)).toEqual([
@@ -1961,9 +2202,9 @@ describe("operator Docker I/O", () => {
       "cc",
       "cubecloud-foundry",
     ]);
-    expect(composeProjectCalls(calls, "up").map((argv) => argv[2])).toEqual([
-      "cubecloud-stack",
-    ]);
+    expect(composeProjectCalls(calls, "up")).toEqual(
+      stack.planStartMode("full"),
+    );
   });
 
   it("puts a bounded timeout on every injectable Docker invocation", async () => {
@@ -1991,6 +2232,8 @@ describe("operator Docker I/O", () => {
           argv.includes("port") ||
           argv.includes("exec"))
       ) {
+        expect(timeoutMs).toBeLessThanOrEqual(10_000);
+      } else if (argv[0] === "inspect") {
         expect(timeoutMs).toBeLessThanOrEqual(10_000);
       } else {
         expect(timeoutMs).toBe(stack.DOCKER_COMMAND_TIMEOUT_MS);

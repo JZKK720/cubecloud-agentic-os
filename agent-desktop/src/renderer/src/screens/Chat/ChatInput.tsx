@@ -421,7 +421,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             });
             const arrayBuffer = await blob.arrayBuffer();
             const result = await window.hermesAPI.voiceTranscribe(
-              Buffer.from(arrayBuffer),
+              new Uint8Array(arrayBuffer),
             );
             setIsTranscribing(false);
             if (result.success && result.text) {

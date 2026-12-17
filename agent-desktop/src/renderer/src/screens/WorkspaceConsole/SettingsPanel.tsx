@@ -1,9 +1,8 @@
-// Settings panel — env provisioning (M2) + the governance session id.
+// Settings panel - env provision preview (M2) + the governance session id.
 //
-// Provisioning writes an env fragment the workspace reads on next start.
-// Secrets are fingerprinted by the main process and the key is cleared
-// from component state immediately after the write, so it is never
-// echoed back into the DOM.
+// The renderer only asks the guarded main/kernel bridge for a dry run. It
+// never writes a path; trusted callers keep that API for future operator
+// workflows. The secret input is cleared as soon as the preview attempt ends.
 //
 // Cubecloud original work (2026). Distributed under the repo's dual
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
@@ -13,6 +12,7 @@ import { useI18n } from "../../components/useI18n";
 import type { WorkspaceConsoleState } from "./useWorkspaceConsoleData";
 
 export default function SettingsPanel({
+  data,
   sessionId,
   onSessionId,
 }: {
@@ -25,27 +25,50 @@ export default function SettingsPanel({
   const [hermesKey, setHermesKey] = useState("");
   const [localSingleUser, setLocalSingleUser] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [mcpStatus, setMcpStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const workspaceBaseUrl = data.probe?.baseUrl ?? "";
 
   const provision = async (): Promise<void> => {
+    if (!workspaceBaseUrl) return;
     setBusy(true);
+    setStatus(null);
+    setPreview(null);
+    setCopied(false);
+    setCopyError(null);
     try {
-      const res = await window.hermesAPI.workspaceProvisionEnv(
-        {
-          workspaceBaseUrl: "",
-          hermesBaseUrl: hermesUrl || null,
-          hermesApiKey: hermesKey || null,
-          localSingleUser,
-        },
-        { write: true },
-      );
-      setStatus(res.written ? "written" : (res.error ?? "blocked"));
-      setHermesKey(""); // never keep the secret in state after the write
+      const res = await window.hermesAPI.workspaceProvisionEnv({
+        workspaceBaseUrl,
+        hermesBaseUrl: hermesUrl || null,
+        hermesApiKey: hermesKey || null,
+        localSingleUser,
+      });
+      if (res.error) {
+        setStatus(res.error);
+      } else {
+        setPreview(res.env);
+        setStatus("previewed");
+      }
     } catch (err) {
       setStatus(String(err));
     } finally {
+      setHermesKey("");
       setBusy(false);
+    }
+  };
+
+  const copyPreview = async (): Promise<void> => {
+    if (!preview) return;
+    setCopyError(null);
+    try {
+      await navigator.clipboard.writeText(preview);
+      setCopied(true);
+    } catch (err) {
+      setCopied(false);
+      setCopyError(String(err));
     }
   };
 
@@ -68,7 +91,7 @@ export default function SettingsPanel({
         <p className="workspace-console-muted">
           {t("workspaceConsole.provisionHint", {
             defaultValue:
-              "Writes the workspace's env fragment on next start. Secrets are stored as fingerprints only, never echoed back.",
+              "Generates a read-only env preview. No files are written; copy the preview only into a trusted operator workflow.",
           })}
         </p>
         <label htmlFor="provisionHermesUrl">
@@ -108,19 +131,58 @@ export default function SettingsPanel({
         </label>
         <button
           className="btn btn-primary"
-          disabled={busy}
+          disabled={busy || !workspaceBaseUrl}
           onClick={() => void provision()}
         >
-          {t("workspaceConsole.provisionWrite", { defaultValue: "Provision" })}
+          {t("workspaceConsole.provisionWrite", {
+            defaultValue: "Generate preview",
+          })}
         </button>
         {status && (
-          <p className="workspace-console-muted">
-            {status === "written"
-              ? t("workspaceConsole.provisionWritten", {
-                  defaultValue: "Provisioned",
+          <p
+            className="workspace-console-muted"
+            role="status"
+            aria-live="polite"
+          >
+            {status === "previewed"
+              ? t("workspaceConsole.provisionNoWrite", {
+                  defaultValue: "Preview only: no files were written.",
                 })
               : status}
           </p>
+        )}
+        {preview !== null && (
+          <>
+            <label htmlFor="provisionEnvPreview">
+              {t("workspaceConsole.provisionPreviewLabel", {
+                defaultValue: "Generated env preview",
+              })}
+            </label>
+            <textarea
+              id="provisionEnvPreview"
+              className="workspace-console-input"
+              readOnly
+              rows={8}
+              spellCheck={false}
+              value={preview}
+            />
+            <button
+              className="btn btn-secondary"
+              disabled={!preview}
+              onClick={() => void copyPreview()}
+            >
+              {copied
+                ? t("workspaceConsole.provisionCopied", {
+                    defaultValue: "Copied",
+                  })
+                : t("workspaceConsole.provisionCopy", {
+                    defaultValue: "Copy env",
+                  })}
+            </button>
+            {copyError && (
+              <p className="workspace-console-error">{copyError}</p>
+            )}
+          </>
         )}
       </div>
 
@@ -154,7 +216,7 @@ export default function SettingsPanel({
       <div className="workspace-console-card">
         <label htmlFor="governanceSession">
           {t("workspaceConsole.approvalsTitle", { defaultValue: "Approval inbox" })}
-          {" — session id"}
+          {" - session id"}
         </label>
         <input
           id="governanceSession"

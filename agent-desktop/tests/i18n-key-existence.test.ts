@@ -16,10 +16,12 @@
 
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "fs";
+import { createRequire } from "node:module";
 import { join } from "path";
 
 const ROOT = join(__dirname, "..");
 const EN_LOCALES = join(ROOT, "src/shared/i18n/locales/en");
+const requireLocale = createRequire(import.meta.url);
 const SEARCH_DIRS = [
   join(ROOT, "src/renderer/src"),
   join(ROOT, "src/shared"),
@@ -42,7 +44,7 @@ function loadEnglishKeys(): Set<string> {
   for (const file of readdirSync(EN_LOCALES)) {
     if (!file.endsWith(".ts")) continue;
     const namespace = file.replace(/\.ts$/, "");
-    const mod = require(join(EN_LOCALES, file)) as {
+    const mod = requireLocale(join(EN_LOCALES, file)) as {
       default?: Record<string, unknown>;
     };
     const tree = mod.default ?? (mod as unknown as Record<string, unknown>);
@@ -109,5 +111,60 @@ describe("i18n key existence (English source of truth)", () => {
       missing.map((m) => `${m.key}  (${m.file})`),
       "Add the key to src/shared/i18n/locales/en/<namespace>.ts",
     ).toEqual([]);
+  });
+
+  it("defines every PoliciesPanel sharing key in native and fallback locales", () => {
+    const policiesSource = readFileSync(
+      join(
+        ROOT,
+        "src/renderer/src/screens/WorkspaceConsole/PoliciesPanel.tsx",
+      ),
+      "utf8",
+    );
+    const keys = [
+      ...new Set(
+        [...policiesSource.matchAll(/workspaceConsole\.(sharing[A-Za-z]+)/g)].map(
+          (match) => match[1],
+        ),
+      ),
+    ];
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        "sharingMode",
+        "sharingOptions",
+        "sharingPublicEnabled",
+        "sharingPublicDisabled",
+        "sharingModeEditable",
+        "sharingModeManaged",
+        "sharingPublicEditable",
+        "sharingPublicManaged",
+        "sharingEmpty",
+      ]),
+    );
+
+    for (const locale of [
+      "en",
+      "zh-CN",
+      "es",
+      "id",
+      "ja",
+      "pt-BR",
+      "pt-PT",
+      "zh-TW",
+    ]) {
+      const source = readFileSync(
+        join(
+          ROOT,
+          "src/shared/i18n/locales",
+          locale,
+          "workspaceConsole.ts",
+        ),
+        "utf8",
+      );
+      const missing = keys.filter(
+        (key) => !new RegExp(`\\b${key}\\s*:`).test(source),
+      );
+      expect(missing, `${locale} workspaceConsole sharing keys`).toEqual([]);
+    }
   });
 });

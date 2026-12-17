@@ -2,6 +2,12 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
+import { WORKSPACE_CONSOLE_SCOPES } from "../src/shared/workspace-scopes";
+import {
+  WORKSPACE_CONTRACT_FINGERPRINT,
+  WORKSPACE_CONTRACT_OPERATION_COUNT,
+  workspaceOperationPath,
+} from "../src/shared/workspace-contract.generated";
 
 /**
  * Tier-A configure verbs must be reachable from the kernel.
@@ -223,6 +229,118 @@ describe("XERJ configured probe bridge", () => {  it("does not forward or return
   });
 });
 
+describe("workspace probe target resolution", () => {
+  it("uses the configured default for both generic-bridge auth and fetch", async () => {
+    const probeModule = await import("../src/main/cubecloud-agent-probe");
+    const client = await import("../src/main/workspace-client");
+    const currentOrigin = probeModule.normalizeTrustedWorkspaceOrigin(
+      probeModule.CUBECLOUD_AGENT_DEFAULT_URL,
+    );
+    expect(currentOrigin).not.toBeNull();
+
+    const oldOrigin =
+      currentOrigin === "http://127.0.0.1:6768"
+        ? "http://127.0.0.1:6769"
+        : "http://127.0.0.1:6768";
+    client.clearWorkspaceCredential(currentOrigin!);
+    client.clearWorkspaceCredential(oldOrigin);
+    client.writeWorkspaceCredential({
+      origin: oldOrigin,
+      accessToken: "old-origin-token",
+      refreshToken: "old-origin-refresh",
+      expiresAt: Date.now() + 600_000,
+      tokenType: "Bearer",
+      scopes: [...WORKSPACE_CONSOLE_SCOPES],
+    });
+
+    const authorization: Array<string | null> = [];
+    const fetchMock = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      authorization.push(new Headers(init?.headers).get("authorization"));
+      return new Response(JSON.stringify({ status: "ok" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const registry = await seededRegistry();
+      const withoutCurrentCredential = (await registry.call(
+        "workspaceProbe",
+        [],
+      )) as { reachable: boolean; baseUrl: string };
+
+      expect(withoutCurrentCredential).toMatchObject({
+        reachable: true,
+        baseUrl: currentOrigin,
+      });
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(0);
+      expect(authorization.every((value) => value === null)).toBe(true);
+
+      client.writeWorkspaceCredential({
+        origin: currentOrigin!,
+        accessToken: "current-origin-token",
+        refreshToken: "current-origin-refresh",
+        expiresAt: Date.now() + 600_000,
+        tokenType: "Bearer",
+        scopes: [...WORKSPACE_CONSOLE_SCOPES],
+      });
+      fetchMock.mockClear();
+      authorization.length = 0;
+
+      const withCurrentCredential = (await registry.call(
+        "workspaceProbe",
+        [],
+      )) as { reachable: boolean; baseUrl: string };
+
+      expect(withCurrentCredential).toMatchObject({
+        reachable: true,
+        baseUrl: currentOrigin,
+      });
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(0);
+      expect(
+        authorization.every(
+          (value) => value === "Bearer current-origin-token",
+        ),
+      ).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      client.clearWorkspaceCredential(currentOrigin!);
+      client.clearWorkspaceCredential(oldOrigin);
+    }
+  });
+
+  it("rejects an invalid explicit origin before credential refresh or fetch", async () => {
+    const invalidOrigin = "https://old-origin.example.test:6767";
+    const client = await import("../src/main/workspace-client");
+    client.writeWorkspaceCredential({
+      origin: invalidOrigin,
+      accessToken: "expired-old-origin-token",
+      refreshToken: "old-origin-refresh",
+      expiresAt: Date.now() - 1,
+      tokenType: "Bearer",
+      scopes: [...WORKSPACE_CONSOLE_SCOPES],
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const registry = await seededRegistry();
+      const result = (await registry.call("workspaceProbe", [
+        invalidOrigin,
+      ])) as { reachable: boolean; baseUrl: string; error: string | null };
+
+      expect(result.reachable).toBe(false);
+      expect(result.baseUrl).toBe("");
+      expect(result.error).toMatch(/invalid.*workspace.*target/i);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      client.clearWorkspaceCredential(invalidOrigin);
+    }
+  });
+});
+
 /**
  * Tier-B: the contract's two operator-gated writes. Both were unreachable
  * from the kernel, so "set up the workspace from the console" stopped at
@@ -327,6 +445,37 @@ describe("Tier-B operator writes are bridged and gated", () => {
     expect(result.error).toMatch(/non-empty name/);
   });
 
+  it("agentBundlePromote fails closed in the generic bridge before upload", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Not Found" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const registry = await seededRegistry();
+      const result = (await registry.call("agentBundlePromote", [
+        "http://127.0.0.1:6767",
+        {
+          name: "kernel-agent",
+          prompt: "test",
+          harness: "openai-agents",
+          model: "gpt-4o-mini",
+        },
+      ])) as { success: boolean; error: string };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(
+        "workspace control contract is unsupported",
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0]![1]?.method).toBe("GET");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("never answers with the notBridged stub envelope", async () => {
     const registry = await seededRegistry();
 
@@ -347,6 +496,266 @@ describe("Tier-B operator writes are bridged and gated", () => {
       ).not.toContain("notBridged");
     }
   });
+});
+
+describe("workspace credential sign-out bridge", () => {
+  it("preserves the credential when remote revocation returns 503", async () => {
+    const origin = "http://127.0.0.1:6767";
+    const client = await import("../src/main/workspace-client");
+    client.writeWorkspaceCredential({
+      origin,
+      accessToken: "kernel-access",
+      refreshToken: "kernel-refresh",
+      expiresAt: Date.now() + 600_000,
+      tokenType: "Bearer",
+      scopes: [...WORKSPACE_CONSOLE_SCOPES],
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: "temporarily_unavailable" }), {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const registry = await seededRegistry();
+      const result = await registry.call("workspaceCredentialSignOut", [
+        `${origin}/ignored-path/`,
+      ]);
+
+      expect(result).toEqual({
+        success: false,
+        reason: "malformed_response",
+        error: "HTTP 503 from /oauth/revoke",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(`${origin}/oauth/revoke`);
+      expect(client.readWorkspaceCredential(origin)?.refreshToken).toBe(
+        "kernel-refresh",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      client.clearWorkspaceCredential(origin);
+    }
+  });
+});
+
+describe("kernel governance mutation guards", () => {
+  async function assertUnsupportedBeforePost(
+    seed: (registry: TestRegistry) => void | Promise<void>,
+  ): Promise<void> {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Not Found" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const registry = makeRegistry();
+      await seed(registry);
+      const result = (await registry.call("workspaceGovernanceResolve", [
+        "http://127.0.0.1:6767",
+        "session-1",
+        "elicitation-1",
+        { action: "accept" },
+      ])) as { success: boolean; error: string };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(
+        "workspace control contract is unsupported",
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0]![1]?.method).toBe("GET");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it("keeps the hand-seeded governance wrapper fail-closed", async () => {
+    const { seedGovernance } = await import(
+      "../console-backend/governance-seed"
+    );
+    await assertUnsupportedBeforePost((registry) =>
+      seedGovernance(registry as never),
+    );
+  });
+
+  it("keeps the generic governance bridge fail-closed", async () => {
+    const { seedGenericBridge } = await import(
+      "../console-backend/generic-bridge"
+    );
+    await assertUnsupportedBeforePost((registry) =>
+      seedGenericBridge(registry as never, new Map() as never),
+    );
+  });
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "rejects a missing or invalid verdict action in the %s lane",
+    async (lane) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = makeRegistry();
+        if (lane === "hand-seeded") {
+          const { seedGovernance } = await import(
+            "../console-backend/governance-seed"
+          );
+          seedGovernance(registry as never);
+        } else {
+          const { seedGenericBridge } = await import(
+            "../console-backend/generic-bridge"
+          );
+          await seedGenericBridge(registry as never, new Map() as never);
+        }
+
+        for (const verdict of [
+          undefined,
+          {},
+          "accept",
+          { action: "bogus" },
+        ]) {
+          await expect(
+            registry.call("workspaceGovernanceResolve", [
+              "http://127.0.0.1:6767",
+              "session-1",
+              "elicitation-1",
+              verdict,
+            ]),
+          ).rejects.toThrow(/action.*accept.*decline.*cancel/i);
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+});
+
+describe("workspace action origin pinning in the console kernel", () => {
+  const lanes = ["hand-seeded", "generic"] as const;
+
+  async function seedWorkspaceLane(
+    lane: (typeof lanes)[number],
+  ): Promise<TestRegistry> {
+    const registry = makeRegistry();
+    if (lane === "hand-seeded") {
+      const { seedGovernance } = await import(
+        "../console-backend/governance-seed"
+      );
+      seedGovernance(registry as never);
+    } else {
+      const { seedGenericBridge } = await import(
+        "../console-backend/generic-bridge"
+      );
+      await seedGenericBridge(registry as never, new Map() as never);
+    }
+    return registry;
+  }
+
+  it.each(lanes)(
+    "rejects an invalid explicit action origin before fetch in the %s lane",
+    async (lane) => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = await seedWorkspaceLane(lane);
+
+        await expect(
+          registry.call("workspaceGovernanceSurfaces", [
+            "https://old-origin.example.test:6767",
+          ]),
+        ).rejects.toThrow(/invalid.*workspace.*target/i);
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each(lanes)(
+    "routes mirrored elicitation verdicts to the target session in the %s lane",
+    async (lane) => {
+      const manifest = {
+        schema_version: 1,
+        server: {
+          name: "cubecloud-agent",
+          version: "test",
+          build_commit: null,
+          deployment_id: "test",
+        },
+        auth: {
+          enabled: false,
+          mode: "single-user",
+          delegation: "none",
+          delegated_scopes: [],
+        },
+        workspace: { id: "workspace-1", label: "test" },
+        runtime: {
+          provider: "hermes",
+          base_url: "http://127.0.0.1:8642",
+        },
+        lifecycle: {
+          owner: "local-cli",
+          mode: "local-cli",
+          compose_project: "",
+          adoptable: false,
+        },
+        contract: {
+          openapi_version: "3.2.0",
+          openapi_hash: WORKSPACE_CONTRACT_FINGERPRINT,
+          operation_count: WORKSPACE_CONTRACT_OPERATION_COUNT,
+        },
+        capabilities: [],
+      };
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(manifest), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ queued: true }), {
+            status: 202,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = await seedWorkspaceLane(lane);
+        const result = (await registry.call("workspaceGovernanceResolve", [
+          "http://127.0.0.1:6767",
+          "parent-session",
+          "elicitation-1",
+          { action: "accept", targetSessionId: "child-session" },
+        ])) as { success: boolean };
+
+        expect(result.success).toBe(true);
+        expect(String(fetchMock.mock.calls[1]![0])).toBe(
+          `http://127.0.0.1:6767${workspaceOperationPath(
+            "resolveElicitation",
+            {
+              session_id: "child-session",
+              elicitation_id: "elicitation-1",
+            },
+          )}`,
+        );
+        expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({
+          action: "accept",
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 });
 
 /**
@@ -419,4 +828,613 @@ describe("no dead stub twins for hand-seeded channels", () => {
     expect(registry.has("setEnv")).toBe(true);
     expect(registry.has("workspaceProvisionEnv")).toBe(true);
   });
+});
+
+describe("workspace device authorization console parity", () => {
+  const expectedMcpScope = [
+    ...WORKSPACE_CONSOLE_SCOPES,
+    "workspace.mcp.manage",
+  ].join(" ");
+
+  async function seedAuthorizeRoute(
+    lane: "hand-seeded" | "generic",
+  ): Promise<TestRegistry> {
+    const registry = makeRegistry();
+    if (lane === "hand-seeded") {
+      const { seedGovernance } = await import(
+        "../console-backend/governance-seed"
+      );
+      seedGovernance(registry as never);
+    } else {
+      const { seedGenericBridge } = await import(
+        "../console-backend/generic-bridge"
+      );
+      await seedGenericBridge(registry as never, new Map() as never);
+    }
+    return registry;
+  }
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "requests the six-scope profile through the %s console lane",
+    async (lane) => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            device_code: "device-mcp",
+            user_code: "MCP1-2345",
+            verification_uri: "http://127.0.0.1:6767/oauth/device",
+            scope: expectedMcpScope,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+        const result = (await registry.call("workspaceDeviceAuthorize", [
+          "http://127.0.0.1:6767",
+          { includeMcpScope: true },
+        ])) as { success: boolean };
+
+        expect(result.success).toBe(true);
+        expect((result as { scopes: string[] }).scopes).toEqual(
+          expectedMcpScope.split(" "),
+        );
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(
+          JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).scope,
+        ).toBe(expectedMcpScope);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each([
+    [
+      "bundle",
+      "hand-seeded",
+      { includeMcpScope: false, includeBundleScope: true },
+    ],
+    [
+      "MCP and bundle",
+      "hand-seeded",
+      { includeMcpScope: true, includeBundleScope: true },
+    ],
+    [
+      "bundle",
+      "generic",
+      { includeMcpScope: false, includeBundleScope: true },
+    ],
+    [
+      "MCP and bundle",
+      "generic",
+      { includeMcpScope: true, includeBundleScope: true },
+    ],
+  ] as const)(
+    "requests the %s scope profile through the %s console lane",
+    async (_label, lane, options) => {
+      const expectedScope = [
+        ...WORKSPACE_CONSOLE_SCOPES,
+        ...(options.includeMcpScope ? ["workspace.mcp.manage"] : []),
+        ...(options.includeBundleScope ? ["workspace.bundle.promote"] : []),
+      ].join(" ");
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            device_code: "device-bundle",
+            user_code: "BNDL-2345",
+            verification_uri: "http://127.0.0.1:6767/oauth/device",
+            scope: expectedScope,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+        const result = (await registry.call("workspaceDeviceAuthorize", [
+          "http://127.0.0.1:6767",
+          options,
+        ])) as { success: boolean };
+
+        expect(result.success).toBe(true);
+        expect((result as { scopes: string[] }).scopes).toEqual(
+          expectedScope.split(" "),
+        );
+        expect(
+          JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).scope,
+        ).toBe(expectedScope);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "rejects non-closed authorization payloads in the %s console lane",
+    async (lane) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+
+        await expect(
+          registry.call("workspaceDeviceAuthorize", [
+            "http://127.0.0.1:6767",
+            { includeMcpScope: "true" },
+          ]),
+        ).rejects.toThrow(/boolean.*includeMcpScope.*includeBundleScope/i);
+        await expect(
+          registry.call("workspaceDeviceAuthorize", [
+            "http://127.0.0.1:6767",
+            { includeBundleScope: "true" },
+          ]),
+        ).rejects.toThrow(/boolean.*includeMcpScope.*includeBundleScope/i);
+        await expect(
+          registry.call("workspaceDeviceAuthorize", [
+            "http://127.0.0.1:6767",
+            { includeMcpScope: true },
+            "extra",
+          ]),
+        ).rejects.toThrow(/arguments/i);
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "cancels a late token response through the %s console lane",
+    async (lane) => {
+      const origin = "http://127.0.0.1:6767";
+      const deviceCode = `device-cancel-${lane}`;
+      let resolveResponse: ((response: Response) => void) | null = null;
+      let markFetchStarted: (() => void) | null = null;
+      const fetchStarted = new Promise<void>((resolve) => {
+        markFetchStarted = resolve;
+      });
+      const fetchResponse = new Promise<Response>((resolve) => {
+        resolveResponse = resolve;
+      });
+      let observedSignal: AbortSignal | undefined;
+      const fetchMock = vi.fn(async (_input, init) => {
+        observedSignal = init?.signal;
+        markFetchStarted?.();
+        return fetchResponse;
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const { clearWorkspaceCredential, readWorkspaceCredential } =
+        await import("../src/main/workspace-client");
+      clearWorkspaceCredential(origin);
+      let polling: Promise<unknown> | null = null;
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+        polling = registry.call("workspaceDevicePoll", [
+          origin,
+          {
+            deviceCode,
+            interval: 0,
+            expiresIn: 600,
+            expectedScopes: [...WORKSPACE_CONSOLE_SCOPES],
+          },
+        ]);
+        await fetchStarted;
+        const cancelled = await registry.call("workspaceDevicePollCancel", [
+          origin,
+          deviceCode,
+        ]);
+        expect(cancelled).toBe(true);
+        expect(observedSignal?.aborted).toBe(true);
+        resolveResponse?.(
+          new Response(
+            JSON.stringify({
+              access_token: `access-${lane}`,
+              refresh_token: `refresh-${lane}`,
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
+            }),
+            { status: 200 },
+          ),
+        );
+        await expect(polling).resolves.toMatchObject({
+          success: false,
+          reason: "cancelled",
+        });
+        expect(readWorkspaceCredential(origin)).toBeNull();
+      } finally {
+        resolveResponse?.(
+          new Response(
+            JSON.stringify({
+              access_token: "access-finally",
+              refresh_token: "refresh-finally",
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
+            }),
+            { status: 200 },
+          ),
+        );
+        await polling?.catch(() => undefined);
+        clearWorkspaceCredential(origin);
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "cancels the captured remote origin after the configured target changes in the %s console lane",
+    async (lane) => {
+      const previousTarget = process.env.CUBECLOUD_AGENT_URL;
+      const origin = "https://workspace-a.example.test";
+      const nextOrigin = "https://workspace-b.example.test";
+      const deviceCode = `device-target-change-${lane}`;
+      let resolveResponse: ((response: Response) => void) | null = null;
+      let markFetchStarted: (() => void) | null = null;
+      const fetchStarted = new Promise<void>((resolve) => {
+        markFetchStarted = resolve;
+      });
+      const response = new Promise<Response>((resolve) => {
+        resolveResponse = resolve;
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          markFetchStarted?.();
+          return response;
+        }),
+      );
+      const { clearWorkspaceCredential, readWorkspaceCredential } =
+        await import("../src/main/workspace-client");
+      clearWorkspaceCredential(origin);
+      process.env.CUBECLOUD_AGENT_URL = origin;
+      let polling: Promise<unknown> | null = null;
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+        polling = registry.call("workspaceDevicePoll", [
+          origin,
+          {
+            deviceCode,
+            interval: 0,
+            expiresIn: 600,
+            expectedScopes: [...WORKSPACE_CONSOLE_SCOPES],
+          },
+        ]);
+        await fetchStarted;
+
+        process.env.CUBECLOUD_AGENT_URL = nextOrigin;
+        await expect(
+          registry.call("workspaceDevicePollCancel", [origin, deviceCode]),
+        ).resolves.toBe(true);
+        const result = await polling;
+        expect(result).toMatchObject({
+          success: false,
+          reason: "cancelled",
+        });
+        expect(readWorkspaceCredential(origin)).toBeNull();
+      } finally {
+        resolveResponse?.(
+          new Response(
+            JSON.stringify({
+              access_token: "access-after-target-change",
+              refresh_token: "refresh-after-target-change",
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
+            }),
+            { status: 200 },
+          ),
+        );
+        await polling?.catch(() => undefined);
+        clearWorkspaceCredential(origin);
+        vi.unstubAllGlobals();
+        if (previousTarget === undefined) delete process.env.CUBECLOUD_AGENT_URL;
+        else process.env.CUBECLOUD_AGENT_URL = previousTarget;
+      }
+    },
+  );
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "supersedes an older poll for the same target in the %s console lane",
+    async (lane) => {
+      const origin = "http://127.0.0.1:6767";
+      const deviceCode = `device-retry-${lane}`;
+      const responses: Array<(response: Response) => void> = [];
+      const starts: Array<() => void> = [];
+      const fetchMock = vi.fn(
+        async () =>
+          new Promise<Response>((resolve) => {
+            responses.push(resolve);
+            starts.shift()?.();
+          }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const { clearWorkspaceCredential, readWorkspaceCredential } =
+        await import("../src/main/workspace-client");
+      clearWorkspaceCredential(origin);
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+        const firstStarted = new Promise<void>((resolve) => starts.push(resolve));
+        const first = registry.call("workspaceDevicePoll", [
+          origin,
+          {
+            deviceCode,
+            interval: 0,
+            expiresIn: 600,
+            expectedScopes: [...WORKSPACE_CONSOLE_SCOPES],
+          },
+        ]);
+        await firstStarted;
+
+        const secondStarted = new Promise<void>((resolve) =>
+          starts.push(resolve),
+        );
+        const second = registry.call("workspaceDevicePoll", [
+          origin,
+          {
+            deviceCode,
+            interval: 0,
+            expiresIn: 600,
+            expectedScopes: [...WORKSPACE_CONSOLE_SCOPES],
+          },
+        ]);
+        await secondStarted;
+
+        responses[0](
+          new Response(
+            JSON.stringify({
+              access_token: "access-stale",
+              refresh_token: "refresh-stale",
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
+            }),
+            { status: 200 },
+          ),
+        );
+        await expect(first).resolves.toMatchObject({
+          success: false,
+          reason: "cancelled",
+        });
+        expect(readWorkspaceCredential(origin)).toBeNull();
+
+        responses[1](
+          new Response(
+            JSON.stringify({
+              access_token: "access-current",
+              refresh_token: "refresh-current",
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
+            }),
+            { status: 200 },
+          ),
+        );
+        await expect(second).resolves.toMatchObject({ success: true });
+        expect(readWorkspaceCredential(origin)?.accessToken).toBe(
+          "access-current",
+        );
+      } finally {
+        clearWorkspaceCredential(origin);
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "keeps polls for different device codes independent in the %s console lane",
+    async (lane) => {
+      const origin = "http://127.0.0.1:6767";
+      const responses: Array<(response: Response) => void> = [];
+      const starts: Array<() => void> = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string) => {
+          if (input.endsWith("/oauth/revoke")) {
+            return new Response(
+              JSON.stringify({ revoked: true, matched: true }),
+              { status: 200 },
+            );
+          }
+          return new Promise<Response>((resolve) => {
+              responses.push(resolve);
+              starts.shift()?.();
+            });
+        }),
+      );
+      const { clearWorkspaceCredential, readWorkspaceCredential } =
+        await import("../src/main/workspace-client");
+      clearWorkspaceCredential(origin);
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+        const firstStarted = new Promise<void>((resolve) =>
+          starts.push(resolve),
+        );
+        const first = registry.call("workspaceDevicePoll", [
+          origin,
+          {
+            deviceCode: `device-a-${lane}`,
+            interval: 0,
+            expiresIn: 600,
+            expectedScopes: [...WORKSPACE_CONSOLE_SCOPES],
+          },
+        ]);
+        await firstStarted;
+        const secondStarted = new Promise<void>((resolve) =>
+          starts.push(resolve),
+        );
+        const second = registry.call("workspaceDevicePoll", [
+          origin,
+          {
+            deviceCode: `device-b-${lane}`,
+            interval: 0,
+            expiresIn: 600,
+            expectedScopes: [...WORKSPACE_CONSOLE_SCOPES],
+          },
+        ]);
+        await secondStarted;
+
+        responses[0](
+          new Response(
+            JSON.stringify({
+              access_token: "access-device-a",
+              refresh_token: "refresh-device-a",
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
+            }),
+            { status: 200 },
+          ),
+        );
+        responses[1](
+          new Response(
+            JSON.stringify({
+              access_token: "access-device-b",
+              refresh_token: "refresh-device-b",
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
+            }),
+            { status: 200 },
+          ),
+        );
+
+        await expect(first).resolves.toMatchObject({ success: true });
+        await expect(second).resolves.toMatchObject({ success: true });
+        expect([
+          "access-device-a",
+          "access-device-b",
+        ]).toContain(readWorkspaceCredential(origin)?.accessToken);
+      } finally {
+        clearWorkspaceCredential(origin);
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each([
+    [
+      "six-scope",
+      "hand-seeded",
+      [
+        ...WORKSPACE_CONSOLE_SCOPES,
+        "workspace.mcp.manage",
+      ] as const,
+      { includeMcpScope: true, includeBundleScope: false },
+    ],
+    [
+      "seven-scope",
+      "hand-seeded",
+      [
+        ...WORKSPACE_CONSOLE_SCOPES,
+        "workspace.mcp.manage",
+        "workspace.bundle.promote",
+      ] as const,
+      { includeMcpScope: true, includeBundleScope: true },
+    ],
+    [
+      "six-scope",
+      "generic",
+      [
+        ...WORKSPACE_CONSOLE_SCOPES,
+        "workspace.mcp.manage",
+      ] as const,
+      { includeMcpScope: true, includeBundleScope: false },
+    ],
+    [
+      "seven-scope",
+      "generic",
+      [
+        ...WORKSPACE_CONSOLE_SCOPES,
+        "workspace.mcp.manage",
+        "workspace.bundle.promote",
+      ] as const,
+      { includeMcpScope: true, includeBundleScope: true },
+    ],
+  ] as const)(
+    "preserves the existing %s grant through the %s refresh lane",
+    async (_label, lane, scopes, options) => {
+      const origin = "http://127.0.0.1:6767";
+      const {
+        clearWorkspaceCredential,
+        readWorkspaceCredential,
+        writeWorkspaceCredential,
+      } = await import("../src/main/workspace-client");
+      clearWorkspaceCredential(origin);
+      writeWorkspaceCredential({
+        origin,
+        accessToken: "access-before-renewal",
+        refreshToken: "refresh-before-renewal",
+        expiresAt: Date.now() - 1000,
+        tokenType: "Bearer",
+        scopes: [...scopes],
+      });
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            access_token: "access-after-renewal",
+            refresh_token: "refresh-after-renewal",
+            token_type: "Bearer",
+            expires_in: 3600,
+            scope: scopes.join(" "),
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+        const result = (await registry.call("workspaceCredentialRefresh", [
+          origin,
+          options,
+        ])) as { success: boolean };
+
+        expect(result.success).toBe(true);
+        const body = new URLSearchParams(
+          String(fetchMock.mock.calls[0]?.[1]?.body),
+        );
+        expect(body.get("scope")).toBe(scopes.join(" "));
+        expect(readWorkspaceCredential(origin)?.scopes).toEqual([...scopes]);
+      } finally {
+        vi.unstubAllGlobals();
+        clearWorkspaceCredential(origin);
+      }
+    },
+  );
+
+  it.each(["hand-seeded", "generic"] as const)(
+    "rejects non-closed refresh payloads in the %s console lane",
+    async (lane) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const registry = await seedAuthorizeRoute(lane);
+
+        await expect(
+          registry.call("workspaceCredentialRefresh", [
+            "http://127.0.0.1:6767",
+            { includeMcpScope: "true" },
+          ]),
+        ).rejects.toThrow(/boolean.*includeMcpScope.*includeBundleScope/i);
+        await expect(
+          registry.call("workspaceCredentialRefresh", [
+            "http://127.0.0.1:6767",
+            { includeBundleScope: true },
+          ]),
+        ).rejects.toThrow(/boolean.*includeMcpScope.*includeBundleScope/i);
+        await expect(
+          registry.call("workspaceCredentialRefresh", [
+            "http://127.0.0.1:6767",
+            { includeMcpScope: true },
+            "extra",
+          ]),
+        ).rejects.toThrow(/arguments/i);
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 });

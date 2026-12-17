@@ -18,6 +18,7 @@ import { join } from "path";
 const desktopConfigState = vi.hoisted(() => ({
   value: {} as Record<string, unknown>,
 }));
+const workspaceGovernanceResolve = vi.hoisted(() => vi.fn());
 
 vi.mock("../src/main/config", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/main/config")>();
@@ -67,6 +68,17 @@ vi.mock("../src/main/runtime-registry", () => ({
   listRuntimeProviders: vi.fn(async () => []),
 }));
 
+vi.mock("../src/main/cubecloud-agent-governance", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../src/main/cubecloud-agent-governance")
+    >();
+  return {
+    ...actual,
+    resolveElicitation: workspaceGovernanceResolve,
+  };
+});
+
 // Every HTTP-based probe (workspace/everos/headroom/openviking/weknora)
 // uses global fetch — reject instantly so "not reachable" degrades fast.
 beforeAll(() => {
@@ -79,6 +91,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   desktopConfigState.value = {};
+  workspaceGovernanceResolve.mockReset();
   vi.mocked(fetch).mockReset();
   vi.mocked(fetch).mockRejectedValue(new TypeError("fetch failed"));
 });
@@ -164,6 +177,34 @@ describe("ManagedApp contract conformance", () => {
         expect(app.governance(), `${app.id} must not declare governance`).toBeNull();
       }
     }
+  });
+
+  it("preserves an applied governance action and exposes its audit warning", async () => {
+    desktopConfigState.value = {
+      workspace: {
+        baseUrl: "http://127.0.0.1:6767",
+        apiKey: null,
+        sessionId: "session-governance",
+      },
+    };
+    workspaceGovernanceResolve.mockResolvedValue({
+      success: true,
+      queued: true,
+      auditError: "workspace audit write failed",
+    });
+    const workspace = createManagedAppRegistry().find(
+      (app) => app.id === "ai-workspace",
+    );
+    const governance = workspace?.governance();
+
+    expect(governance).not.toBeNull();
+    await expect(
+      governance!.resolve("elicitation-1", "accept"),
+    ).resolves.toEqual({
+      ok: true,
+      error: null,
+      auditError: "workspace audit write failed",
+    });
   });
 
   it("capability-honesty: fabric-attach adapters never declare a local lifecycle", () => {
@@ -658,15 +699,23 @@ describe("ManagedApp write-channel rule", () => {
 // ── 4. Mode-aware lifecycle (rule 4) ──────────────────────────────
 
 describe("ManagedApp mode-aware lifecycle", () => {
+  it("does not advertise lifecycle capability for the fabric workspace", async () => {
+    const workspace = createManagedAppRegistry().find(
+      (app) => app.id === "ai-workspace",
+    );
+    expect(workspace).toBeDefined();
+    const health = await workspace!.health();
+    expect(health.capabilities).not.toContain("lifecycle");
+  });
+
   it("fabric-attach adapters have null lifecycle (console never spawns fabric services)", () => {
     const registry = createManagedAppRegistry();
     for (const app of registry) {
-      if (app.mode === "fabric-attach" && app.id !== "ai-workspace") {
-        // ai-workspace keeps the supervisor facade for host dev; all
-        // other fabric-attach adapters must not spawn.
-        if (app.id !== "ai-workspace") {
-          expect(app.lifecycle(), `${app.id} fabric-attach must have null lifecycle`).toBeNull();
-        }
+      if (app.mode === "fabric-attach") {
+        expect(
+          app.lifecycle(),
+          `${app.id} fabric-attach must have null lifecycle`,
+        ).toBeNull();
       }
     }
   });

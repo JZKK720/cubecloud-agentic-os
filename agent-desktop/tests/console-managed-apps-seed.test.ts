@@ -93,12 +93,22 @@ async function inventoryCapableAdapterCount(): Promise<number> {
 // they speak to the kernel over node:http directly.
 function request(
   url: string,
-  init: { method: string; body?: string } = { method: "GET" },
+  init: {
+    method: string;
+    body?: string;
+    headers?: Record<string, string>;
+  } = { method: "GET" },
 ): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
       url,
-      { method: init.method, headers: { "content-type": "application/json" } },
+      {
+        method: init.method,
+        headers: {
+          "content-type": "application/json",
+          ...(init.headers ?? {}),
+        },
+      },
       (res) => {
         let body = "";
         res.setEncoding("utf8");
@@ -254,6 +264,7 @@ describe("ManagedApp capabilities over the kernel HTTP router", () => {
             const res = await request(`${base}/api/console/${camel(id)}Health`, {
               method: "POST",
               body: "[]",
+              headers: { "x-console-client-id": "client-a" },
             });
             expect(res.status, `${id} route must exist`).toBe(200);
             const body = JSON.parse(res.body) as {

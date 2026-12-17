@@ -8,8 +8,7 @@ import {
   dialog,
   clipboard,
 } from "electron";
-import { join, extname } from "path";
-import { readdir, readFile } from "fs/promises";
+import { join } from "path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { AppUpdater } from "electron-updater";
 import icon from "../../resources/icon.png?asset";
@@ -19,7 +18,7 @@ import { discoverProviderModels } from "./model-discovery";
 import { scanLocalServers, probeLocalModelHealth } from "./local-server-scan";
 import { probeAgentReach } from "./agent-reach";
 import { scanLocalhostRuntimes } from "./auto-discovery";
-import { readMediaAsDataUrl, saveMedia, mediaFileExists } from "./media";
+import { mediaDataUrlFromBuffer, saveMedia } from "./media";
 import {
   checkInstallStatus,
   verifyInstall,
@@ -95,8 +94,12 @@ import {
 } from "./everos-sidecar";
 import {
   CUBECLOUD_AGENT_DEFAULT_URL,
+  normalizeTrustedWorkspaceOrigin,
   normalizeWorkspaceOrigin,
-  probeCubecloudAgent,
+  probeCubecloudAgentAtOrigin,
+  probeCubecloudAgentWithAuthorization,
+  resolveWorkspaceActionOrigin,
+  workspaceControlContractFailureError,
   type CubecloudAgentProbeResult,
 } from "./cubecloud-agent-probe";
 import { probeMcpServer } from "./mcp-probe";
@@ -128,17 +131,36 @@ import {
   listGovernanceSurfaces,
   listPendingElicitations,
   resolveElicitation,
-  type GovernanceVerdictBody,
+  validateGovernanceVerdictBody,
 } from "./cubecloud-agent-governance";
 import {
   authorizationHeader,
-  clearWorkspaceCredential,
   pollForDeviceToken,
+  publicWorkspaceCredentialRefreshResult,
+  publicWorkspaceCredentialStatus,
+  publicWorkspaceDevicePollResult,
   readWorkspaceCredential,
   refreshWorkspaceCredential,
   requestDeviceAuthorization,
+  revokeWorkspaceCredential,
+  storedAuthorizationHeader,
+  validateWorkspaceDeviceAuthorizationOptions,
   workspaceCredentialPath,
+  type WorkspaceDevicePollOptions,
 } from "./workspace-client";
+import type { WorkspaceControlManifest } from "../shared/workspace-control";
+import {
+  adoptWorkspaceLifecycleWithPrompt,
+  inspectWorkspaceLifecycle,
+  isWorkspaceLifecycleOfflineRecoveryEligible,
+  recoverWorkspaceLifecycleFromAuthority,
+  restartWorkspaceLifecycle,
+  runLegacyWorkspaceSupervisorAction,
+  startWorkspaceLifecycle,
+  statusWorkspaceLifecycle,
+  stopWorkspaceLifecycle,
+  type WorkspaceLifecycleResult,
+} from "./workspace-lifecycle";
 import { resolveWorkspaceTarget } from "./workspace-target";
 import { resolveWorkspaceConsoleUrl } from "./workspace-console";
 import {
@@ -151,14 +173,30 @@ import {
 import {
   getWorkspaceSupervisorLogTail,
   getWorkspaceSupervisorStatus,
-  startWorkspaceSupervisor,
-  stopWorkspaceSupervisor,
-  type WorkspaceSupervisorStartOptions,
 } from "./cubecloud-agent-supervisor";
 import {
   listWorkspaceSessions,
   listWorkspaceAgents,
 } from "./cubecloud-agent-sessions";
+import {
+  getWorkspaceHelixMcpStatus,
+  registerHelixMcp,
+} from "./workspace-helix-mcp";
+import { workspaceAuditList } from "./workspace-audit";
+import {
+  RENDERER_CONVERSION_MAX_BYTES,
+  RENDERER_LOCAL_SAVE_MAX_BYTES,
+  RENDERER_MEDIA_MAX_BYTES,
+  authorizeRendererFileReadRoot,
+  readRendererDirectory,
+  readRendererFileBinary,
+  readRendererImageFile,
+  readRendererTextFile,
+  rendererFileExists,
+  resolveRendererFilePath,
+  stageRendererFileForConversion,
+} from "./renderer-file-read";
+import { hermesRendererCredentialPaths } from "./renderer-file-read-policy";
 import {
   clearMooTasksSidecarLogs,
   getMooTasksSidecarLogTail,
@@ -188,6 +226,10 @@ import {
   stopHeadroomMcpServer,
   type HeadroomMcpStartOptions,
 } from "./mcp/headroom-mcp-server";
+import {
+  closeHelixFoundryMcpServer,
+  startHelixFoundryMcpServer,
+} from "./mcp/helix-foundry-mcp-server";
 import {
   compressMessages,
   getHeadroomStats,
@@ -539,6 +581,44 @@ import {
   sshDiscoverMemoryProviders,
 } from "./ssh-remote";
 
+const workspaceDevicePollControllers = new Map<string, AbortController>();
+
+function workspaceDevicePollKey(origin: string, deviceCode: string): string {
+  return `${origin}\u0000${deviceCode}`;
+}
+
+function cancelWorkspaceDevicePoll(
+  origin: string,
+  deviceCode: string,
+): boolean {
+  const key = workspaceDevicePollKey(origin, deviceCode);
+  const controller = workspaceDevicePollControllers.get(key);
+  if (!controller) return false;
+  workspaceDevicePollControllers.delete(key);
+  controller.abort();
+  return true;
+}
+
+function resolveWorkspaceDevicePollCancellationOrigin(
+  rawUrl: string | null,
+): string {
+  if (rawUrl !== null) {
+    const origin = normalizeTrustedWorkspaceOrigin(rawUrl);
+    if (!origin) {
+      throw new TypeError(
+        "invalid workspace target: cancellation origin must be HTTP(S)",
+      );
+    }
+    return origin;
+  }
+  const target = resolveWorkspaceActionOrigin(
+    rawUrl,
+    resolveWorkspaceTarget().baseUrl,
+  );
+  if (!target.ok) throw new TypeError(target.error);
+  return target.baseUrl;
+}
+
 process.on("uncaughtException", (err) => {
   console.error("[MAIN UNCAUGHT]", err);
 });
@@ -770,6 +850,168 @@ function createDefaultNoulDecide(): (
 /** The decision audit log path (per-profile bench dir). */
 function decisionAuditPath(): string {
   return join(getHermesHome(), "decisions.jsonl");
+}
+
+async function withWorkspaceLifecycleManifest(
+  rawUrl: unknown,
+  action: (
+    manifest: WorkspaceControlManifest,
+    targetOrigin: string,
+  ) => Promise<WorkspaceLifecycleResult>,
+  unavailable?: (targetOrigin: string) => Promise<WorkspaceLifecycleResult>,
+): Promise<WorkspaceLifecycleResult> {
+  const target = resolveWorkspaceActionOrigin(
+    rawUrl,
+    resolveWorkspaceTarget().baseUrl,
+  );
+  if (!target.ok) {
+    return {
+      ok: false,
+      desktopOnly: false,
+      error: target.error,
+    };
+  }
+  const base = target.baseUrl;
+  const probe = await probeCubecloudAgentAtOrigin(
+    base,
+    await authorizationHeader(base),
+  );
+  const liveManifest = probe.manifest;
+  const compatible =
+    liveManifest !== null && probe.contractDrift === "none";
+  if (!compatible) {
+    if (isWorkspaceLifecycleOfflineRecoveryEligible(probe) && unavailable) {
+      return unavailable(base);
+    }
+    return {
+      ok: false,
+      desktopOnly: false,
+      error: workspaceControlContractFailureError(
+        probe.manifestStatus,
+        probe.error,
+        probe.contractDrift,
+      ),
+    };
+  }
+  return action(liveManifest, base);
+}
+
+const rendererFileReadRoots = new Set<string>();
+
+function rendererFileReadOptions(): {
+  allowedRoots: string[];
+  deniedPaths: string[];
+} {
+  return {
+    allowedRoots: [...rendererFileReadRoots],
+    deniedPaths: hermesRendererCredentialPaths(
+      getHermesHome(),
+      workspaceCredentialPath(),
+    ),
+  };
+}
+
+function readElectronRendererDirectory(
+  dirPath: string,
+): ReturnType<typeof readRendererDirectory> {
+  return readRendererDirectory(dirPath, rendererFileReadOptions());
+}
+
+function readElectronRendererTextFile(
+  filePath: string,
+  maxBytes?: number,
+): ReturnType<typeof readRendererTextFile> {
+  return readRendererTextFile(filePath, maxBytes, rendererFileReadOptions());
+}
+
+function readElectronRendererImageFile(
+  filePath: string,
+): ReturnType<typeof readRendererImageFile> {
+  return readRendererImageFile(
+    filePath,
+    rendererFileReadOptions(),
+    RENDERER_MEDIA_MAX_BYTES,
+  );
+}
+
+async function readElectronRendererMediaFile(
+  filePath: unknown,
+): Promise<string | null> {
+  const file = await readRendererFileBinary(
+    filePath,
+    rendererFileReadOptions(),
+    RENDERER_MEDIA_MAX_BYTES,
+  );
+  return file ? mediaDataUrlFromBuffer(file.buffer, file.extension) : null;
+}
+
+function electronRendererMediaFileExists(filePath: unknown): Promise<boolean> {
+  return rendererFileExists(filePath, rendererFileReadOptions());
+}
+
+async function saveElectronRendererMediaFile(
+  src: unknown,
+  name: unknown,
+  win: BrowserWindow | null,
+): Promise<boolean> {
+  if (typeof src !== "string" || typeof name !== "string") return false;
+  if (src.startsWith("data:") || /^https?:\/\//i.test(src)) {
+    return saveMedia(src, name, win);
+  }
+  const file = await readRendererFileBinary(
+    src,
+    rendererFileReadOptions(),
+    RENDERER_LOCAL_SAVE_MAX_BYTES,
+  );
+  if (!file) return false;
+  return saveMedia(file.buffer, name, win);
+}
+
+function saveElectronRendererMediaFileFromIpc(
+  event: Electron.IpcMainInvokeEvent,
+  src: unknown,
+  name: unknown,
+): Promise<boolean> {
+  return saveElectronRendererMediaFile(
+    src,
+    name,
+    BrowserWindow.fromWebContents(event.sender),
+  );
+}
+
+function sanitizedRendererConversionFailure(
+  permanent?: boolean,
+): DocumentConverterOutcome {
+  return {
+    success: false,
+    error: "File conversion failed.",
+    ...(permanent === undefined ? {} : { permanent }),
+  };
+}
+
+async function convertElectronRendererFileToMarkdown(
+  filePath: unknown,
+): Promise<DocumentConverterOutcome> {
+  const staged = await stageRendererFileForConversion(
+    filePath,
+    rendererFileReadOptions(),
+    RENDERER_CONVERSION_MAX_BYTES,
+  );
+  if (!staged) return sanitizedRendererConversionFailure(true);
+
+  try {
+    try {
+      const outcome = await convertFileToMarkdown(staged.path);
+      if (outcome.success) {
+        return outcome;
+      }
+      return sanitizedRendererConversionFailure(outcome.permanent);
+    } catch {
+      return sanitizedRendererConversionFailure();
+    }
+  } finally {
+    await staged.cleanup();
+  }
 }
 
 function setupIPC(): void {
@@ -1546,13 +1788,13 @@ function setupIPC(): void {
 
   // Media —render agent-generated images and save them to disk (#299).
   ipcMain.handle("read-media-file", (_event, filePath: string) =>
-    readMediaAsDataUrl(filePath),
+    readElectronRendererMediaFile(filePath),
   );
   ipcMain.handle("save-media-file", (event, src: string, name: string) =>
-    saveMedia(src, name, BrowserWindow.fromWebContents(event.sender)),
+    saveElectronRendererMediaFileFromIpc(event, src, name),
   );
   ipcMain.handle("media-file-exists", (_event, filePath: string) =>
-    mediaFileExists(filePath),
+    electronRendererMediaFileExists(filePath),
   );
 
   // Native right-click menu for a rendered media element (#299): "Open"
@@ -1582,8 +1824,14 @@ function setupIPC(): void {
             if (isUrl) {
               openExternalUrl(src);
             } else {
-              shell.openPath(src).then((err) => {
-                if (err) console.error("[media] open failed:", err);
+              void resolveRendererFilePath(
+                src,
+                rendererFileReadOptions(),
+              ).then((resolvedPath) => {
+                if (!resolvedPath) return;
+                shell.openPath(resolvedPath).then((err) => {
+                  if (err) console.error("[media] open failed:", err);
+                });
               });
             }
           },
@@ -1592,7 +1840,7 @@ function setupIPC(): void {
       template.push({
         label: labels.saveAs,
         click: () => {
-          void saveMedia(src, name, win);
+          void saveElectronRendererMediaFile(src, name, win);
         },
       });
       Menu.buildFromTemplate(template).popup({ window: win });
@@ -1896,29 +2144,40 @@ function setupIPC(): void {
       size?: number;
       error?: string;
     }> => {
-      const conversion = await convertFileToMarkdown(filePath);
+      const conversion =
+        await convertElectronRendererFileToMarkdown(filePath);
       if (!conversion.success) {
         return { success: false, error: conversion.error };
       }
-      const displayName = title || filePath.split(/[\\/]/).pop() || "untitled";
-      const written = writeWikiRawSource(
-        displayName,
-        conversion.result.markdown,
-        profile,
-      );
-      // Append a log entry so future ingests are auditable.
-      appendWikiLog(
-        profile,
-        "ingest",
-        displayName,
-        `Converted via ${conversion.result.converter} (${conversion.result.markdown.length} bytes) → ${written.relPath}`,
-      );
-      return {
-        success: true,
-        conversion,
-        relPath: written.relPath,
-        size: written.size,
-      };
+      const displayName =
+        (typeof title === "string" && title.trim()) ||
+        filePath.split(/[\\/]/).pop() ||
+        "untitled";
+      try {
+        const written = writeWikiRawSource(
+          displayName,
+          conversion.result.markdown,
+          profile,
+        );
+        try {
+          appendWikiLog(
+            profile,
+            "ingest",
+            displayName,
+            `Converted via ${conversion.result.converter} (${conversion.result.markdown.length} bytes) → ${written.relPath}`,
+          );
+        } catch {
+          // Log append is best-effort.
+        }
+        return {
+          success: true,
+          conversion,
+          relPath: written.relPath,
+          size: written.size,
+        };
+      } catch {
+        return { success: false, error: "File conversion failed." };
+      }
     },
   );
 
@@ -1964,7 +2223,7 @@ function setupIPC(): void {
   ipcMain.handle(
     "convert-file-to-markdown",
     async (_event, filePath: string): Promise<DocumentConverterOutcome> => {
-      return convertFileToMarkdown(filePath);
+      return convertElectronRendererFileToMarkdown(filePath);
     },
   );
   ipcMain.handle("is-markitdown-available", (): { available: boolean } => ({
@@ -2658,7 +2917,10 @@ function setupIPC(): void {
       ? await dialog.showOpenDialog(win, { properties: ["openDirectory"] })
       : await dialog.showOpenDialog({ properties: ["openDirectory"] });
     if (result.canceled || result.filePaths.length === 0) return null;
-    return result.filePaths[0];
+    const root = await authorizeRendererFileReadRoot(result.filePaths[0]);
+    if (!root) return null;
+    rendererFileReadRoots.add(root);
+    return root;
   });
 
   // Reveal the data directory in the OS file browser. Returns
@@ -2681,42 +2943,14 @@ function setupIPC(): void {
   // Read directory contents for worktree panel
   ipcMain.handle(
     "read-directory",
-    async (
-      _event,
-      dirPath: string,
-    ): Promise<{ name: string; isDirectory: boolean }[] | null> => {
-      try {
-        const entries = await readdir(dirPath, { withFileTypes: true });
-        return entries.map((entry) => ({
-          name: entry.name,
-          isDirectory: entry.isDirectory(),
-        }));
-      } catch {
-        return null;
-      }
-    },
+    (_event, dirPath: string) => readElectronRendererDirectory(dirPath),
   );
 
   // Read file contents for file viewer
   ipcMain.handle(
     "read-file",
-    async (
-      _event,
-      filePath: string,
-      maxBytes?: number,
-    ): Promise<{ content: string; truncated: boolean } | null> => {
-      try {
-        const limit = maxBytes ?? 102400; // Default 100KB
-        const buffer = await readFile(filePath);
-        const truncated = buffer.byteLength > limit;
-        const content = truncated
-          ? buffer.subarray(0, limit).toString("utf-8")
-          : buffer.toString("utf-8");
-        return { content, truncated };
-      } catch {
-        return null;
-      }
-    },
+    (_event, filePath: string, maxBytes?: number) =>
+      readElectronRendererTextFile(filePath, maxBytes),
   );
 
   // Open file in default application
@@ -2732,32 +2966,8 @@ function setupIPC(): void {
   // Read image file as data URL for preview
   ipcMain.handle(
     "read-image-file",
-    async (_event, filePath: string): Promise<string | null> => {
-      try {
-        const buffer = await readFile(filePath);
-        const ext = extname(filePath).toLowerCase().slice(1);
-        const mimeType =
-          ext === "png"
-            ? "image/png"
-            : ext === "jpg" || ext === "jpeg"
-              ? "image/jpeg"
-              : ext === "gif"
-                ? "image/gif"
-                : ext === "webp"
-                  ? "image/webp"
-                  : ext === "svg"
-                    ? "image/svg+xml"
-                    : ext === "bmp"
-                      ? "image/bmp"
-                      : ext === "ico"
-                        ? "image/x-icon"
-                        : "application/octet-stream";
-        const base64 = buffer.toString("base64");
-        return `data:${mimeType};base64,${base64}`;
-      } catch {
-        return null;
-      }
-    },
+    (_event, filePath: string) =>
+      readElectronRendererImageFile(filePath),
   );
   ipcMain.handle(
     "kanban-dispatch-once",
@@ -2944,17 +3154,17 @@ function setupIPC(): void {
   // workspace↔desktop control-console plan. Stateless HTTP probe of
   // /health + opportunistic /v1/info and /v1/stack/status. Never
   // throws: unreachable returns `reachable: false` with `error`.
-  // The renderer passes an optional loopback origin (normalized with
-  // `normalizeWorkspaceOrigin`); arbitrary/non-loopback URLs are
-  // rejected to the default 127.0.0.1:6767.
+  // The renderer passes an optional loopback origin. Target resolution
+  // happens once before credential lookup and fetch; invalid explicit origins
+  // fail closed instead of falling through to another server.
   ipcMain.handle(
     "workspace-probe",
     async (_event, rawUrl?: string | null): Promise<CubecloudAgentProbeResult> => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
-      // With auth enabled, /v1/info and /v1/stack/status need the per-user
-      // credential; /health stays open so an unauthenticated probe still
-      // reports the server as reachable rather than missing.
-      return probeCubecloudAgent(normalized, await authorizationHeader(normalized));
+      return probeCubecloudAgentWithAuthorization(
+        rawUrl,
+        storedAuthorizationHeader,
+        resolveWorkspaceTarget().baseUrl,
+      );
     },
   );
   // The origin the renderer feeds the hardened webview embed
@@ -2964,49 +3174,229 @@ function setupIPC(): void {
     return resolveWorkspaceTarget().baseUrl;
   });
 
-  // AI Workspace lifecycle supervisor — contract row B. Best-effort:
-  // a missing CLI resolves to `state: "stopped"` + reason rather
-  // than throwing (mirrors the everos/headroom sidecar family).
+  // AI Workspace lifecycle supervisor status remains visible, but legacy
+  // start/stop routes are manifest-gated. Only an exactly local-cli
+  // deployment can reach the existing fixed-argv supervisor.
   ipcMain.handle("workspace-supervisor-status", () =>
     getWorkspaceSupervisorStatus(),
   );
   ipcMain.handle(
     "workspace-supervisor-start",
-    async (_event, options?: WorkspaceSupervisorStartOptions) =>
-      startWorkspaceSupervisor(options ?? {}),
+    async (_event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(rawUrl, (manifest) =>
+        runLegacyWorkspaceSupervisorAction("start", manifest),
+        () => runLegacyWorkspaceSupervisorAction("start", null),
+      ),
   );
-  ipcMain.handle("workspace-supervisor-stop", async () =>
-    stopWorkspaceSupervisor(),
+  ipcMain.handle(
+    "workspace-supervisor-stop",
+    async (_event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(rawUrl, (manifest) =>
+        runLegacyWorkspaceSupervisorAction("stop", manifest),
+        () => runLegacyWorkspaceSupervisorAction("stop", null),
+      ),
   );
   ipcMain.handle("workspace-supervisor-log-tail", () =>
     getWorkspaceSupervisorLogTail(),
   );
 
+  // Adopted Compose lifecycle is Electron-main only. The browser kernel
+  // deliberately returns a desktop-only result for these same channels.
+  // Lifecycle state returned here is redacted: persisted compose paths
+  // never cross IPC.
+  ipcMain.handle(
+    "workspace-lifecycle-inspect",
+    (_event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(
+        rawUrl,
+        (manifest, targetOrigin) =>
+          inspectWorkspaceLifecycle(manifest, {
+            targetOrigin,
+            manifestSource: "live",
+          }),
+        (targetOrigin) =>
+          recoverWorkspaceLifecycleFromAuthority("inspect", {
+            targetOrigin,
+          }),
+      ),
+  );
+  ipcMain.handle(
+    "workspace-lifecycle-adopt",
+    async (event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(rawUrl, (manifest, targetOrigin) => {
+        const win = BrowserWindow.fromWebContents(event.sender);
+        return adoptWorkspaceLifecycleWithPrompt(manifest, {
+          chooseComposeFiles: async () => {
+            const options = {
+              title: "Choose workspace Compose files",
+              properties: ["openFile", "multiSelections"] as (
+                "openFile" | "multiSelections"
+              )[],
+              filters: [
+                {
+                  name: "Docker Compose YAML",
+                  extensions: ["yml", "yaml"],
+                },
+              ],
+            };
+            const result = win
+              ? await dialog.showOpenDialog(win, options)
+              : await dialog.showOpenDialog(options);
+            return result.canceled || result.filePaths.length === 0
+              ? null
+              : result.filePaths;
+          },
+          confirmAdoption: async (summary) => {
+            const detail = [
+              `Deployment: ${summary.deploymentId}`,
+              `Project: ${summary.composeProject}`,
+              `Profiles: ${
+                summary.composeProfiles.length > 0
+                  ? summary.composeProfiles.join(", ")
+                  : "none"
+              }`,
+              "",
+              "Services:",
+              ...summary.services.map((service) => `- ${service}`),
+              "",
+              "Digest-pinned service images:",
+              ...summary.services.map(
+                (service) => `- ${service}: ${summary.serviceImages[service]}`,
+              ),
+              "",
+              `Data volumes: ${summary.dataVolumePolicy}`,
+              `Rollback: ${summary.rollbackBehavior}`,
+            ].join("\n");
+            const options = {
+              type: "warning" as const,
+              title: "Adopt workspace lifecycle",
+              message:
+                "Allow Cubecloud Foundry to manage this Compose deployment?",
+              detail,
+              buttons: ["Cancel", "Adopt workspace"],
+              defaultId: 0,
+              cancelId: 0,
+              noLink: true,
+            };
+            const result = win
+              ? await dialog.showMessageBox(win, options)
+              : await dialog.showMessageBox(options);
+            return result.response === 1;
+          },
+        }, { targetOrigin, manifestSource: "live" });
+      }),
+  );
+  ipcMain.handle(
+    "workspace-lifecycle-status",
+    (_event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(
+        rawUrl,
+        (manifest, targetOrigin) =>
+          statusWorkspaceLifecycle(manifest, {
+            targetOrigin,
+            manifestSource: "live",
+          }),
+        (targetOrigin) =>
+          recoverWorkspaceLifecycleFromAuthority("status", {
+            targetOrigin,
+          }),
+      ),
+  );
+  ipcMain.handle(
+    "workspace-lifecycle-start",
+    (_event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(
+        rawUrl,
+        (manifest, targetOrigin) =>
+          startWorkspaceLifecycle(manifest, {
+            targetOrigin,
+            manifestSource: "live",
+          }),
+        (targetOrigin) =>
+          recoverWorkspaceLifecycleFromAuthority("start", {
+            targetOrigin,
+          }),
+      ),
+  );
+  ipcMain.handle(
+    "workspace-lifecycle-stop",
+    (_event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(rawUrl, (manifest, targetOrigin) =>
+        stopWorkspaceLifecycle(manifest, {
+          targetOrigin,
+          manifestSource: "live",
+        }),
+      ),
+  );
+  ipcMain.handle(
+    "workspace-lifecycle-restart",
+    (_event, rawUrl?: string | null) =>
+      withWorkspaceLifecycleManifest(rawUrl, (manifest, targetOrigin) =>
+        restartWorkspaceLifecycle(manifest, {
+          targetOrigin,
+          manifestSource: "live",
+        }),
+      ),
+  );
+
   // Workspace read-only session/agent mirrors — contract row D/R1.
   // NEW-WIRING (C1): the sessions module shipped in V2.10.80 with no
   // IPC wiring; the console kernel was its first caller. The renderer
-  // passes the workspace origin (normalized loopback-only, same class
-  // as the probe handler above); arbitrary origins are rejected to the
-  // default 127.0.0.1:6767.
+  // passes the origin returned by the probe. Explicit loopback remains
+  // accepted for local tooling, while a remote explicit origin must exactly
+  // match the resolved configured target; invalid input never falls back.
   ipcMain.handle(
     "workspace-sessions-list",
     async (_event, baseUrl: string, options?: { limit?: number; searchQuery?: string }) => {
-      const normalized = normalizeWorkspaceOrigin(baseUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      const target = resolveWorkspaceActionOrigin(
+        baseUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
       return listWorkspaceSessions(
-        normalized,
+        base,
         options ?? {},
-        await authorizationHeader(normalized),
+        await authorizationHeader(base),
       );
     },
   );
   ipcMain.handle("workspace-agents-list", async (_event, baseUrl: string) => {
-    const normalized = normalizeWorkspaceOrigin(baseUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+    const target = resolveWorkspaceActionOrigin(
+      baseUrl,
+      resolveWorkspaceTarget().baseUrl,
+    );
+    if (!target.ok) throw new TypeError(target.error);
+    const base = target.baseUrl;
     return listWorkspaceAgents(
-      normalized,
+      base,
       100,
-      await authorizationHeader(normalized),
+      await authorizationHeader(base),
     );
   });
+  ipcMain.handle("workspace-helix-mcp-status", () =>
+    getWorkspaceHelixMcpStatus(),
+  );
+  ipcMain.handle(
+    "workspace-helix-mcp-register",
+    async (_event, rawUrl: string | null, sessionId: string) => {
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      return registerHelixMcp(
+        base,
+        typeof sessionId === "string" ? sessionId : "",
+        await authorizationHeader(base),
+      );
+    },
+  );
+  ipcMain.handle(
+    "workspace-audit-list",
+    (_event, limit?: number) => workspaceAuditList(limit),
+  );
 
   // Workspace console embed — contract row C (P2). The renderer's
   // WorkspaceConsole screen gets the loopback origin here; navigation
@@ -3107,8 +3497,14 @@ function setupIPC(): void {
       rawUrl: string | null,
       input: AgentBundleInput,
     ) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined);
-      return promoteAgentBundle(normalized ?? CUBECLOUD_AGENT_DEFAULT_URL, input);
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      const auth = await authorizationHeader(base);
+      return promoteAgentBundle(base, input, auth);
     },
   );
 
@@ -3164,11 +3560,16 @@ function setupIPC(): void {
       rawUrl: string | null,
       sessionId: string,
     ) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
       // A multi-user workspace requires a per-user credential. `null` when
       // none is held; a loopback server with auth disabled ignores the header.
-      const auth = await authorizationHeader(normalized);
-      return listPendingElicitations(normalized, sessionId, auth);
+      const auth = await authorizationHeader(base);
+      return listPendingElicitations(base, sessionId, auth);
     },
   );
   ipcMain.handle(
@@ -3178,18 +3579,31 @@ function setupIPC(): void {
       rawUrl: string | null,
       sessionId: string,
       elicitationId: string,
-      verdict: GovernanceVerdictBody & { targetSessionId?: string },
+      verdict: unknown,
     ) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
+      const verdictBody = validateGovernanceVerdictBody(verdict);
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
       // Mirrored-child routing: deliver to the session the workspace
       // names (defaults to the parent session id).
-      const deliverSession = verdict.targetSessionId || sessionId;
-      const auth = await authorizationHeader(normalized);
+      const deliverSession =
+        typeof verdict === "object" &&
+        verdict !== null &&
+        "targetSessionId" in verdict &&
+        typeof verdict.targetSessionId === "string" &&
+        verdict.targetSessionId.length > 0
+          ? verdict.targetSessionId
+          : sessionId;
+      const auth = await authorizationHeader(base);
       return resolveElicitation(
-        normalized,
+        base,
         deliverSession,
         elicitationId,
-        { action: verdict.action, content: verdict.content },
+        verdictBody,
         auth,
       );
     },
@@ -3197,23 +3611,48 @@ function setupIPC(): void {
   ipcMain.handle(
     "workspace-governance-surfaces",
     async (_event, rawUrl: string | null) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
-      const auth = await authorizationHeader(normalized);
-      return listGovernanceSurfaces(normalized, auth);
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      const auth = await authorizationHeader(base);
+      return listGovernanceSurfaces(base, auth);
     },
   );
 
   // ── Device grant (RFC 8628) — the multi-user credential path ──────
   // The remote workspace is multi-user, so the console needs a per-user
-  // credential it can hold. These three handlers are the entire client side
+  // credential it can hold. These handlers are the entire client side
   // of the flow: start → (user approves in a browser) → poll lands the token
   // in the credential store. The credential NEVER crosses to the renderer:
-  // only `user`/`origin`/`expiresAt` are returned, never `accessToken`.
+  // only session metadata, including normalized scopes, is returned.
   ipcMain.handle(
     "workspace-device-authorize",
-    async (_event, rawUrl: string | null) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
-      return requestDeviceAuthorization(normalized);
+    async (
+      _event,
+      rawUrl: string | null,
+      options: unknown,
+      ...unexpected: unknown[]
+    ) => {
+      if (unexpected.length > 0) {
+        throw new TypeError(
+          "workspaceDeviceAuthorize accepts at most url and options arguments",
+        );
+      }
+      const authorizationOptions =
+        validateWorkspaceDeviceAuthorizationOptions(options);
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      return requestDeviceAuthorization(
+        base,
+        authorizationOptions ?? {},
+      );
     },
   );
   ipcMain.handle(
@@ -3221,51 +3660,98 @@ function setupIPC(): void {
     async (
       _event,
       rawUrl: string | null,
-      options: { deviceCode: string; interval: number; expiresIn: number },
+      options: WorkspaceDevicePollOptions,
     ) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
-      const result = await pollForDeviceToken(normalized, options);
-      return {
-        success: result.success,
-        polls: result.polls,
-        reason: result.reason,
-        expiresAt: result.credential?.expiresAt ?? null,
-      };
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      const key = workspaceDevicePollKey(base, options.deviceCode);
+      workspaceDevicePollControllers.get(key)?.abort();
+      const controller = new AbortController();
+      workspaceDevicePollControllers.set(key, controller);
+      try {
+        const result = await pollForDeviceToken(base, {
+          ...options,
+          signal: controller.signal,
+        });
+        return publicWorkspaceDevicePollResult(result);
+      } finally {
+        if (workspaceDevicePollControllers.get(key) === controller) {
+          workspaceDevicePollControllers.delete(key);
+        }
+      }
+    },
+  );
+  ipcMain.handle(
+    "workspace-device-poll-cancel",
+    async (_event, rawUrl: string | null, deviceCode: string) => {
+      return cancelWorkspaceDevicePoll(
+        resolveWorkspaceDevicePollCancellationOrigin(rawUrl),
+        deviceCode,
+      );
     },
   );
   ipcMain.handle(
     "workspace-credential-status",
     async (_event, rawUrl: string | null) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
-      const credential = readWorkspaceCredential(normalized);
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      const credential = readWorkspaceCredential(base);
       // Deliberately does NOT return the tokens — the renderer only needs to
       // know whether a session exists and when it lapses.
-      return {
-        signedIn: credential !== null,
-        origin: credential?.origin ?? null,
-        expiresAt: credential?.expiresAt ?? null,
-        storePath: workspaceCredentialPath(),
-      };
+      return publicWorkspaceCredentialStatus(credential);
     },
   );
   ipcMain.handle(
     "workspace-credential-refresh",
-    async (_event, rawUrl: string | null) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
-      const result = await refreshWorkspaceCredential(normalized);
-      return {
-        success: result.success,
-        reason: result.reason,
-        expiresAt: result.credential?.expiresAt ?? null,
-      };
+    async (
+      _event,
+      rawUrl: string | null,
+      options: unknown,
+      ...unexpected: unknown[]
+    ) => {
+      if (unexpected.length > 0) {
+        throw new TypeError(
+          "workspaceCredentialRefresh accepts at most url and options arguments",
+        );
+      }
+      const authorizationOptions =
+        validateWorkspaceDeviceAuthorizationOptions(options);
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      const result = await refreshWorkspaceCredential(
+        base,
+        authorizationOptions ?? {},
+      );
+      return publicWorkspaceCredentialRefreshResult(result);
     },
   );
   ipcMain.handle(
     "workspace-credential-sign-out",
     async (_event, rawUrl: string | null) => {
-      const normalized = normalizeWorkspaceOrigin(rawUrl ?? undefined) ?? CUBECLOUD_AGENT_DEFAULT_URL;
-      clearWorkspaceCredential(normalized);
-      return { success: true };
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      const result = await revokeWorkspaceCredential(base);
+      return {
+        success: result.success,
+        reason: result.reason,
+        error: result.error,
+      };
     },
   );
 
@@ -4003,6 +4489,21 @@ app.whenReady().then(() => {
   createWindow();
   setupUpdater();
 
+  const foundryMcpPort = Number(process.env.FOUNDRY_MCP_PORT ?? 6785);
+  void startHelixFoundryMcpServer({
+    host: "127.0.0.1",
+    port: foundryMcpPort,
+    advertisedHost:
+      process.env.FOUNDRY_MCP_ADVERTISED_HOST?.trim() ||
+      "host.docker.internal",
+    advertisedPort: foundryMcpPort,
+  }).catch((err) => {
+    console.error(
+      "[helix-foundry-mcp] broker failed to start:",
+      err instanceof Error ? err.message : String(err),
+    );
+  });
+
   // Pre-populate default MCP servers on first run so the MCP screen
   // shows pre-installed servers instead of an empty list.
   try {
@@ -4057,6 +4558,12 @@ app.on("before-quit", () => {
   }
   stopGateway();
   stopSshTunnel();
+  void closeHelixFoundryMcpServer().catch((err) => {
+    console.error(
+      "[helix-foundry-mcp] close on shutdown failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+  });
   // Release any open CodeGraph runtime SQLite handles so the
   // OS can drop the DB locks before the process exits. Best-effort
   // — `close()` is idempotent for the wrapper but the SDK throws

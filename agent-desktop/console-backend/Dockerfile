@@ -93,8 +93,9 @@ RUN apk add --no-cache openssh-client
 # The profile directory must exist in the image and be owned by the runtime uid.
 # Docker initialises a NAMED VOLUME from the image path, ownership included, so
 # this single line is what makes `console-data` writable. Without it Docker
-# creates the volume empty and root-owned (0755); the container runs as
-# 1000:1000 and every write fails with EACCES — which surfaces as Settings
+# creates the volume empty and root-owned (0755); Compose defaults the runtime
+# to 1000:1000 and an opted-in bind mount can override CONSOLE_UID/GID. A
+# mismatched runtime cannot write /data/hermes, which surfaces as Settings
 # silently refusing to save and `setLocale` returning 500 at boot. Measured
 # 2026-11-03 on a fresh stack.
 RUN mkdir -p /data/hermes && chown -R 1000:1000 /data/hermes
@@ -141,8 +142,12 @@ RUN rm -rf node_modules/electron node_modules/electron-builder \
 # can still narrow it to 127.0.0.1 when fronting the container with a socket proxy.
 ENV CONSOLE_KERNEL_HOST=0.0.0.0 \
     CONSOLE_KERNEL_PORT=6770 \
+    HERMES_HOME=/data/hermes \
+    FOUNDRY_MCP_HOST=0.0.0.0 \
+    FOUNDRY_MCP_PORT=6785 \
+    FOUNDRY_MCP_HOST_PORT=6786 \
     NODE_ENV=production
-EXPOSE 6770
+EXPOSE 6770 6785
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD node -e "fetch('http://127.0.0.1:'+(process.env.CONSOLE_KERNEL_PORT||6770)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

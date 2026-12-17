@@ -16,17 +16,44 @@
  *   1. A cross-origin request is refused (403), token or not.
  *   2. When a token is configured, a request without it is refused (401).
  *   3. A same-origin request with the correct token succeeds.
- *   4. /health stays reachable without a token (container HEALTHCHECK).
- *   5. No configuration leaks through a refused request.
+ *   4. An anonymous shell prelude redirects to /sign-in without cookies.
+ *   5. Exact same-origin bootstrap returns an opaque expiring session.
+ *   6. /health stays reachable without a token (container HEALTHCHECK).
+ *   7. No configuration leaks through a refused request.
  */
 
-import { describe, expect, it } from "vitest";
-import { request as httpRequest } from "node:http";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConsoleRouteRegistry, createConsoleServer } from "../console-backend/registry";
+import { CONSOLE_LEGACY_COOKIE_DELETION } from "../console-backend/console-session";
+import { resolveConsoleKernelBootstrapToken } from "../console-backend/console-auth";
 
 const TOKEN = "test-token-abc123";
+const rendererFixtures: string[] = [];
+
+function createRendererFixture(): string {
+  const root = mkdtempSync(join(__dirname, ".console-auth-renderer-"));
+  const assets = join(root, "assets");
+  mkdirSync(assets);
+  writeFileSync(
+    join(root, "index.html"),
+    '<!doctype html><html><body><main id="app-shell">Console shell</main><script type="module" src="/assets/app.js"></script></body></html>',
+    "utf8",
+  );
+  writeFileSync(join(assets, "app.js"), "document.body.dataset.appReady = 'yes';\n", "utf8");
+  writeFileSync(join(assets, "app.css"), "body { color: inherit; }\n", "utf8");
+  rendererFixtures.push(root);
+  return root;
+}
+
+afterAll(() => {
+  for (const root of rendererFixtures) {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 function request(
   url: string,
@@ -60,13 +87,79 @@ function request(
   });
 }
 
-function openEventSource(
+type HttpResult = Awaited<ReturnType<typeof request>>;
+
+type ConsoleSession = {
+  sessionToken: string;
+  expiresAt: number;
+};
+
+async function bootstrapSession(
+  base: string,
+  {
+    token = TOKEN,
+    origin = base,
+    host,
+  }: { token?: string; origin?: string; host?: string } = {},
+): Promise<ConsoleSession> {
+  const response = await request(`${base}/api/console/bootstrap`, {
+    method: "POST",
+    headers: {
+      origin,
+      "sec-fetch-site": "same-origin",
+      "x-console-token": token,
+      ...(host ? { host } : {}),
+    },
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers["set-cookie"]).toBeUndefined();
+  return JSON.parse(response.body) as ConsoleSession;
+}
+
+function sessionHeaders(
+  origin: string,
+  session: ConsoleSession,
+): Record<string, string> {
+  return {
+    origin,
+    host: new URL(origin).host,
+    "sec-fetch-site": "same-origin",
+    "x-console-session": session.sessionToken,
+    "x-console-client-id": "client-a",
+  };
+}
+
+function expectLegacyCookieCleared(res: HttpResult): void {
+  expect(res.headers["set-cookie"]).toEqual([
+    CONSOLE_LEGACY_COOKIE_DELETION,
+  ]);
+}
+
+function expectFrameDenied(res: HttpResult): void {
+  expect(res.headers["x-frame-options"]).toBe("DENY");
+  expect(String(res.headers["content-security-policy"])).toContain(
+    "frame-ancestors 'none'",
+  );
+}
+
+function expectSafeOrAbsentFrameHeaders(res: HttpResult): void {
+  if (res.headers["x-frame-options"] !== undefined) {
+    expect(res.headers["x-frame-options"]).toBe("DENY");
+  }
+  if (res.headers["content-security-policy"] !== undefined) {
+    expect(String(res.headers["content-security-policy"])).toContain(
+      "frame-ancestors 'none'",
+    );
+  }
+}
+
+function openEventStream(
   url: string,
   headers: Record<string, string>,
 ): Promise<{ status: number; body: string; headers: Record<string, string | string[] | undefined> }> {
   return new Promise((resolve, reject) => {
     let settled = false;
-    const req = httpRequest(url, { method: "GET", headers }, (res) => {
+    const req = httpRequest(url, { method: "POST", headers }, (res) => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => {
@@ -90,9 +183,8 @@ function openEventSource(
 }
 
 /** Boot a kernel with one harmless capability and run `fn` against it.
- *  `rendererRoot` defaults to a non-existent path so the shell HTML route
- *  answers 404 (no renderer in the test tree) while still exercising the
- *  cookie bootstrap and the /shim.js route. */
+ *  `rendererRoot` defaults to a non-existent path. Auth-enabled root loads
+ *  still serve the standalone login page before static rendering. */
 async function withKernel(
   options: {
     authToken?: string | null;
@@ -132,6 +224,58 @@ async function withKernel(
   });
 }
 
+describe("console kernel bootstrap token migration", () => {
+  it("ignores a legacy env token for bootstrap and keeps cookie deletion", async () => {
+    const legacyToken = "host-scoped-legacy-cookie";
+    const freshToken = "fresh-per-boot-token";
+    const warn = vi.fn();
+    const authToken = resolveConsoleKernelBootstrapToken(
+      { CONSOLE_KERNEL_TOKEN: legacyToken },
+      () => freshToken,
+      warn,
+    );
+
+    expect(authToken).toBe(freshToken);
+    expect(authToken).not.toBe(legacyToken);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("CONSOLE_KERNEL_TOKEN is deprecated"),
+    );
+    expect(warn.mock.calls.flat().join(" ")).not.toContain(legacyToken);
+
+    await withKernel({ authToken }, async (base) => {
+      const legacyBootstrap = await request(`${base}/api/console/bootstrap`, {
+        method: "POST",
+        headers: {
+          origin: base,
+          "sec-fetch-site": "same-origin",
+          "x-console-token": legacyToken,
+        },
+      });
+      expect(legacyBootstrap.status).toBe(401);
+      expect(legacyBootstrap.headers["set-cookie"]).toBeUndefined();
+
+      const signIn = await request(`${base}/sign-in`);
+      expectLegacyCookieCleared(signIn);
+    });
+  });
+
+  it("uses the explicit V2 bootstrap token", () => {
+    const bootstrapToken = "explicit-v2-bootstrap-token";
+    const mint = vi.fn(() => {
+      throw new Error("must not mint when V2 is configured");
+    });
+
+    expect(
+      resolveConsoleKernelBootstrapToken(
+        { CONSOLE_KERNEL_BOOTSTRAP_TOKEN: bootstrapToken },
+        mint,
+        vi.fn(),
+      ),
+    ).toBe(bootstrapToken);
+    expect(mint).not.toHaveBeenCalled();
+  });
+});
+
 describe("console kernel transport security", () => {
   it("refuses a cross-origin POST (the CSRF path), token or not", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
@@ -146,12 +290,18 @@ describe("console kernel transport security", () => {
     });
   });
 
-  it("refuses a cross-origin POST even with a valid token", async () => {
+  it("refuses a cross-origin POST even with a valid session", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
+      const session = await bootstrapSession(base);
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
-        headers: { origin: "http://evil.example", "x-console-token": TOKEN },
+        headers: {
+          origin: "http://evil.example",
+          host: "evil.example",
+          "sec-fetch-site": "cross-site",
+          "x-console-session": session.sessionToken,
+        },
       });
       expect(res.status).toBe(403);
     });
@@ -185,30 +335,46 @@ describe("console kernel transport security", () => {
     });
   });
 
-  it("refuses a POST with the WRONG token (401)", async () => {
-    await withKernel({ authToken: TOKEN }, async (base) => {
-      const res = await request(`${base}/api/console/kernelHome`, {
-        method: "POST",
-        body: "[]",
-        headers: { "x-console-token": "not-the-token" },
-      });
-      expect(res.status).toBe(401);
-    });
-  });
-
-  it("accepts the exact request origin with the correct token", async () => {
+  it("refuses a POST with an explicit operator token (401)", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
         headers: {
-          "x-console-token": TOKEN,
           origin: base,
           "sec-fetch-site": "same-origin",
+          "x-console-token": TOKEN,
         },
+      });
+      expect(res.status).toBe(401);
+    });
+  });
+
+  it("accepts the exact request origin with the issued session", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const session = await bootstrapSession(base);
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: sessionHeaders(base, session),
       });
       expect(res.status).toBe(200);
       expect(JSON.parse(res.body)).toMatchObject({ success: true });
+    });
+  });
+
+  it("rejects an issued session when Origin is absent", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const session = await bootstrapSession(base);
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          "sec-fetch-site": "same-origin",
+          "x-console-session": session.sessionToken,
+        },
+      });
+      expect(res.status).toBe(403);
     });
   });
 
@@ -222,8 +388,8 @@ describe("console kernel transport security", () => {
           host: attackerHost,
           origin: `http://${attackerHost}`,
           "sec-fetch-site": "same-origin",
-          "x-console-token": TOKEN,
-          cookie: `console_token=${TOKEN}`,
+          "x-console-session": "a".repeat(43),
+          cookie: "console_token=legacy-operator-cookie",
         },
       });
       expect(res.status).toBe(403);
@@ -237,7 +403,7 @@ describe("console kernel transport security", () => {
         method: "POST",
         body: "[]",
         headers: {
-          "x-console-token": TOKEN,
+          "x-console-session": "attacker-chosen-session",
           origin: "http://127.0.0.1:1",
         },
       });
@@ -245,13 +411,28 @@ describe("console kernel transport security", () => {
     });
   });
 
+  it("binds a session to the origin that issued it", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const session = await bootstrapSession(base);
+      const port = new URL(base).port;
+      const alias = `http://localhost:${port}`;
+      const res = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: sessionHeaders(alias, session),
+      });
+      expect(res.status).toBe(401);
+    });
+  });
+
   it("refuses an exact origin with Sec-Fetch-Site: same-site", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
+      const session = await bootstrapSession(base);
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
         headers: {
-          "x-console-token": TOKEN,
+          "x-console-session": session.sessionToken,
           origin: base,
           "sec-fetch-site": "same-site",
         },
@@ -266,11 +447,11 @@ describe("console kernel transport security", () => {
         method: "POST",
         body: "[]",
         headers: {
-          cookie: `console_token=${TOKEN}`,
+          cookie: "console_token=legacy-operator-cookie",
           "sec-fetch-site": "same-site",
         },
       });
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(401);
       expect(res.body).not.toContain("/tmp/hermes");
     });
   });
@@ -282,27 +463,26 @@ describe("console kernel transport security", () => {
         body: "[]",
         headers: {
           host: `attacker.example:${new URL(base).port}`,
-          cookie: `console_token=${TOKEN}`,
+          cookie: "console_token=legacy-operator-cookie",
           "sec-fetch-site": "same-origin",
         },
       });
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(401);
       expect(res.body).not.toContain("/tmp/hermes");
     });
   });
 
-  it("allows an explicit token with no Origin despite an attacker Host", async () => {
+  it("rejects an originless session despite an attacker Host", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
         headers: {
           host: `attacker.example:${new URL(base).port}`,
-          "x-console-token": TOKEN,
+          "x-console-session": "a".repeat(43),
         },
       });
-      expect(res.status).toBe(200);
-      expect(JSON.parse(res.body)).toMatchObject({ success: true });
+      expect(res.status).toBe(403);
     });
   });
 
@@ -313,27 +493,31 @@ describe("console kernel transport security", () => {
         publicOrigin: "https://console.example.test/",
       },
       async (base) => {
+        const publicOrigin = "https://console.example.test";
+        const publicSession = await bootstrapSession(base, {
+          origin: publicOrigin,
+          host: new URL(publicOrigin).host,
+        });
         const configured = await request(`${base}/api/console/kernelHome`, {
           method: "POST",
           body: "[]",
-          headers: {
-            "x-console-token": TOKEN,
-            origin: "https://console.example.test",
-          },
+          headers: sessionHeaders(publicOrigin, publicSession),
         });
         expect(configured.status).toBe(200);
 
         const internalPort = new URL(base).port;
         for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+          const origin = `http://${host}:${internalPort}`;
+          const session = await bootstrapSession(base, {
+            origin,
+            host: new URL(origin).host,
+          });
           const requestDerived = await request(
             `${base}/api/console/kernelHome`,
             {
               method: "POST",
               body: "[]",
-              headers: {
-                "x-console-token": TOKEN,
-                origin: `http://${host}:${internalPort}`,
-              },
+              headers: sessionHeaders(origin, session),
             },
           );
           expect(requestDerived.status).toBe(200);
@@ -345,8 +529,10 @@ describe("console kernel transport security", () => {
             method: "POST",
             body: "[]",
             headers: {
-              "x-console-token": TOKEN,
+              "x-console-session": publicSession.sessionToken,
               origin: "https://localhost",
+              host: "localhost",
+              "sec-fetch-site": "same-origin",
             },
           },
         );
@@ -357,11 +543,11 @@ describe("console kernel transport security", () => {
           body: "[]",
           headers: {
             host: "console.example.test",
-            cookie: `console_token=${TOKEN}`,
+            cookie: "console_token=legacy-operator-cookie",
             "sec-fetch-site": "same-origin",
           },
         });
-        expect(configuredCookie.status).toBe(200);
+        expect(configuredCookie.status).toBe(401);
       },
     );
   });
@@ -378,10 +564,14 @@ describe("console kernel transport security", () => {
           "http://localhost:7001",
           "http://[::1]:7001",
         ]) {
+          const session = await bootstrapSession(base, {
+            origin,
+            host: new URL(origin).host,
+          });
           const external = await request(`${base}/api/console/kernelHome`, {
             method: "POST",
             body: "[]",
-            headers: { "x-console-token": TOKEN, origin },
+            headers: sessionHeaders(origin, session),
           });
           expect(external.status).toBe(200);
         }
@@ -392,8 +582,10 @@ describe("console kernel transport security", () => {
             method: "POST",
             body: "[]",
             headers: {
-              "x-console-token": TOKEN,
+              "x-console-session": "attacker-chosen-session",
               origin: "http://localhost:6770",
+              host: "localhost:6770",
+              "sec-fetch-site": "same-origin",
             },
           },
         );
@@ -409,15 +601,17 @@ describe("console kernel transport security", () => {
         publicOrigin: "http://127.evil.example:7001",
       },
       async (base) => {
+        const publicOrigin = "http://127.evil.example:7001";
+        const session = await bootstrapSession(base, {
+          origin: publicOrigin,
+          host: new URL(publicOrigin).host,
+        });
         const configured = await request(
           `${base}/api/console/kernelHome`,
           {
             method: "POST",
             body: "[]",
-            headers: {
-              "x-console-token": TOKEN,
-              origin: "http://127.evil.example:7001",
-            },
+            headers: sessionHeaders(publicOrigin, session),
           },
         );
         expect(configured.status).toBe(200);
@@ -432,7 +626,12 @@ describe("console kernel transport security", () => {
             {
               method: "POST",
               body: "[]",
-              headers: { "x-console-token": TOKEN, origin },
+              headers: {
+                "x-console-session": session.sessionToken,
+                origin,
+                host: new URL(origin).host,
+                "sec-fetch-site": "same-origin",
+              },
             },
           );
           expect(alias.status).toBe(403);
@@ -450,27 +649,59 @@ describe("console kernel transport security", () => {
     });
   });
 
-  it("keeps the shell HTML reachable WITHOUT a token", async () => {
-    // Regression guard. The gate must apply to the DATA routes (/api/*), not
-    // to the static shell: the SPA load is what establishes the SameSite
-    // cookie in the first place. Gating it is a chicken-and-egg deadlock —
-    // the browser gets a 401 instead of the app, and no user can ever
-    // authenticate. Caught live: `GET /` returned 401 against a real
-    // container.
-    await withKernel({ authToken: TOKEN }, async (base) => {
-      const res = await request(`${base}/`);
-      expect(res.status).not.toBe(401);
-      expect(res.status).not.toBe(403);
-    });
+  it("serves an accessible login page at /sign-in", async () => {
+    await withKernel(
+      { authToken: TOKEN, rendererRoot: createRendererFixture() },
+      async (base) => {
+        const res = await request(`${base}/sign-in`);
+        expect(res.status).toBe(200);
+        expect(String(res.headers["content-type"])).toContain("text/html");
+        expect(res.body).toMatch(/<form\b/i);
+        expect(res.body).toMatch(/<label[^>]+for=["']console-token["']/i);
+        expect(res.body).toMatch(
+          /<input[^>]+type=["']password["'][^>]+id=["']console-token["']/i,
+        );
+        expect(res.body).toMatch(/role=["']alert["']/i);
+        expect(res.body).toContain("/api/console/bootstrap");
+        expect(res.body).toContain("localStorage.setItem");
+        expect(res.body).not.toContain("HttpOnly");
+        expect(res.body).not.toContain("console_token");
+        expect(res.body).not.toContain(TOKEN);
+        expect(res.body).not.toContain("\u2014");
+        expectLegacyCookieCleared(res);
+        expectFrameDenied(res);
+        const csp = String(res.headers["content-security-policy"]);
+        expect(csp).toContain("default-src 'none'");
+        expect(csp).toContain("style-src 'unsafe-inline'");
+        expect(csp).toContain("script-src 'unsafe-inline'");
+        expect(csp).toContain("connect-src 'self'");
+        expect(csp).toContain("form-action 'self'");
+        expect(csp).toContain("base-uri 'none'");
+      },
+    );
   });
 
-  it("still sets the bootstrap cookie on the shell load", async () => {
+  it("cannot self-authenticate by merely loading the root page", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
-      const res = await request(`${base}/`);
-      const setCookie = res.headers["set-cookie"];
-      const cookie = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
-      expect(cookie).toContain(`console_token=${TOKEN}`);
-      expect(cookie).toMatch(/samesite=strict/i);
+      const page = await request(`${base}/`);
+      expect(page.headers["set-cookie"]).toBeUndefined();
+
+      const setCookie = page.headers["set-cookie"];
+      const cookie = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+      const protectedRoute = await request(
+        `${base}/api/console/kernelHome`,
+        {
+          method: "POST",
+          body: "[]",
+          headers: {
+            ...(cookie ? { cookie: cookie.split(";", 1)[0] } : {}),
+            origin: base,
+            "sec-fetch-site": "same-origin",
+          },
+        },
+      );
+      expect(protectedRoute.status).toBe(401);
+      expect(protectedRoute.body).not.toContain("/tmp/hermes");
     });
   });
 
@@ -482,7 +713,7 @@ describe("console kernel transport security", () => {
           .status,
       ).toBe(401);
       expect(
-        (await request(`${base}/api/events/chat`)).status,
+        (await request(`${base}/api/events/chat`, { method: "POST" })).status,
       ).toBe(401);
     });
   });
@@ -501,6 +732,7 @@ describe("console kernel transport security", () => {
       const ok = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
+        headers: { "x-console-client-id": "client-a" },
       });
       expect(ok.status).toBe(200);
     });
@@ -522,53 +754,241 @@ describe("console kernel browser-shell bootstrap", () => {
     });
   });
 
-  it("sets a SameSite=Strict console cookie when serving the shell HTML", async () => {
+  it("never sets or embeds the console credential in the login page", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
-      const res = await request(`${base}/`);
-      // Renderer not built in the test tree → 404 body, but the cookie is
-      // set on the response regardless of the body outcome.
-      const setCookie = res.headers["set-cookie"];
-      const cookie = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
-      expect(cookie).toBeDefined();
-      expect(cookie).toContain("console_token=");
-      expect(cookie).toMatch(/samesite=strict/i);
+      const res = await request(`${base}/sign-in`);
+      expect(res.status).toBe(200);
+      expect(res.body).not.toContain(TOKEN);
+      expect(res.body).toContain("console host");
+      expectLegacyCookieCleared(res);
     });
   });
 
-  it("sets the bootstrap cookie on /index.html GET and HEAD requests", async () => {
+  it("injects the session prelude before the renderer shim on GET and HEAD", async () => {
+    await withKernel(
+      { authToken: TOKEN, rendererRoot: createRendererFixture() },
+      async (base) => {
+        for (const method of ["GET", "HEAD"]) {
+          const res = await request(`${base}/index.html`, { method });
+          expect(res.status).toBe(200);
+          expectLegacyCookieCleared(res);
+          expectFrameDenied(res);
+          expect(String(res.headers["content-security-policy"])).toContain(
+            "script-src 'self'",
+          );
+          expect(String(res.headers["content-security-policy"])).toContain(
+            "connect-src 'self'",
+          );
+          if (method === "GET") {
+            expect(res.body).toContain(
+              '<script src="/console-prelude.js"></script>',
+            );
+            expect(res.body.indexOf('<script src="/console-prelude.js">')).toBeLessThan(
+              res.body.indexOf('<script src="/shim.js">'),
+            );
+            expect(res.body.indexOf('<script src="/shim.js">')).toBeLessThan(
+              res.body.indexOf('<script type="module"'),
+            );
+          } else {
+            expect(res.body).toBe("");
+          }
+        }
+      },
+    );
+  });
+
+  it("serves the CSP-safe session prelude before the shim", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const prelude = await request(`${base}/console-prelude.js`);
+      expect(prelude.status).toBe(200);
+      expect(String(prelude.headers["content-type"])).toContain(
+        "application/javascript",
+      );
+      expect(prelude.body).toContain("localStorage.getItem");
+      expect(prelude.body).toContain(
+        'window.location.replace("/sign-in")',
+      );
+      expect(prelude.body).not.toContain(TOKEN);
+      expect(prelude.headers["set-cookie"]).toBeUndefined();
+    });
+  });
+
+  it("clears the legacy cookie on sign-in GET and HEAD", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
       for (const method of ["GET", "HEAD"]) {
-        const res = await request(`${base}/index.html`, { method });
-        const setCookie = res.headers["set-cookie"];
-        const cookie = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
-        expect(cookie).toContain(`console_token=${TOKEN}`);
-        expect(cookie).toMatch(/samesite=strict/i);
+        const res = await request(`${base}/sign-in`, { method });
+        expect(res.status).toBe(200);
+        expectLegacyCookieCleared(res);
+        expectFrameDenied(res);
+        expect(String(res.headers["content-security-policy"])).toContain(
+          "default-src 'none'",
+        );
+        if (method === "GET") {
+          expect(res.body).toContain('id="console-token"');
+          expect(res.body).not.toContain(TOKEN);
+        } else {
+          expect(res.body).toBe("");
+        }
       }
     });
   });
 
-  it("accepts the console cookie in place of the header", async () => {
-    // The browser shell authenticates with the SameSite cookie; no token
-    // ever reaches page JavaScript.
+  it("rejects a wrong bootstrap token with 401 and no cookie", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/bootstrap`, {
+        method: "POST",
+        headers: {
+          origin: base,
+          "sec-fetch-site": "same-origin",
+          "x-console-token": "wrong-token",
+        },
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers["set-cookie"]).toBeUndefined();
+    });
+  });
+
+  it("requires a same-origin Origin for bootstrap", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      for (const origin of [undefined, "https://evil.example"]) {
+        const res = await request(`${base}/api/console/bootstrap`, {
+          method: "POST",
+          headers: {
+            "x-console-token": TOKEN,
+            ...(origin ? { origin } : {}),
+          },
+        });
+        expect(res.status).toBe(403);
+        expect(res.headers["set-cookie"]).toBeUndefined();
+      }
+    });
+  });
+
+  it("returns an expiring JSON session only after exact bootstrap", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/bootstrap`, {
+        method: "POST",
+        headers: {
+          origin: base,
+          "sec-fetch-site": "same-origin",
+          "x-console-token": TOKEN,
+        },
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers["set-cookie"]).toBeUndefined();
+      expect(JSON.parse(res.body)).toMatchObject({
+        sessionToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+        expiresAt: expect.any(Number),
+      });
+    });
+  });
+
+  it("uses the bootstrap session to call protected routes", async () => {
+    await withKernel(
+      { authToken: TOKEN, rendererRoot: createRendererFixture() },
+      async (base) => {
+        const session = await bootstrapSession(base);
+        const shell = await request(`${base}/`);
+        expect(shell.status).toBe(200);
+        expect(shell.body).toContain('id="app-shell"');
+        expect(shell.body).toContain("/shim.js");
+        expect(shell.body).not.toContain('id="console-token"');
+        expectFrameDenied(shell);
+
+        const route = await request(`${base}/api/console/kernelHome`, {
+          method: "POST",
+          body: "[]",
+          headers: sessionHeaders(base, session),
+        });
+        expect(route.status).toBe(200);
+        expect(JSON.parse(route.body)).toMatchObject({ success: true });
+      },
+    );
+  });
+
+  it("denies framing for authenticated HTML GET and HEAD responses", async () => {
+    await withKernel(
+      { authToken: TOKEN, rendererRoot: createRendererFixture() },
+      async (base) => {
+        for (const path of ["/", "/settings/profile"]) {
+          for (const method of ["GET", "HEAD"]) {
+            const res = await request(`${base}${path}`, {
+              method,
+            });
+            expect(res.status).toBe(200);
+            expect(String(res.headers["content-type"])).toContain("text/html");
+            expectFrameDenied(res);
+            if (method === "GET") {
+              expect(res.body).toContain('id="app-shell"');
+            } else {
+              expect(res.body).toBe("");
+            }
+          }
+        }
+      },
+    );
+  });
+
+  it("does not require framing headers on renderer JS and CSS", async () => {
+    await withKernel(
+      { authToken: TOKEN, rendererRoot: createRendererFixture() },
+      async (base) => {
+        for (const [path, contentType] of [
+          ["/assets/app.js", "application/javascript"],
+          ["/assets/app.css", "text/css"],
+        ] as const) {
+          for (const method of ["GET", "HEAD"]) {
+            const res = await request(`${base}${path}`, {
+              method,
+            });
+            expect(res.status).toBe(200);
+            expect(String(res.headers["content-type"])).toContain(contentType);
+            expectSafeOrAbsentFrameHeaders(res);
+            if (method === "HEAD") {
+              expect(res.body).toBe("");
+            }
+          }
+        }
+      },
+    );
+  });
+
+  it("does not accept an existing cookie as bootstrap proof", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const res = await request(`${base}/api/console/bootstrap`, {
+        method: "POST",
+        headers: {
+          cookie: "console_token=legacy-operator-cookie",
+          origin: base,
+          "sec-fetch-site": "same-origin",
+        },
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers["set-cookie"]).toBeUndefined();
+    });
+  });
+
+  it("rejects the legacy console cookie", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
         headers: {
-          cookie: `console_token=${TOKEN}`,
+          cookie: "console_token=legacy-operator-cookie",
           "sec-fetch-site": "same-origin",
         },
       });
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(401);
     });
   });
 
-  it("accepts a same-origin EventSource cookie request with no Origin", async () => {
+  it("opens fetch SSE only with a same-origin session", async () => {
     await withKernel({ authToken: TOKEN }, async (base) => {
-      const res = await openEventSource(`${base}/api/events/chat`, {
-        cookie: `console_token=${TOKEN}`,
-        "sec-fetch-site": "same-origin",
-      });
+      const session = await bootstrapSession(base);
+      const res = await openEventStream(
+        `${base}/api/events/chat`,
+        sessionHeaders(base, session),
+      );
       expect(res.status).toBe(200);
       expect(res.headers["content-type"]).toBe("text/event-stream");
       expect(res.body).toContain(": connected");
@@ -576,14 +996,14 @@ describe("console kernel browser-shell bootstrap", () => {
   });
 
   it("refuses a cross-origin request that presents the cookie anyway", async () => {
-    // SameSite=Strict means a browser would not send it cross-site; if a
-    // non-browser client does, the Origin check must still refuse.
+    // The server ignores cookies entirely; a non-browser client that injects
+    // one still has to satisfy the session and origin gate.
     await withKernel({ authToken: TOKEN }, async (base) => {
       const res = await request(`${base}/api/console/kernelHome`, {
         method: "POST",
         body: "[]",
         headers: {
-          cookie: `console_token=${TOKEN}`,
+          cookie: "console_token=legacy-operator-cookie",
           origin: "http://evil.example",
         },
       });
@@ -624,7 +1044,10 @@ describe("console kernel operator-gating for lifecycle effects", () => {
 
   async function withRegistry(
     registry: ConsoleRouteRegistry,
-    options: { authToken?: string | null },
+    options: {
+      authToken?: string | null;
+      authTokenExpiresAt?: number | null;
+    },
     fn: (base: string) => Promise<void>,
   ): Promise<void> {
     const server = createConsoleServer(registry, {
@@ -685,10 +1108,13 @@ describe("console kernel token lifetime", () => {
     await withKernel(
       { authToken: TOKEN, authTokenExpiresAt: Date.now() - 1000 },
       async (base) => {
-        const res = await request(`${base}/api/console/kernelHome`, {
+        const res = await request(`${base}/api/console/bootstrap`, {
           method: "POST",
-          body: "[]",
-          headers: { "x-console-token": TOKEN, origin: `${base}` },
+          headers: {
+            "x-console-token": TOKEN,
+            origin: base,
+            "sec-fetch-site": "same-origin",
+          },
         });
         expect(res.status).toBe(401);
         expect(res.body).toContain("expired");
@@ -697,16 +1123,233 @@ describe("console kernel token lifetime", () => {
   });
 
   it("accepts a not-yet-expired operator token", async () => {
+    const expiresAt = Date.now() + 60_000;
     await withKernel(
-      { authToken: TOKEN, authTokenExpiresAt: Date.now() + 60_000 },
+      { authToken: TOKEN, authTokenExpiresAt: expiresAt },
       async (base) => {
+        const session = await bootstrapSession(base);
+        expect(session.expiresAt).toBe(expiresAt);
         const res = await request(`${base}/api/console/kernelHome`, {
           method: "POST",
           body: "[]",
-          headers: { "x-console-token": TOKEN, origin: `${base}` },
+          headers: sessionHeaders(base, session),
         });
         expect(res.status).toBe(200);
       },
     );
+  });
+
+  it("refuses an expired token at bootstrap and keeps sign-in available", async () => {
+    await withKernel(
+      { authToken: TOKEN, authTokenExpiresAt: Date.now() - 1000 },
+      async (base) => {
+        const bootstrap = await request(`${base}/api/console/bootstrap`, {
+          method: "POST",
+          headers: {
+            origin: base,
+            "sec-fetch-site": "same-origin",
+            "x-console-token": TOKEN,
+          },
+        });
+        expect(bootstrap.status).toBe(401);
+        expect(bootstrap.body).toContain("expired");
+        expect(bootstrap.headers["set-cookie"]).toBeUndefined();
+
+        const shell = await request(`${base}/sign-in`);
+        expect(shell.status).toBe(200);
+        expect(shell.body).toContain('id="console-token"');
+        expectLegacyCookieCleared(shell);
+      },
+    );
+  });
+
+  it("caps an operator session at eight hours", async () => {
+    const before = Date.now();
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const session = await bootstrapSession(base);
+      expect(session.expiresAt).toBeGreaterThan(before);
+      expect(session.expiresAt).toBeLessThanOrEqual(
+        before + 8 * 60 * 60 * 1000 + 1_000,
+      );
+      expect(session.expiresAt).toBeGreaterThan(
+        before + 8 * 60 * 60 * 1000 - 1_000,
+      );
+    });
+  });
+
+  it("invalidates a session at its deadline", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = Date.parse("2026-12-14T06:00:00.000Z");
+    vi.setSystemTime(now);
+    try {
+      await withKernel(
+        { authToken: TOKEN, authTokenExpiresAt: now + 60_000 },
+        async (base) => {
+          const session = await bootstrapSession(base);
+          vi.setSystemTime(session.expiresAt + 1);
+          const res = await request(`${base}/api/console/kernelHome`, {
+            method: "POST",
+            body: "[]",
+            headers: sessionHeaders(base, session),
+          });
+          expect(res.status).toBe(401);
+        },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("console kernel browser sessions", () => {
+  it("exchanges the operator token for an opaque session without a cookie", async () => {
+    await withKernel({ authToken: TOKEN }, async (base) => {
+      const bootstrap = await request(`${base}/api/console/bootstrap`, {
+        method: "POST",
+        headers: {
+          origin: base,
+          "sec-fetch-site": "same-origin",
+          "x-console-token": TOKEN,
+        },
+      });
+
+      expect(bootstrap.status).toBe(200);
+      expect(bootstrap.headers["set-cookie"]).toBeUndefined();
+      const session = JSON.parse(bootstrap.body) as {
+        sessionToken: string;
+        expiresAt: number;
+      };
+      expect(session.sessionToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(session.sessionToken).not.toBe(TOKEN);
+      expect(session.expiresAt).toBeGreaterThan(Date.now());
+
+      const protectedRoute = await request(
+        `${base}/api/console/kernelHome`,
+        {
+          method: "POST",
+          body: "[]",
+          headers: {
+            origin: base,
+            "sec-fetch-site": "same-origin",
+            "x-console-session": session.sessionToken,
+            "x-console-client-id": "client-a",
+          },
+        },
+      );
+      expect(protectedRoute.status).toBe(200);
+
+      const operatorHeader = await request(
+        `${base}/api/console/kernelHome`,
+        {
+          method: "POST",
+          body: "[]",
+          headers: {
+            origin: base,
+            "sec-fetch-site": "same-origin",
+            "x-console-token": TOKEN,
+          },
+        },
+      );
+      expect(operatorHeader.status).toBe(401);
+
+      const mixedHeaders = await request(
+        `${base}/api/console/kernelHome`,
+        {
+          method: "POST",
+          body: "[]",
+          headers: {
+            ...sessionHeaders(base, session),
+            "x-console-token": TOKEN,
+          },
+        },
+      );
+      expect(mixedHeaders.status).toBe(401);
+    });
+  });
+
+  it("keeps the 6770 browser-session flow away from a sibling loopback server", async () => {
+    const registry = new ConsoleRouteRegistry();
+    registry.register({
+      name: "kernelHome",
+      ipcChannel: "kernel-home",
+      handler: async () => ({ success: true }),
+    });
+    const kernel = createConsoleServer(registry, { authToken: TOKEN });
+    const observed: Array<Record<string, string | string[] | undefined>> = [];
+    const sibling = createServer((req, res) => {
+      observed.push(req.headers);
+      res.end("ok");
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      kernel.once("error", reject);
+      kernel.listen(0, "127.0.0.1", resolve);
+    });
+    await new Promise<void>((resolve, reject) => {
+      sibling.once("error", reject);
+      sibling.listen(0, "127.0.0.1", resolve);
+    });
+
+    try {
+      const kernelAddress = kernel.address();
+      const kernelPort =
+        typeof kernelAddress === "object" && kernelAddress
+          ? kernelAddress.port
+          : 0;
+      const base = `http://127.0.0.1:${kernelPort}`;
+      const bootstrap = await request(`${base}/api/console/bootstrap`, {
+        method: "POST",
+        headers: {
+          origin: base,
+          "sec-fetch-site": "same-origin",
+          "x-console-token": TOKEN,
+        },
+      });
+      expect(bootstrap.headers["set-cookie"]).toBeUndefined();
+      const session = JSON.parse(bootstrap.body) as {
+        sessionToken: string;
+        expiresAt: number;
+      };
+      const siblingAddress = sibling.address();
+      const siblingPort =
+        typeof siblingAddress === "object" && siblingAddress
+          ? siblingAddress.port
+          : 0;
+
+      await request(`http://127.0.0.1:${siblingPort}/observe`);
+      expect(observed).toHaveLength(1);
+      expect(observed[0].cookie).toBeUndefined();
+      expect(observed[0]["x-console-session"]).toBeUndefined();
+      expect(observed[0]["x-console-token"]).toBeUndefined();
+
+      const cookieOnly = await request(`${base}/api/console/kernelHome`, {
+        method: "POST",
+        body: "[]",
+        headers: {
+          cookie: "console_token=legacy-operator-cookie",
+          origin: base,
+          "sec-fetch-site": "same-origin",
+        },
+      });
+      expect(cookieOnly.status).toBe(401);
+
+      const sessionRequest = await request(
+        `${base}/api/console/kernelHome`,
+        {
+          method: "POST",
+          body: "[]",
+          headers: {
+            origin: base,
+            "sec-fetch-site": "same-origin",
+            "x-console-session": session.sessionToken,
+            "x-console-client-id": "client-a",
+          },
+        },
+      );
+      expect(sessionRequest.status).toBe(200);
+    } finally {
+      await new Promise<void>((resolve) => sibling.close(() => resolve()));
+      await new Promise<void>((resolve) => kernel.close(() => resolve()));
+    }
   });
 });

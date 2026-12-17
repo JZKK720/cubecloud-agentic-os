@@ -15,10 +15,11 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import {
   WORKSPACE_MANUAL_PROBE_TIMEOUT_MS,
+  WORKSPACE_PROBE_AUTHORIZATION_TIMEOUT_MS,
   WORKSPACE_PROBE_CLIENT_TIMEOUT_MS,
   WORKSPACE_PROBE_INNER_BUDGET_MS,
-  WORKSPACE_PROBE_RACE_HEADROOM_MS,
   WORKSPACE_PROBE_REQUEST_TIMEOUT_MS,
+  WORKSPACE_PROBE_TOTAL_TIMEOUT_MS,
 } from "./workspace-probe-timing";
 
 describe("workspace probe timing contract", () => {
@@ -30,7 +31,17 @@ describe("workspace probe timing contract", () => {
 
   it("keeps the manual-connect leash at least as long as the scan leash", () => {
     expect(WORKSPACE_MANUAL_PROBE_TIMEOUT_MS).toBeGreaterThanOrEqual(
-      WORKSPACE_PROBE_CLIENT_TIMEOUT_MS,
+      WORKSPACE_PROBE_TOTAL_TIMEOUT_MS,
+    );
+  });
+
+  it("bounds authorization lookup separately from the 5s network probe", () => {
+    expect(WORKSPACE_PROBE_CLIENT_TIMEOUT_MS).toBe(5_000);
+    expect(WORKSPACE_PROBE_AUTHORIZATION_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(WORKSPACE_PROBE_AUTHORIZATION_TIMEOUT_MS).toBeLessThan(1_000);
+    expect(WORKSPACE_PROBE_TOTAL_TIMEOUT_MS).toBe(
+      WORKSPACE_PROBE_AUTHORIZATION_TIMEOUT_MS +
+        WORKSPACE_PROBE_CLIENT_TIMEOUT_MS,
     );
   });
 
@@ -48,7 +59,15 @@ describe("workspace probe timing contract", () => {
 
   it("bounds each request so a wedged socket cannot hang the probe", () => {
     expect(WORKSPACE_PROBE_REQUEST_TIMEOUT_MS).toBeLessThanOrEqual(4_000);
-    expect(WORKSPACE_PROBE_RACE_HEADROOM_MS).toBeGreaterThan(0);
+    expect(
+      WORKSPACE_PROBE_CLIENT_TIMEOUT_MS - WORKSPACE_PROBE_INNER_BUDGET_MS,
+    ).toBeGreaterThan(0);
+  });
+
+  it("budgets a late health response plus the concurrent optional phase", () => {
+    expect(WORKSPACE_PROBE_INNER_BUDGET_MS).toBe(
+      WORKSPACE_PROBE_REQUEST_TIMEOUT_MS * 2,
+    );
   });
 
   it("is the single source of truth — the probe must not hard-code its own bound", () => {
@@ -70,6 +89,6 @@ describe("workspace probe timing contract", () => {
       "utf8",
     );
     expect(screenSrc).not.toMatch(/SCAN_TIMEOUT_MS\s*=\s*3_000/);
-    expect(screenSrc).toContain("WORKSPACE_PROBE_CLIENT_TIMEOUT_MS");
+    expect(screenSrc).toContain("WORKSPACE_PROBE_TOTAL_TIMEOUT_MS");
   });
 });

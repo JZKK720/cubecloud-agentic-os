@@ -20,6 +20,7 @@
 import React from "react";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { WORKSPACE_CONSOLE_SCOPES } from "../src/shared/workspace-scopes";
 
 vi.mock("../src/renderer/src/components/useI18n", () => ({
   // Return the last key segment so assertions read as short names.
@@ -36,6 +37,43 @@ const sessions = vi.fn();
 const agents = vi.fn();
 const surfaces = vi.fn();
 const elicitations = vi.fn();
+const credentialStatus = vi.fn();
+
+const manifest = {
+  schema_version: 1,
+  server: {
+    name: "cubecloud-agent",
+    version: "0.18.17",
+    build_commit: "abcdef",
+    deployment_id: "test",
+  },
+  auth: {
+    enabled: false,
+    mode: "single-user",
+    delegation: "none",
+    delegated_scopes: [],
+  },
+  workspace: {
+    id: "workspace-1",
+    label: "Test workspace",
+  },
+  runtime: {
+    provider: "hermes",
+    base_url: "http://127.0.0.1:8642",
+  },
+  lifecycle: {
+    owner: "hermes",
+    mode: "external-attach",
+    compose_project: "",
+    adoptable: false,
+  },
+  contract: {
+    openapi_version: "3.1.0",
+    openapi_hash: "sha256:test",
+    operation_count: 1,
+  },
+  capabilities: [],
+};
 
 function installApi(): void {
   Object.defineProperty(window, "hermesAPI", {
@@ -48,11 +86,11 @@ function installApi(): void {
       listWorkspaceAgents: agents,
       workspaceGovernanceSurfaces: surfaces,
       workspaceGovernanceElicitations: elicitations,
-      workspaceCredentialStatus: vi.fn().mockResolvedValue({
+      workspaceCredentialStatus: credentialStatus.mockResolvedValue({
         signedIn: true,
         origin: "http://127.0.0.1:6767",
         expiresAt: Date.now() + 60_000,
-        storePath: "scratch",
+        scopes: [...WORKSPACE_CONSOLE_SCOPES],
       }),
     },
   });
@@ -93,6 +131,9 @@ function healthyButEmpty(): void {
     health: { status: "ok", body: {} },
     info: { name: "cubecloud-agent", version: "0.4.0" },
     stack: { services: [] },
+    manifest,
+    manifestRefused: false,
+    contractDrift: "none",
     error: null,
     scannedAt: "2026-10-13T00:00:00.000Z",
   });
@@ -128,6 +169,7 @@ describe("a healthy local workspace gains no error noise (the exit ramp)", () =>
     expect(result.current.agents.status).toBe("ok");
     expect(result.current.sessions.error).toBeNull();
     expect(result.current.agents.error).toBeNull();
+    expect(result.current.manifest.status).toBe("ok");
     // Genuinely empty is still `ok` — the panels may say "none reported"
     // without apologising, because there is nothing to apologise for.
     expect(result.current.sessions.data).toEqual([]);
@@ -183,6 +225,32 @@ describe("a failure is never rendered as an absence", () => {
     expect(result.current.surfaces.error).toBeTruthy();
   });
 
+  it("carries mixed governance results through as partial without dropping rows", async () => {
+    surfaces.mockResolvedValue({
+      success: false,
+      partial: true,
+      scheduledTasks: [
+        { id: "st-1", name: "nightly-digest", mode: "cron", nextRun: 123 },
+      ],
+      policies: [{ name: "dangerous-commands", mode: "ask" }],
+      shares: [],
+      errors: ["sharing HTTP 404"],
+      status: 404,
+      reason: "unsupported",
+    });
+
+    const { result } = renderHook(() => useWorkspaceConsoleData(null));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.surfaces).toMatchObject({
+      status: "partial",
+      error: "sharing HTTP 404",
+    });
+    expect(result.current.surfaces.data?.policies).toEqual([
+      { name: "dangerous-commands", mode: "ask" },
+    ]);
+  });
+
   it("reports a notBridged stub as 'stubbed', never as a feature", async () => {
     // The kernel's unmapped-manual envelope, verbatim.
     surfaces.mockResolvedValue({
@@ -210,6 +278,68 @@ describe("a failure is never rendered as an absence", () => {
     expect(result.current.sessions.status).not.toBe("unauthenticated");
     expect(result.current.sessions.error).toContain("ECONNREFUSED");
   });
+
+  it("classifies a manifest 401 as signed-out even when a credential exists", async () => {
+    probe.mockResolvedValue({
+      reachable: true,
+      baseUrl: "http://127.0.0.1:6767",
+      health: { status: "ok", body: {} },
+      info: null,
+      stack: null,
+      manifest: null,
+      manifestRefused: true,
+      manifestRefusal: "unauthenticated",
+      manifestStatus: 401,
+      contractDrift: "unsupported",
+      error: null,
+      scannedAt: "2026-10-13T00:00:00.000Z",
+    });
+    credentialStatus.mockResolvedValue({
+      signedIn: true,
+      origin: "http://127.0.0.1:6767",
+      expiresAt: Date.now() + 60_000,
+      scopes: [...WORKSPACE_CONSOLE_SCOPES],
+    });
+
+    const { result } = renderHook(() => useWorkspaceConsoleData(null));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.manifest).toMatchObject({
+      status: "unauthenticated",
+      data: null,
+    });
+  });
+
+  it("classifies a manifest 403 as out-of-scope", async () => {
+    probe.mockResolvedValue({
+      reachable: true,
+      baseUrl: "http://127.0.0.1:6767",
+      health: { status: "ok", body: {} },
+      info: null,
+      stack: null,
+      manifest: null,
+      manifestRefused: true,
+      manifestRefusal: "out_of_scope",
+      manifestStatus: 403,
+      contractDrift: "unsupported",
+      error: null,
+      scannedAt: "2026-10-13T00:00:00.000Z",
+    });
+    credentialStatus.mockResolvedValue({
+      signedIn: true,
+      origin: "http://127.0.0.1:6767",
+      expiresAt: Date.now() + 60_000,
+      scopes: [...WORKSPACE_CONSOLE_SCOPES],
+    });
+
+    const { result } = renderHook(() => useWorkspaceConsoleData(null));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.manifest).toMatchObject({
+      status: "out_of_scope",
+      data: null,
+    });
+  });
 });
 
 describe("one origin per screen", () => {
@@ -226,6 +356,9 @@ describe("one origin per screen", () => {
       health: { status: "ok", body: {} },
       info: { name: "cubecloud-agent", version: "0.4.0" },
       stack: null,
+      manifest,
+      manifestRefused: false,
+      contractDrift: "none",
       error: null,
       scannedAt: "2026-10-13T00:00:00.000Z",
     });
@@ -294,6 +427,63 @@ describe("the panels render the cause, not an empty list", () => {
     await waitFor(() => expect(screen.getByText("readOutOfScope")).toBeTruthy());
     // Crucially NOT "No policies reported" — that is the §10.2 lie.
     expect(screen.queryByText("policiesEmpty")).toBeNull();
+  });
+
+  it("renders successful governance rows with a partial warning", async () => {
+    surfaces.mockResolvedValue({
+      success: false,
+      partial: true,
+      scheduledTasks: [
+        { id: "st-1", name: "nightly-digest", mode: "cron", nextRun: null },
+      ],
+      policies: [{ name: "dangerous-commands", mode: "ask" }],
+      shares: [],
+      errors: ["sharing HTTP 404"],
+      status: 404,
+      reason: "unsupported",
+    });
+
+    const { container } = render(<PoliciesPanelContainer />);
+
+    await waitFor(() =>
+      expect(screen.getByText("dangerous-commands · ask")).toBeTruthy(),
+    );
+    expect(screen.getByText("nightly-digest")).toBeTruthy();
+    expect(screen.getByText("readPartial")).toBeTruthy();
+    expect(screen.getByText("sharing HTTP 404")).toBeTruthy();
+    expect(
+      container.querySelector('[data-read-state="partial"]'),
+    ).not.toBeNull();
+  });
+
+  it("renders the live sharing settings object instead of treating it as empty", async () => {
+    surfaces.mockResolvedValue({
+      success: true,
+      scheduledTasks: [],
+      policies: [],
+      sharing: {
+        mode: "on",
+        editable: true,
+        options: ["on", "read_only", "restricted_read_only", "off"],
+        publicSharingEnabled: true,
+        publicSharingEditable: true,
+      },
+      shares: [],
+      errors: [],
+      status: 200,
+      reason: "ok",
+    });
+
+    render(<PoliciesPanelContainer />);
+
+    await waitFor(() =>
+      expect(screen.getByText("sharingTitle")).toBeTruthy(),
+    );
+    expect(screen.getByText("sharingMode: on")).toBeTruthy();
+    expect(screen.getByText("sharingOptions: on, read_only, restricted_read_only, off")).toBeTruthy();
+    expect(screen.getByText("sharingPublicEnabled")).toBeTruthy();
+    expect(screen.getByText("sharingModeEditable")).toBeTruthy();
+    expect(screen.queryByText("sharingEmpty")).toBeNull();
   });
 
   it("calls a stub a stub, not a missing feature and not a permission error", async () => {
