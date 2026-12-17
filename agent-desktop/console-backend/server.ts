@@ -7,8 +7,21 @@
 // parity check found the sessions module shipped in V2.10.80 with
 // module + tests but no IPC/preload wiring; C0 is its first caller).
 
-import { probeCubecloudAgent } from "../src/main/cubecloud-agent-probe.ts";
-import { authorizationHeader } from "../src/main/workspace-client.ts";
+import {
+  probeCubecloudAgentWithAuthorization,
+  resolveWorkspaceActionOrigin,
+} from "../src/main/cubecloud-agent-probe.ts";
+import {
+  authorizationHeader,
+  storedAuthorizationHeader,
+} from "../src/main/workspace-client.ts";
+import { resolveWorkspaceTarget } from "../src/main/workspace-target.ts";
+import { startHelixFoundryMcpServer } from "../src/main/mcp/helix-foundry-mcp-server.ts";
+import {
+  getWorkspaceHelixMcpStatus,
+  registerHelixMcp,
+} from "../src/main/workspace-helix-mcp.ts";
+import { workspaceAuditList } from "../src/main/workspace-audit.ts";
 import {
   listWorkspaceSessions,
   getWorkspaceSessionSnapshot,
@@ -16,35 +29,75 @@ import {
 } from "../src/main/cubecloud-agent-sessions.ts";
 import {
   getWorkspaceSupervisorStatus,
-  startWorkspaceSupervisor,
-  stopWorkspaceSupervisor,
   getWorkspaceSupervisorLogTail,
 } from "../src/main/cubecloud-agent-supervisor.ts";
 import {
   createConsoleServer,
   ConsoleRouteRegistry,
 } from "./registry.ts";
+import {
+  resolveConsoleKernelBootstrapToken,
+  storeConsoleKernelToken,
+} from "./console-auth.ts";
 import { createKernelAgUiRunHandler } from "./ag-ui-run.ts";
 import { createHarnessAgUiSource } from "./ag-ui-harness-source.ts";
 import { seedGovernance } from "./governance-seed.ts";
-import type { ServerResponse } from "http";
-import { randomBytes } from "crypto";
+import {
+  isConsoleChatEventChannel,
+  stringifyConsoleJson,
+  type ConsolePushSinks,
+} from "./console-session.ts";
 import { readFileSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { HERMES_HOME, HERMES_PYTHON, HERMES_SCRIPT } from "../src/main/homer.ts";
 
-/** Live push sinks: channel → SSE response (C1 push transport). */
-export const pushSinks = new Map<string, ServerResponse>();
+/** Live push sinks: channel → client-bound SSE responses. */
+export const pushSinks: ConsolePushSinks = new Map();
+
+function actionOrigin(rawUrl: unknown): string {
+  const target = resolveWorkspaceActionOrigin(
+    rawUrl,
+    resolveWorkspaceTarget().baseUrl,
+  );
+  if (!target.ok) throw new TypeError(target.error);
+  return target.baseUrl;
+}
 
 /** Broadcast a push event to every connected browser shell — the
  *  desktop's `webContents.send` analog for the browser shell. */
-export function broadcastKernelEvent(channel: string, payload: unknown): void {
-  const sink = pushSinks.get(channel);
-  if (!sink) return;
+export function broadcastKernelEvent(
+  channel: string,
+  payload: unknown,
+  clientId?: string,
+): void {
+  const sinks = pushSinks.get(channel);
+  if (!sinks) return;
+  const requiresTarget =
+    isConsoleChatEventChannel(channel) || clientId !== undefined;
+  if (requiresTarget && !clientId) return;
+  let frame: string;
   try {
-    sink.write(`data: ${JSON.stringify(payload)}\n\n`);
+    frame = `data: ${stringifyConsoleJson(payload)}\n\n`;
   } catch {
+    return;
+  }
+  for (const sink of sinks) {
+    if (
+      sink.response.destroyed ||
+      sink.response.writableEnded
+    ) {
+      sinks.delete(sink);
+      continue;
+    }
+    if (requiresTarget && sink.clientId !== clientId) continue;
+    try {
+      sink.response.write(frame);
+    } catch {
+      sinks.delete(sink);
+    }
+  }
+  if (sinks.size === 0 && pushSinks.get(channel) === sinks) {
     pushSinks.delete(channel);
   }
 }
@@ -61,15 +114,54 @@ const HOST = process.env.CONSOLE_KERNEL_HOST?.trim() || "127.0.0.1";
 async function main(): Promise<void> {
   const registry = new ConsoleRouteRegistry();
 
+  const foundryMcpPort = Number(
+    process.env.FOUNDRY_MCP_PORT?.trim() || 6786,
+  );
+  if (
+    !Number.isInteger(foundryMcpPort) ||
+    foundryMcpPort < 1 ||
+    foundryMcpPort > 65_535
+  ) {
+    throw new Error(`invalid FOUNDRY_MCP_PORT: ${process.env.FOUNDRY_MCP_PORT}`);
+  }
+  const foundryMcpHostPort = Number(
+    process.env.FOUNDRY_MCP_HOST_PORT?.trim() || foundryMcpPort,
+  );
+  if (
+    !Number.isInteger(foundryMcpHostPort) ||
+    foundryMcpHostPort < 1 ||
+    foundryMcpHostPort > 65_535
+  ) {
+    throw new Error(
+      `invalid FOUNDRY_MCP_HOST_PORT: ${process.env.FOUNDRY_MCP_HOST_PORT}`,
+    );
+  }
+  const foundryMcpHost =
+    process.env.FOUNDRY_MCP_HOST?.trim() || "0.0.0.0";
+  await startHelixFoundryMcpServer({
+    host: foundryMcpHost,
+    port: foundryMcpPort,
+    advertisedHost:
+      process.env.FOUNDRY_MCP_ADVERTISED_HOST?.trim() ||
+      "host.docker.internal",
+    advertisedPort: foundryMcpHostPort,
+  });
+  console.log(
+    `helix Foundry MCP broker listening on ${foundryMcpHost}:${foundryMcpPort}`,
+  );
+
   // Row A (probe) — mirrors ipcMain.handle("workspace-probe"/"-url")
   registry.register({
     name: "workspaceProbe",
     ipcChannel: "workspace-probe",
     handler: async ([base]) => {
-      const target = typeof base === "string" && base ? base : null;
-      return probeCubecloudAgent(
-        target,
-        target ? await authorizationHeader(target) : null,
+      const { resolveWorkspaceTarget } = await import(
+        "../src/main/workspace-target.ts"
+      );
+      return probeCubecloudAgentWithAuthorization(
+        base,
+        storedAuthorizationHeader,
+        resolveWorkspaceTarget().baseUrl,
       );
     },
   });
@@ -116,17 +208,28 @@ async function main(): Promise<void> {
   registry.register({
     name: "workspaceSupervisorStart",
     ipcChannel: "workspace-supervisor-start",
-    handler: async ([options]) =>
-      startWorkspaceSupervisor(
-        options && typeof options === "object"
-          ? (options as { port?: number })
-          : undefined,
-      ),
+    handler: async ([rawUrl]) => {
+      actionOrigin(rawUrl);
+      return {
+        ok: false,
+        blocked: true,
+        desktopOnly: true,
+        error: "Managed lifecycle is available in the desktop/operator CLI",
+      };
+    },
   });
   registry.register({
     name: "workspaceSupervisorStop",
     ipcChannel: "workspace-supervisor-stop",
-    handler: async () => stopWorkspaceSupervisor(),
+    handler: async ([rawUrl]) => {
+      actionOrigin(rawUrl);
+      return {
+        ok: false,
+        blocked: true,
+        desktopOnly: true,
+        error: "Managed lifecycle is available in the desktop/operator CLI",
+      };
+    },
   });
   registry.register({
     name: "workspaceSupervisorLogTail",
@@ -141,23 +244,17 @@ async function main(): Promise<void> {
   // Resolve the workspace origin the same way the desktop does when a
   // caller passes no base: tunnel, then persisted setting, then env, then
   // the loopback default. Passing "" straight into new URL() throws.
-  const resolveWorkspaceBase = async (raw) => {
-    if (typeof raw === "string" && raw.trim() !== "") return raw;
-    const { resolveWorkspaceTarget } = await import(
-      "../src/main/workspace-target.ts"
-    );
-    const { normalizeWorkspaceOrigin, CUBECLOUD_AGENT_DEFAULT_URL } =
-      await import("../src/main/cubecloud-agent-probe.ts");
-    return (
-      normalizeWorkspaceOrigin(resolveWorkspaceTarget().baseUrl) ??
-      CUBECLOUD_AGENT_DEFAULT_URL
-    );
-  };
+  const resolveWorkspaceBase = (raw: unknown): string =>
+    raw === undefined ||
+    raw === null ||
+    (typeof raw === "string" && raw.trim() === "")
+      ? actionOrigin(null)
+      : actionOrigin(raw);
   registry.register({
     name: "listWorkspaceSessions",
     ipcChannel: "workspace-sessions-list",
     handler: async ([base]) => {
-      const target = await resolveWorkspaceBase(base);
+      const target = resolveWorkspaceBase(base);
       return listWorkspaceSessions(target, {}, await authorizationHeader(target));
     },
   });
@@ -165,7 +262,7 @@ async function main(): Promise<void> {
     name: "getWorkspaceSessionSnapshot",
     ipcChannel: "workspace-session-snapshot",
     handler: async ([base, id]) => {
-      const target = await resolveWorkspaceBase(base);
+      const target = resolveWorkspaceBase(base);
       return getWorkspaceSessionSnapshot(
         target,
         String(id ?? ""),
@@ -177,9 +274,32 @@ async function main(): Promise<void> {
     name: "listWorkspaceAgents",
     ipcChannel: "workspace-agents-list",
     handler: async ([base]) => {
-      const target = await resolveWorkspaceBase(base);
+      const target = resolveWorkspaceBase(base);
       return listWorkspaceAgents(target, 100, await authorizationHeader(target));
     },
+  });
+  registry.register({
+    name: "workspaceHelixMcpStatus",
+    ipcChannel: "workspace-helix-mcp-status",
+    handler: async () => getWorkspaceHelixMcpStatus(),
+  });
+  registry.register({
+    name: "workspaceHelixMcpRegister",
+    ipcChannel: "workspace-helix-mcp-register",
+    handler: async ([base, sessionId]) => {
+      const target = actionOrigin(base);
+      return registerHelixMcp(
+        target,
+        typeof sessionId === "string" ? sessionId : "",
+        await authorizationHeader(target),
+      );
+    },
+  });
+  registry.register({
+    name: "workspaceAuditList",
+    ipcChannel: "workspace-audit-list",
+    handler: async ([limit]) =>
+      workspaceAuditList(limit as number | undefined),
   });
 
   // C1 (kernel home resolution): homer.ts is now the Electron-free
@@ -300,16 +420,17 @@ async function main(): Promise<void> {
   // preload bridge — including mutating methods — over HTTP, so a
   // cross-origin page the operator merely visits could drive-by invoke
   // it. The Origin check in the server closes that path; the token
-  // additionally gates non-browser callers. The token is generated per
-  // boot and delivered to the shim through /shim.js, so no renderer code
-  // changes. An operator override (CONSOLE_KERNEL_TOKEN) wins for
-  // multi-process setups. Note there is NO way to disable the gate: an
-  // empty or missing value falls back to a random per-boot token, so an
-  // external client must be given the value explicitly. Non-browser callers
-  // present it in the `x-console-token` header.
-  const authToken =
-    process.env.CONSOLE_KERNEL_TOKEN?.trim() ||
-    randomBytes(32).toString("hex");
+  // additionally gates non-browser callers. The generated or configured
+  // operator token is written to a console-private temporary path below,
+  // never to the Hermes profile. A browser obtains it out of band and submits
+  // it once to /api/console/bootstrap; the server returns an opaque browser
+  // session that is used as `x-console-session` on all data and SSE routes.
+  // Operator scripts follow the same bootstrap exchange. There is no way to
+  // disable the gate: an empty or missing value falls back to a random
+  // per-boot token.
+  const configuredAuthToken =
+    process.env.CONSOLE_KERNEL_BOOTSTRAP_TOKEN?.trim() || null;
+  const authToken = resolveConsoleKernelBootstrapToken();
   // Optional hard expiry for the operator-supplied token, given as an
   // ISO-8601 timestamp (e.g. 2026-12-13T00:00:00Z). Bound the lifetime of a
   // long-lived credential instead of leaving it valid until the next edit.
@@ -327,6 +448,7 @@ async function main(): Promise<void> {
     authTokenExpiresAt = parsed;
   }
   const tokenGateEnabled = authToken.length > 0;
+  const authTokenPath = storeConsoleKernelToken(HERMES_HOME, authToken, PORT);
   const publicOrigin =
     process.env.CONSOLE_PUBLIC_ORIGIN?.trim() || null;
 
@@ -348,8 +470,9 @@ async function main(): Promise<void> {
   await new Promise<void>((resolve) => server.listen(PORT, HOST, resolve));
   console.log(`console-backend kernel listening on http://${HOST}:${PORT}`);
   console.log(`capabilities: ${registry.size}`);
+  console.log(`console operator token stored at ${authTokenPath}`);
   console.log(
-    `transport security: origin-check on; token gate ${tokenGateEnabled ? (authTokenExpiresAt !== null ? `on (expires ${new Date(authTokenExpiresAt).toISOString()})` : "on (per-boot)") : "off"}`,
+    `transport security: origin-check on; token gate ${tokenGateEnabled ? (authTokenExpiresAt !== null ? `on (expires ${new Date(authTokenExpiresAt).toISOString()})` : configuredAuthToken ? "on (configured)" : "on (per-boot)") : "off"}`,
   );
 
   // Last line of defence. Node >=15 turns an unhandled rejection (or an

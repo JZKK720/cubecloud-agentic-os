@@ -13,7 +13,25 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import type { AgUiEvent } from "@cubecloud/platform-core";
-import { serveRenderer, renderShimJs } from "./shell.ts";
+import { createHash, randomBytes, timingSafeEqual } from "crypto";
+import {
+  CONSOLE_CLIENT_ID_HEADER,
+  CONSOLE_LEGACY_COOKIE_DELETION,
+  CONSOLE_SESSION_HEADER,
+  CONSOLE_SESSION_MAX_AGE_MS,
+  parseConsoleJson,
+  stringifyConsoleJson,
+  isValidConsoleClientId,
+  type ConsoleCapabilityContext,
+  type ConsolePushSinks,
+  type ConsoleSessionBootstrapResponse,
+} from "./console-session.ts";
+import {
+  renderConsoleSessionPrelude,
+  renderConsoleLoginHtml,
+  serveRenderer,
+  renderShimJs,
+} from "./shell.ts";
 
 /** A kernel capability: one preload bridge analog, one HTTP route. */
 export interface ConsoleCapability {
@@ -22,7 +40,10 @@ export interface ConsoleCapability {
   /** The desktop IPC channel this route replaces (traceability). */
   readonly ipcChannel: string;
   /** Handler: argv[0] is a JSON-encodable args array from the caller. */
-  readonly handler: (args: unknown[]) => Promise<unknown>;
+  readonly handler: (
+    args: unknown[],
+    context?: ConsoleCapabilityContext,
+  ) => Promise<unknown>;
 }
 
 type Registry = Map<string, ConsoleCapability>;
@@ -58,10 +79,9 @@ export interface ConsoleServerOptions {
   /** Browser shell extension (C1): serve the built renderer at /, the
    *  generated shim at /shim.js, and SSE push sinks at /api/events/. */
   readonly rendererRoot?: string | null;
-  /** Live push sinks: channel → SSE response. Managed by the caller. */
-  readonly pushSinks?: Map<string, ServerResponse>;
-  /** Shared-secret required on every data request. When set, callers must
-   *  supply it in `x-console-token` or the SameSite console cookie. */
+  /** Live push sinks: channel → client-bound SSE responses. */
+  readonly pushSinks?: ConsolePushSinks;
+  /** Operator secret accepted only by the browser bootstrap endpoint. */
   readonly authToken?: string | null;
   /** Optional expiry for the token, as epoch milliseconds. After this
    *  instant the gate refuses with 401 "console token expired" even though
@@ -97,26 +117,22 @@ export type AgUiRunHandler = (input: {
   messages: unknown[];
   state: unknown;
   resume: unknown[];
+  signal: AbortSignal;
   emit: (event: AgUiEvent) => void;
 }) => Promise<void>;
 
-/** The shell's session cookie. The token is delivered here rather than
- *  embedded in /shim.js: a cross-origin page CAN load and execute a
- *  script (no CORS needed) and could read an embedded global, but it can
- *  neither read nor send a SameSite=Strict cookie. */
-const CONSOLE_COOKIE = "console_token";
+function tokenMatches(supplied: string | null | undefined, expected: string): boolean {
+  if (typeof supplied !== "string") return false;
+  const actualBytes = Buffer.from(supplied, "utf8");
+  const expectedBytes = Buffer.from(expected, "utf8");
+  return (
+    actualBytes.length === expectedBytes.length &&
+    timingSafeEqual(actualBytes, expectedBytes)
+  );
+}
 
-function readCookie(req: IncomingMessage, name: string): string | null {
-  const header = req.headers.cookie;
-  if (typeof header !== "string") return null;
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq === -1) continue;
-    if (part.slice(0, eq).trim() === name) {
-      return decodeURIComponent(part.slice(eq + 1).trim());
-    }
-  }
-  return null;
+function tokenExpired(expiresAt?: number | null): boolean {
+  return expiresAt !== null && expiresAt !== undefined && Date.now() >= expiresAt;
 }
 
 function normalizeOrigin(value: string): string | null {
@@ -196,8 +212,8 @@ function originAllowed(
 ): boolean {
   const origin = req.headers.origin;
   if (origin === undefined) {
-    // The credential gate below allows server clients and tokenless
-    // kernels, but adds a fixed-host check for ambient cookie auth.
+    // Originless calls are still supported only for an explicitly tokenless
+    // kernel. Session-authenticated requests use exactOrigin below.
     return true;
   }
   if (typeof origin !== "string") return false;
@@ -207,33 +223,46 @@ function originAllowed(
   return normalized !== null && allowedRequestOrigins(req, publicOrigin).has(normalized);
 }
 
-function readConsoleCredential(req: IncomingMessage): {
-  supplied: string | null;
-  explicitHeader: boolean;
-} {
-  const header = req.headers["x-console-token"];
-  if (header !== undefined) {
-    return {
-      supplied: typeof header === "string" ? header : null,
-      explicitHeader: true,
-    };
-  }
-  return {
-    supplied: readCookie(req, CONSOLE_COOKIE),
-    explicitHeader: false,
-  };
-}
-
-function originlessCookieAllowed(
+function exactRequestOrigin(
   req: IncomingMessage,
   publicOrigin?: string | null,
-): boolean {
+): string | null {
+  const origin = req.headers.origin;
   const host = req.headers.host;
-  return (
-    req.headers["sec-fetch-site"] === "same-origin" &&
-    typeof host === "string" &&
-    allowedRequestHosts(req, publicOrigin).has(host.toLowerCase())
-  );
+  if (
+    typeof origin !== "string" ||
+    typeof host !== "string" ||
+    req.headers["sec-fetch-site"] !== "same-origin" ||
+    !allowedRequestHosts(req, publicOrigin).has(host.toLowerCase())
+  ) {
+    return null;
+  }
+  const normalizedOrigin = normalizeOrigin(origin);
+  if (
+    !normalizedOrigin ||
+    !allowedRequestOrigins(req, publicOrigin).has(normalizedOrigin) ||
+    new URL(normalizedOrigin).host.toLowerCase() !== host.toLowerCase()
+  ) {
+    return null;
+  }
+  return normalizedOrigin;
+}
+
+interface ConsoleSessionRecord {
+  expiresAt: number;
+  origin: string;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+function consoleClientContext(
+  req: IncomingMessage,
+): ConsoleCapabilityContext | null {
+  const clientId = req.headers[CONSOLE_CLIENT_ID_HEADER];
+  return isValidConsoleClientId(clientId) ? { clientId } : null;
+}
+
+function consoleSessionDigest(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("base64url");
 }
 
 /**
@@ -263,35 +292,109 @@ export function untagBinary(value: unknown): unknown {
 export function createConsoleServer(
   registry: ConsoleRouteRegistry,
   options: ConsoleServerOptions = {},
-) {
-  return createServer(async (req: IncomingMessage, res: ServerResponse) => {
+): ReturnType<typeof createServer> {
+  const consoleSessions = new Map<string, ConsoleSessionRecord>();
+
+  const deleteConsoleSession = (digest: string): void => {
+    const record = consoleSessions.get(digest);
+    if (!record) return;
+    clearTimeout(record.timer);
+    consoleSessions.delete(digest);
+  };
+
+  const purgeExpiredConsoleSessions = (): void => {
+    const now = Date.now();
+    for (const [digest, record] of consoleSessions) {
+      if (record.expiresAt <= now) deleteConsoleSession(digest);
+    }
+  };
+
+  const issueConsoleSession = (
+    origin: string,
+  ): ConsoleSessionBootstrapResponse => {
+    purgeExpiredConsoleSessions();
+    const now = Date.now();
+    const operatorExpiry =
+      options.authTokenExpiresAt === null ||
+      options.authTokenExpiresAt === undefined
+        ? Number.POSITIVE_INFINITY
+        : options.authTokenExpiresAt;
+    const expiresAt = Math.min(
+      now + CONSOLE_SESSION_MAX_AGE_MS,
+      operatorExpiry,
+    );
+    let sessionToken = "";
+    let digest = "";
+    do {
+      sessionToken = randomBytes(32).toString("base64url");
+      digest = consoleSessionDigest(sessionToken);
+    } while (consoleSessions.has(digest));
+
+    const timer = setTimeout(
+      () => deleteConsoleSession(digest),
+      Math.max(0, expiresAt - now),
+    );
+    timer.unref?.();
+    consoleSessions.set(digest, { expiresAt, origin, timer });
+    return { sessionToken, expiresAt };
+  };
+
+  const readConsoleSession = (
+    req: IncomingMessage,
+    origin: string,
+  ): ConsoleSessionRecord | null => {
+    const supplied = req.headers[CONSOLE_SESSION_HEADER];
+    if (
+      typeof supplied !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(supplied)
+    ) {
+      return null;
+    }
+    const digest = consoleSessionDigest(supplied);
+    const record = consoleSessions.get(digest);
+    if (!record) return null;
+    if (record.expiresAt <= Date.now() || record.origin !== origin) {
+      deleteConsoleSession(digest);
+      return null;
+    }
+    return record;
+  };
+
+  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("content-type", "application/json");
     try {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      // Bootstrap the shell's credential only on the same-origin HTML load,
-      // never on /health, /shim.js, assets, or arbitrary GET routes. A
-      // cross-origin page cannot read or send this SameSite=Strict cookie.
-      if (
-        options.authToken &&
+      let sessionExpiresAt: number | null = null;
+      const signIn =
         (req.method === "GET" || req.method === "HEAD") &&
-        (url.pathname === "/" || url.pathname === "/index.html")
-      ) {
+        url.pathname === "/sign-in";
+      if (signIn && options.authToken) {
+        res.statusCode = 200;
+        res.setHeader("content-type", "text/html; charset=utf-8");
+        res.setHeader("cache-control", "no-store");
+        res.setHeader("set-cookie", CONSOLE_LEGACY_COOKIE_DELETION);
+        res.setHeader("referrer-policy", "no-referrer");
+        res.setHeader("x-content-type-options", "nosniff");
         res.setHeader(
-          "set-cookie",
-          `${CONSOLE_COOKIE}=${encodeURIComponent(options.authToken)}; ` +
-            "HttpOnly; SameSite=Strict; Path=/",
+          "content-security-policy",
+          "default-src 'none'; style-src 'unsafe-inline'; " +
+            "script-src 'unsafe-inline'; connect-src 'self'; " +
+            "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         );
+        res.setHeader("x-frame-options", "DENY");
+        res.end(
+          req.method === "HEAD" ? undefined : renderConsoleLoginHtml(),
+        );
+        return;
       }
-      // ── Transport security gate ──────────────────────────────────
-      // Applies to the DATA routes only, i.e. /api/*. The static shell
-      // (/, /shim.js, assets) must stay open: the SPA load is what
-      // establishes the SameSite bootstrap cookie, so gating it is a
-      // chicken-and-egg deadlock where the browser receives 401 instead of
-      // the app and no user can ever authenticate. /health is likewise open
-      // for the container HEALTHCHECK, which holds no credential.
-      const gated = url.pathname.startsWith("/api/");
-      if (gated) {
-        if (!originAllowed(req, options.publicOrigin)) {
+
+      if (
+        req.method === "POST" &&
+        url.pathname === "/api/console/bootstrap"
+      ) {
+        res.setHeader("cache-control", "no-store");
+        const origin = exactRequestOrigin(req, options.publicOrigin);
+        if (!origin) {
           res.statusCode = 403;
           res.end(
             JSON.stringify({ success: false, error: "cross-origin request refused" }),
@@ -299,27 +402,48 @@ export function createConsoleServer(
           return;
         }
         const expected = options.authToken;
-        if (expected) {
-          const expiresAt = options.authTokenExpiresAt ?? null;
-          if (expiresAt !== null && Date.now() > expiresAt) {
-            // A token that reached its configured lifetime is no longer
-            // accepted even though the value still matches. Reported
-            // distinctly from "invalid" so an operator (or automation) knows
-            // to fetch a fresh token instead of debugging credentials.
-            res.statusCode = 401;
-            res.setHeader("www-authenticate", 'Bearer error="invalid_token", error_description="console kernel token expired"');
-            res.end(
-              JSON.stringify({ success: false, error: "console token expired" }),
-            );
-            return;
-          }
-          const { supplied, explicitHeader } = readConsoleCredential(req);
-          const cookieAuthenticated =
-            !explicitHeader && supplied === expected;
+        if (!expected) {
+          res.statusCode = 404;
+          res.end(
+            JSON.stringify({ success: false, error: "console bootstrap unavailable" }),
+          );
+          return;
+        }
+        if (tokenExpired(options.authTokenExpiresAt)) {
+          res.statusCode = 401;
+          res.setHeader(
+            "www-authenticate",
+            'Bearer error="invalid_token", error_description="console kernel token expired"',
+          );
+          res.end(
+            JSON.stringify({ success: false, error: "console token expired" }),
+          );
+          return;
+        }
+        const header = req.headers["x-console-token"];
+        if (
+          typeof header !== "string" ||
+          !tokenMatches(header, expected)
+        ) {
+          res.statusCode = 401;
+          res.end(
+            JSON.stringify({ success: false, error: "invalid console token" }),
+          );
+          return;
+        }
+        res.statusCode = 200;
+        res.end(JSON.stringify(issueConsoleSession(origin)));
+        return;
+      }
+      // ── Transport security gate ──────────────────────────────────
+      // Applies to the data routes, i.e. /api/*. /health, /shim.js, assets,
+      // and the unauthenticated login page stay open.
+      const gated = url.pathname.startsWith("/api/");
+      if (gated) {
+        if (options.authToken) {
           if (
-            req.headers.origin === undefined &&
-            cookieAuthenticated &&
-            !originlessCookieAllowed(req, options.publicOrigin)
+            req.headers.origin !== undefined &&
+            !originAllowed(req, options.publicOrigin)
           ) {
             res.statusCode = 403;
             res.end(
@@ -327,35 +451,130 @@ export function createConsoleServer(
             );
             return;
           }
-          if (supplied !== expected) {
+          if (req.headers["x-console-token"] !== undefined) {
             res.statusCode = 401;
             res.end(
-              JSON.stringify({ success: false, error: "invalid console token" }),
+              JSON.stringify({
+                success: false,
+                error: "operator token is bootstrap-only",
+              }),
             );
             return;
           }
+          const supplied = req.headers[CONSOLE_SESSION_HEADER];
+          if (
+            typeof supplied !== "string" ||
+            !/^[A-Za-z0-9_-]{43}$/.test(supplied)
+          ) {
+            res.statusCode = 401;
+            res.end(
+              JSON.stringify({ success: false, error: "invalid console session" }),
+            );
+            return;
+          }
+          const origin = exactRequestOrigin(req, options.publicOrigin);
+          if (!origin) {
+            res.statusCode = 403;
+            res.end(
+              JSON.stringify({ success: false, error: "cross-origin request refused" }),
+            );
+            return;
+          }
+          const session = readConsoleSession(req, origin);
+          if (!session) {
+            res.statusCode = 401;
+            res.end(
+              JSON.stringify({ success: false, error: "invalid console session" }),
+            );
+            return;
+          }
+          sessionExpiresAt = session.expiresAt;
+        } else if (!originAllowed(req, options.publicOrigin)) {
+          res.statusCode = 403;
+          res.end(
+            JSON.stringify({ success: false, error: "cross-origin request refused" }),
+          );
+          return;
         }
       }
       // Browser shell (C1-finish)
-      if (options.rendererRoot && serveRenderer(req, res, options.rendererRoot)) {
+      if (
+        options.rendererRoot &&
+        serveRenderer(
+          req,
+          res,
+          options.rendererRoot,
+          Boolean(options.authToken),
+        )
+      ) {
+        return;
+      }
+      if (
+        options.rendererRoot &&
+        req.method === "GET" &&
+        url.pathname === "/console-prelude.js"
+      ) {
+        res.setHeader("content-type", "application/javascript; charset=utf-8");
+        res.setHeader("cache-control", "no-store");
+        res.end(options.authToken ? renderConsoleSessionPrelude() : "");
         return;
       }
       if (options.rendererRoot && req.method === "GET" && url.pathname === "/shim.js") {
         res.setHeader("content-type", "application/javascript; charset=utf-8");
         // Deliberately NO token: the shim runs before the shell has any
-        // credential, and a cross-origin <script src> could read an
-        // embedded one. Auth rides the SameSite cookie instead.
+        // credential, and a cross-origin <script src> could read an embedded
+        // one. Browser sessions are read from origin-scoped localStorage.
         res.end(renderShimJs(registry));
         return;
       }
-      if (options.pushSinks && req.method === "GET" && url.pathname.startsWith("/api/events/")) {
+      if (
+        options.pushSinks &&
+        req.method === "POST" &&
+        url.pathname.startsWith("/api/events/")
+      ) {
+        const context = consoleClientContext(req);
+        if (!context) {
+          res.statusCode = 400;
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: "invalid console client id",
+            }),
+          );
+          return;
+        }
         const channel = decodeURIComponent(url.pathname.slice("/api/events/".length));
         res.setHeader("content-type", "text/event-stream");
         res.setHeader("cache-control", "no-cache");
         res.setHeader("connection", "keep-alive");
         res.write(": connected\n\n");
-        options.pushSinks.set(channel, res);
-        req.on("close", () => options.pushSinks!.delete(channel));
+        let channelSinks = options.pushSinks.get(channel);
+        if (!channelSinks) {
+          channelSinks = new Set();
+          options.pushSinks.set(channel, channelSinks);
+        }
+        const sink = { clientId: context.clientId, response: res };
+        channelSinks.add(sink);
+        let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+        if (sessionExpiresAt !== null) {
+          expiryTimer = setTimeout(
+            () => res.end(),
+            Math.max(0, sessionExpiresAt - Date.now()),
+          );
+          expiryTimer.unref?.();
+        }
+        const cleanup = (): void => {
+          if (expiryTimer) clearTimeout(expiryTimer);
+          channelSinks!.delete(sink);
+          if (
+            channelSinks!.size === 0 &&
+            options.pushSinks!.get(channel) === channelSinks
+          ) {
+            options.pushSinks!.delete(channel);
+          }
+        };
+        req.on("aborted", cleanup);
+        res.on("close", cleanup);
         return;
       }
       if (req.method === "GET" && url.pathname === "/health") {
@@ -376,16 +595,39 @@ export function createConsoleServer(
         const chunks: Buffer[] = [];
         for await (const c of req) chunks.push(c as Buffer);
         const raw = Buffer.concat(chunks).toString("utf8");
-        let input: Record<string, unknown>;
+        let decodedInput: unknown;
         try {
-          input = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-        } catch {
+          decodedInput = raw ? parseConsoleJson(raw) : {};
+        } catch (err) {
           res.statusCode = 400;
           res.end(
-            JSON.stringify({ success: false, error: "invalid JSON body" }),
+            JSON.stringify({
+              success: false,
+              error:
+                err instanceof SyntaxError
+                  ? "invalid JSON body"
+                  : err instanceof Error
+                    ? err.message
+                    : "invalid console binary payload",
+            }),
           );
           return;
         }
+        if (
+          typeof decodedInput !== "object" ||
+          decodedInput === null ||
+          Array.isArray(decodedInput)
+        ) {
+          res.statusCode = 400;
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: "AG-UI request body must be a JSON object",
+            }),
+          );
+          return;
+        }
+        const input = decodedInput as Record<string, unknown>;
         const threadId =
           typeof input.threadId === "string" && input.threadId
             ? input.threadId
@@ -398,10 +640,35 @@ export function createConsoleServer(
         res.setHeader("cache-control", "no-cache");
         res.setHeader("connection", "keep-alive");
         res.write(": connected\n\n");
-        const emit = (event: AgUiEvent) => {
+        const abortController = new AbortController();
+        const abortRun = (): void => abortController.abort();
+        req.once("aborted", abortRun);
+        res.once("close", abortRun);
+        const expiryTimer =
+          sessionExpiresAt === null
+            ? null
+            : setTimeout(
+                () => {
+                  abortRun();
+                  res.end();
+                },
+                Math.max(0, sessionExpiresAt - Date.now()),
+              );
+        expiryTimer?.unref?.();
+        let terminalEmitted = false;
+        const emit = (event: AgUiEvent): void => {
+          if (
+            event.type === "RUN_ERROR" ||
+            event.type === "RUN_FINISHED"
+          ) {
+            if (terminalEmitted) return;
+            terminalEmitted = true;
+          }
           // AG-UI rule 1 (encoded in the codec, enforced here too): optional
           // fields with no value are omitted, never sent as `null`.
-          res.write(`data: ${JSON.stringify(event)}\n\n`);
+          if (!res.destroyed && !res.writableEnded) {
+            res.write(`data: ${stringifyConsoleJson(event)}\n\n`);
+          }
         };
         try {
           await options.agUiRun({
@@ -410,6 +677,7 @@ export function createConsoleServer(
             messages: Array.isArray(input.messages) ? input.messages : [],
             state: input.state ?? null,
             resume: Array.isArray(input.resume) ? input.resume : [],
+            signal: abortController.signal,
             emit,
           });
         } catch (err) {
@@ -419,6 +687,10 @@ export function createConsoleServer(
             type: "RUN_ERROR",
             message: err instanceof Error ? err.message : String(err),
           });
+        } finally {
+          if (expiryTimer) clearTimeout(expiryTimer);
+          req.off("aborted", abortRun);
+          res.off("close", abortRun);
         }
         res.end();
         return;
@@ -433,6 +705,17 @@ export function createConsoleServer(
       if (!cap) {
         res.statusCode = 404;
         res.end(JSON.stringify({ success: false, error: `no capability: ${name}` }));
+        return;
+      }
+      const context = consoleClientContext(req);
+      if (!context) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: "invalid console client id",
+          }),
+        );
         return;
       }
       const chunks: Buffer[] = [];
@@ -450,10 +733,20 @@ export function createConsoleServer(
       let parsed: unknown = [];
       if (raw) {
         try {
-          parsed = JSON.parse(raw);
-        } catch {
+          parsed = parseConsoleJson(raw);
+        } catch (err) {
           res.statusCode = 400;
-          res.end(JSON.stringify({ success: false, error: "invalid JSON body" }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error:
+                err instanceof SyntaxError
+                  ? "invalid JSON body"
+                  : err instanceof Error
+                    ? err.message
+                    : "invalid console binary payload",
+            }),
+          );
           return;
         }
       }
@@ -472,13 +765,17 @@ export function createConsoleServer(
         return;
       }
       const args: unknown[] = parsed;
-      const result = await cap.handler(args);
+      const result = await cap.handler(args, context);
       // Only an ABSENT return (undefined) becomes a transport ack. A
       // `null` is a value the caller asked for and must survive: the
       // preload-equivalent methods return `string | null` / `boolean`,
       // so collapsing null into `{ success: true }` hands the renderer an
       // object where it type-checked a string, and `v.match(...)` throws.
-      res.end(JSON.stringify(result === undefined ? { success: true } : result));
+      res.end(
+        stringifyConsoleJson(
+          result === undefined ? { success: true } : result,
+        ),
+      );
     } catch (err) {
       res.statusCode = 500;
       res.end(
@@ -489,4 +786,10 @@ export function createConsoleServer(
       );
     }
   });
+  server.on("close", () => {
+    for (const digest of [...consoleSessions.keys()]) {
+      deleteConsoleSession(digest);
+    }
+  });
+  return server;
 }

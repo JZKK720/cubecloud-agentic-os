@@ -1,4 +1,4 @@
-// Approvals panel — the console's ONE workspace write (contract row G).
+// Approvals panel - the console's ONE workspace write (contract row G).
 //
 // Delivers the human verdict to the workspace's resource-scoped resolve
 // endpoint. Without a governance session id the panel is read-only
@@ -24,20 +24,27 @@ export default function ApprovalsPanel({
 }): React.JSX.Element {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
+  const [auditWarning, setAuditWarning] = useState(false);
 
   const decide = async (
     id: string,
     action: "accept" | "decline" | "cancel",
+    targetSessionId: string | null,
   ): Promise<void> => {
-    if (!sessionId) return;
+    const origin = data.probe?.baseUrl;
+    if (!sessionId || !origin) return;
     setBusy(true);
+    setAuditWarning(false);
     try {
-      await window.hermesAPI.workspaceGovernanceResolve(
-        null,
+      const result = await window.hermesAPI.workspaceGovernanceResolve(
+        origin,
         sessionId,
         id,
-        { action },
+        targetSessionId ? { action, targetSessionId } : { action },
       );
+      if (result.success && result.auditError) {
+        setAuditWarning(true);
+      }
       await data.reload();
     } catch {
       // fail-soft: the row stays until a successful reload
@@ -66,6 +73,14 @@ export default function ApprovalsPanel({
     return (
       <div className="workspace-console-panel">
         <div className="workspace-console-card">
+          {auditWarning && (
+            <p className="workspace-console-warning" role="status">
+              {t("workspaceConsole.appliedNotAudited", {
+                defaultValue:
+                  "This action was applied but not audited. The audit record could not be saved.",
+              })}
+            </p>
+          )}
           <p className="workspace-console-error">
             {t("workspaceConsole.approvalsUnreadable", {
               defaultValue: "The approval inbox could not be read.",
@@ -84,6 +99,14 @@ export default function ApprovalsPanel({
 
   return (
     <div className="workspace-console-panel">
+      {auditWarning && (
+        <p className="workspace-console-warning" role="status">
+          {t("workspaceConsole.appliedNotAudited", {
+            defaultValue:
+              "This action was applied but not audited. The audit record could not be saved.",
+          })}
+        </p>
+      )}
       {data.elicitations.length === 0 ? (
         <p className="workspace-console-muted">
           {t("workspaceConsole.approvalsEmpty", {
@@ -95,25 +118,43 @@ export default function ApprovalsPanel({
           <div className="workspace-console-card" key={req.elicitationId}>
             <div className="workspace-console-row">
               <span>{req.message ?? req.elicitationId}</span>
-              <span style={{ display: "flex", gap: 8 }}>
+              <span className="workspace-control-header-actions">
                 <button
                   className="btn btn-primary"
                   disabled={busy}
-                  onClick={() => void decide(req.elicitationId, "accept")}
+                  onClick={() =>
+                    void decide(
+                      req.elicitationId,
+                      "accept",
+                      req.targetSessionId,
+                    )
+                  }
                 >
                   {t("workspaceConsole.approve", { defaultValue: "Approve" })}
                 </button>
                 <button
                   className="btn btn-secondary"
                   disabled={busy}
-                  onClick={() => void decide(req.elicitationId, "decline")}
+                  onClick={() =>
+                    void decide(
+                      req.elicitationId,
+                      "decline",
+                      req.targetSessionId,
+                    )
+                  }
                 >
                   {t("workspaceConsole.decline", { defaultValue: "Decline" })}
                 </button>
                 <button
                   className="btn btn-secondary"
                   disabled={busy}
-                  onClick={() => void decide(req.elicitationId, "cancel")}
+                  onClick={() =>
+                    void decide(
+                      req.elicitationId,
+                      "cancel",
+                      req.targetSessionId,
+                    )
+                  }
                 >
                   {t("workspaceConsole.cancel", { defaultValue: "Cancel" })}
                 </button>

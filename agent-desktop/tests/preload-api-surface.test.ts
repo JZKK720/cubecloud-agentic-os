@@ -107,6 +107,11 @@ describe("New APIs from v0.8/v0.9 features", () => {
     expect(typeMethods).toContain("xerjConfigSave");
   });
 
+  it("has workspace device-poll cancellation", () => {
+    expect(preloadMethods).toContain("workspaceDevicePollCancel");
+    expect(typeMethods).toContain("workspaceDevicePollCancel");
+  });
+
   it("has Helix Foundry lifecycle APIs", () => {
     expect(preloadMethods).toContain("helixFoundryStart");
     expect(preloadMethods).toContain("helixFoundryStop");

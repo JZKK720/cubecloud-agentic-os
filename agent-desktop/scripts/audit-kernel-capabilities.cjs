@@ -61,7 +61,17 @@ async function call(opts, name, args) {
   try {
     const res = await fetch(`${opts.url}/api/console/${encodeURIComponent(name)}`, {
       method: "POST",
-      headers: { "content-type": "application/json", ...(opts.token ? { "x-console-token": opts.token } : {}) },
+      headers: {
+        "content-type": "application/json",
+        "x-console-client-id": "kernel-capability-audit",
+        ...(opts.session
+          ? {
+              origin: opts.url,
+              "sec-fetch-site": "same-origin",
+              "x-console-session": opts.session,
+            }
+          : {}),
+      },
       body: JSON.stringify(args),
       signal: ctrl.signal,
     });
@@ -97,6 +107,30 @@ function classify({ status, body, error }) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  opts.url = opts.url.replace(/\/+$/, "");
+  opts.session = null;
+  if (opts.token) {
+    const bootstrap = await fetch(`${opts.url}/api/console/bootstrap`, {
+      method: "POST",
+      headers: {
+        origin: opts.url,
+        "sec-fetch-site": "same-origin",
+        "x-console-token": opts.token,
+      },
+      credentials: "omit",
+      cache: "no-store",
+    });
+    const body = await bootstrap.json().catch(() => null);
+    if (
+      bootstrap.status !== 200 ||
+      bootstrap.headers.get("set-cookie") ||
+      typeof body?.sessionToken !== "string"
+    ) {
+      console.error(`[caps] console bootstrap failed: HTTP ${bootstrap.status}`);
+      process.exit(2);
+    }
+    opts.session = body.sessionToken;
+  }
   const tablePath = path.join(__dirname, "..", "console-backend", "dispatch-table.json");
   const table = JSON.parse(fs.readFileSync(tablePath, "utf8"));
 

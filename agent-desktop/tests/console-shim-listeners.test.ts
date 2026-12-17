@@ -13,8 +13,8 @@
 // which throws `destroy_ is not a function` (React's internal name for the
 // cleanup variable). That is the Settings-panel error seen in the container.
 //
-// These tests execute the generated shim in a sandbox with a stub EventSource
-// and DOM, then assert the CONTRACT the call sites rely on, rather than
+// These tests execute the generated shim in a sandbox with stub fetch and
+// browser storage, then assert the CONTRACT the call sites rely on, rather than
 // pattern-matching the source text.
 
 import { describe, expect, it, vi } from "vitest";
@@ -29,7 +29,16 @@ function loadShim(
     ok: true,
     json: async () => ({ success: true }),
   }),
-) {
+  session = {
+    sessionToken: "a".repeat(43),
+    expiresAt: Date.now() + 60_000,
+  },
+  clientId = "client-a",
+): {
+  api: Record<string, unknown>;
+  replace: ReturnType<typeof vi.fn>;
+  storage: Map<string, string>;
+} {
   const registry = new ConsoleRouteRegistry();
   // One seeded capability, so both the seeded and unseeded paths are exercised.
   registry.register({
@@ -46,16 +55,44 @@ function loadShim(
       error: "External URLs are opened by the browser shell",
     }),
   });
+  registry.register({
+    name: "voiceTranscribe",
+    ipcChannel: "voice-transcribe",
+    handler: async () => ({ success: true }),
+  });
+  registry.register({
+    name: "voiceSynthesize",
+    ipcChannel: "voice-synthesize",
+    handler: async () => ({ success: true }),
+  });
+  registry.register({
+    name: "onInstallProgress",
+    ipcChannel: "install-progress",
+    handler: async () => ({ success: false }),
+  });
 
   const code = renderShimJs(registry);
-  const sandbox: Record<string, unknown> = {
-    window: { open },
-    fetch: fetchShim,
-    EventSource: class {
-      onmessage: ((e: { data: string }) => void) | null = null;
-      constructor(public url: string) {}
-      close() {}
+  const storage = new Map<string, string>([
+    ["cubecloud.console.session.v1", JSON.stringify(session)],
+  ]);
+  const replace = vi.fn();
+  const window = {
+    open,
+    crypto: { randomUUID: () => clientId },
+    location: { pathname: "/", replace },
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
     },
+  };
+  const sandbox: Record<string, unknown> = {
+    window,
+    fetch: fetchShim,
+    AbortController,
+    TextDecoder,
+    setTimeout,
+    clearTimeout,
     Object,
     JSON,
     Promise,
@@ -70,18 +107,157 @@ function loadShim(
   };
   sandbox.globalThis = sandbox;
   runInNewContext(code, sandbox);
-  return (sandbox.window as { hermesAPI: Record<string, unknown> }).hermesAPI;
+  return {
+    api: (sandbox.window as { hermesAPI: Record<string, unknown> }).hermesAPI,
+    replace,
+    storage,
+  };
 }
 
 describe("browser shell shim", () => {
   it("a seeded capability still returns its kernel payload", async () => {
-    const api = loadShim();
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true }),
+    }));
+    const { api } = loadShim(undefined, fetchShim);
     const result = await (api.kernelHome as () => Promise<unknown>)();
     expect(result).toEqual({ success: true });
+    expect(fetchShim).toHaveBeenCalledWith(
+      "/api/console/kernelHome",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "omit",
+        headers: {
+          "content-type": "application/json",
+          "x-console-session": "a".repeat(43),
+          "x-console-client-id": "client-a",
+        },
+      }),
+    );
+  });
+
+  it("encodes nested Uint8Array and ArrayBuffer request arguments as binary tags", async () => {
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true }),
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+    const backing = Uint8Array.from([9, 8, 7]).buffer;
+
+    await (
+      api.voiceTranscribe as (
+        audio: Uint8Array,
+        details: { nested: ArrayBuffer },
+      ) => Promise<unknown>
+    )(
+      Uint8Array.from([1, 2, 3]),
+      { nested: backing },
+    );
+
+    const request = fetchShim.mock.calls[0]?.[1] as { body: string };
+    expect(JSON.parse(request.body)).toEqual([
+      {
+        __cubecloud_binary: true,
+        base64: "AQID",
+      },
+      {
+        nested: {
+          __cubecloud_binary: true,
+          base64: "CQgH",
+        },
+      },
+    ]);
+  });
+
+  it("encodes large browser binaries without spread-argument limits", async () => {
+    const bytes = Uint8Array.from(
+      { length: 200_000 },
+      (_, index) => index % 251,
+    );
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true }),
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+
+    await (
+      api.voiceTranscribe as (audio: Uint8Array) => Promise<unknown>
+    )(bytes);
+
+    const request = fetchShim.mock.calls[0]?.[1] as { body: string };
+    const payload = JSON.parse(request.body) as Array<{
+      __cubecloud_binary: boolean;
+      base64: string;
+    }>;
+    expect(payload[0]).toEqual({
+      __cubecloud_binary: true,
+      base64: Buffer.from(bytes).toString("base64"),
+    });
+  });
+
+  it("decodes recursively tagged binary results to Uint8Array", async () => {
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        audio: {
+          __cubecloud_binary: true,
+          base64: "BAUG",
+        },
+        metadata: {
+          parts: [
+            {
+              __cubecloud_binary: true,
+              base64: "",
+            },
+          ],
+        },
+      }),
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+
+    const result = (await (
+      api.voiceSynthesize as () => Promise<{
+        audio: Uint8Array;
+        metadata: { parts: Uint8Array[] };
+      }>
+    )()) as {
+      audio: Uint8Array;
+      metadata: { parts: Uint8Array[] };
+    };
+
+    expect(result.audio).toBeInstanceOf(Uint8Array);
+    expect(Array.from(result.audio)).toEqual([4, 5, 6]);
+    expect(result.metadata.parts[0]).toBeInstanceOf(Uint8Array);
+    expect(result.metadata.parts[0]).toHaveLength(0);
+  });
+
+  it("rejects malformed binary tags in kernel results", async () => {
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        audio: {
+          __cubecloud_binary: true,
+          base64: "not base64",
+        },
+      }),
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+
+    await expect(
+      (api.voiceSynthesize as () => Promise<unknown>)(),
+    ).rejects.toThrow(/binary|base64/i);
   });
 
   it("an unseeded data call degrades to a result object, not a throw", async () => {
-    const api = loadShim();
+    const { api } = loadShim();
     const result = (await (api.notARealMethod as () => Promise<unknown>)()) as {
       degraded?: boolean;
       method?: string;
@@ -96,7 +272,7 @@ describe("browser shell shim", () => {
    * a Promise, React throws "destroy_ is not a function" on unmount.
    */
   it("an unseeded listener returns a callable unsubscribe, never a Promise", () => {
-    const api = loadShim();
+    const { api } = loadShim();
     const unsubscribe = api.onContextMenuCopyChat as (cb: () => void) => unknown;
 
     expect(typeof unsubscribe).toBe("function");
@@ -112,7 +288,7 @@ describe("browser shell shim", () => {
   });
 
   it("every on* listener shape is callable and yields callable cleanup", () => {
-    const api = loadShim();
+    const { api } = loadShim();
     // Representative sample spanning the families the preload exposes:
     // chat streaming, context menu, update flow, native menu.
     for (const name of [
@@ -129,7 +305,7 @@ describe("browser shell shim", () => {
   });
 
   it("does not mistake a lowercase 'on' prefix for a listener", () => {
-    const api = loadShim();
+    const { api } = loadShim();
     // `online`-style names would otherwise be treated as listeners and return
     // a no-op instead of the degraded result object.
     const result = api.online as () => Promise<unknown>;
@@ -145,7 +321,7 @@ describe("browser shell shim", () => {
       ok: true,
       json: async () => ({ success: true }),
     }));
-    const api = loadShim(open, fetchShim);
+    const { api } = loadShim(open, fetchShim);
 
     const pending = (
       api.openExternal as (url: string) => Promise<{ success: boolean; opened?: string }>
@@ -173,7 +349,7 @@ describe("browser shell shim", () => {
       ok: true,
       json: async () => ({ success: true }),
     }));
-    const api = loadShim(open, fetchShim);
+    const { api } = loadShim(open, fetchShim);
 
     const result = await (
       api.openExternal as (value: string) => Promise<unknown>
@@ -192,7 +368,7 @@ describe("browser shell shim", () => {
    * produced valid MP3 that never played. The shim must rebuild the binary.
    */
   it("revives a kernel Buffer into real bytes", async () => {
-    const api = loadShim(
+    const { api } = loadShim(
       () => null,
       async () => ({
         ok: true,
@@ -215,7 +391,7 @@ describe("browser shell shim", () => {
   });
 
   it("revives a Buffer nested in an array or object", async () => {
-    const api = loadShim(
+    const { api } = loadShim(
       () => null,
       async () => ({
         ok: true,
@@ -235,7 +411,7 @@ describe("browser shell shim", () => {
   });
 
   it("leaves ordinary JSON untouched", async () => {
-    const api = loadShim(
+    const { api } = loadShim(
       () => null,
       async () => ({
         ok: true,
@@ -254,7 +430,7 @@ describe("browser shell shim", () => {
    */
   it("tags binary arguments so the kernel receives real bytes", async () => {
     let sent: string | null = null;
-    const api = loadShim(
+    const { api } = loadShim(
       () => null,
       async (_url: string, init: { body: string }) => {
         sent = init.body;
@@ -266,8 +442,10 @@ describe("browser shell shim", () => {
     );
     expect(sent).not.toBeNull();
     const parsed = JSON.parse(sent as unknown as string);
-    expect(parsed[0]).toMatchObject({ __kernelBinary: true });
-    expect(parsed[0].data).toEqual([255, 243, 100, 196]);
+    expect(parsed[0]).toEqual({
+      __cubecloud_binary: true,
+      base64: Buffer.from([255, 243, 100, 196]).toString("base64"),
+    });
   });
 
   it("provides a Buffer shim so Buffer.from(...) works in a browser", () => {
@@ -277,6 +455,180 @@ describe("browser shell shim", () => {
     // that identifier is undefined and the call throws before any IPC.
     const g = globalThis as { Buffer?: { from: (i: unknown) => Uint8Array } };
     expect(typeof g.Buffer?.from).toBe("function");
+  });
+
+  it("uses a custom-header fetch stream for subscriptions", async () => {
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: null,
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+    const unsubscribe = (
+      api.onInstallProgress as (listener: () => void) => () => void
+    )(() => {});
+
+    expect(typeof unsubscribe).toBe("function");
+    await vi.waitFor(() => expect(fetchShim).toHaveBeenCalledOnce());
+    expect(fetchShim).toHaveBeenCalledWith(
+      "/api/events/install-progress",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "omit",
+        headers: {
+          "x-console-session": "a".repeat(43),
+          "x-console-client-id": "client-a",
+        },
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    unsubscribe();
+  });
+
+  it("parses SSE data frames delivered by the fetch stream", async () => {
+    const chunks = [
+      new TextEncoder().encode('data: {"progress":42}\n\n'),
+    ];
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: vi
+            .fn()
+            .mockResolvedValueOnce({ done: false, value: chunks.shift() })
+            .mockResolvedValue({ done: true, value: undefined }),
+        }),
+      },
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+    const listener = vi.fn();
+    const unsubscribe = (
+      api.onInstallProgress as (listener: (value: unknown) => void) => () => void
+    )(listener);
+
+    await vi.waitFor(() =>
+      expect(listener).toHaveBeenCalledWith({ progress: 42 }),
+    );
+    unsubscribe();
+  });
+
+  it("decodes tagged binary SSE frames before invoking listeners", async () => {
+    const chunks = [
+      new TextEncoder().encode(
+        'data: {"audio":{"__cubecloud_binary":true,"base64":"AQID"}}\n\n',
+      ),
+    ];
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: vi
+            .fn()
+            .mockResolvedValueOnce({ done: false, value: chunks.shift() })
+            .mockResolvedValue({ done: true, value: undefined }),
+        }),
+      },
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+    const listener = vi.fn();
+    const unsubscribe = (
+      api.onInstallProgress as (
+        listener: (value: { audio: Uint8Array }) => void,
+      ) => () => void
+    )(listener);
+
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledOnce());
+    const payload = listener.mock.calls[0]?.[0] as { audio: Uint8Array };
+    expect(payload.audio).toBeInstanceOf(Uint8Array);
+    expect(Array.from(payload.audio)).toEqual([1, 2, 3]);
+    unsubscribe();
+  });
+
+  it("parses an SSE frame split across CRLF chunk boundaries", async () => {
+    const chunks = [
+      new TextEncoder().encode("data: {"),
+      new TextEncoder().encode('"progress":42}'),
+      new TextEncoder().encode("\r"),
+      new TextEncoder().encode("\n\r"),
+      new TextEncoder().encode("\n"),
+    ];
+    const read = vi.fn();
+    for (const chunk of chunks) {
+      read.mockResolvedValueOnce({ done: false, value: chunk });
+    }
+    read.mockResolvedValue({ done: true, value: undefined });
+    const fetchShim = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({ read }),
+      },
+    }));
+    const { api } = loadShim(undefined, fetchShim);
+    const listener = vi.fn();
+    const unsubscribe = (
+      api.onInstallProgress as (listener: (value: unknown) => void) => () => void
+    )(listener);
+
+    await vi.waitFor(() =>
+      expect(listener).toHaveBeenCalledWith({ progress: 42 }),
+    );
+    unsubscribe();
+  });
+
+  it("keeps one random client id per shell across invoke and SSE requests", async () => {
+    const fetches: Array<Record<string, unknown>> = [];
+    const fetchShim = vi.fn(async (...args: unknown[]) => {
+      fetches.push(args[1] as Record<string, unknown>);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true }),
+        body: null,
+      };
+    });
+    const first = loadShim(undefined, fetchShim, undefined, "client-a");
+    const second = loadShim(undefined, fetchShim, undefined, "client-b");
+
+    await (first.api.kernelHome as () => Promise<unknown>)();
+    await (second.api.kernelHome as () => Promise<unknown>)();
+    const firstUnsubscribe = (
+      first.api.onInstallProgress as (listener: () => void) => () => void
+    )(() => {});
+    const secondUnsubscribe = (
+      second.api.onInstallProgress as (listener: () => void) => () => void
+    )(() => {});
+    await vi.waitFor(() => expect(fetches).toHaveLength(4));
+
+    const clientIds = fetches.map(
+      (request) =>
+        (request.headers as Record<string, string>)["x-console-client-id"],
+    );
+    expect(clientIds).toEqual([
+      "client-a",
+      "client-b",
+      "client-a",
+      "client-b",
+    ]);
+    firstUnsubscribe();
+    secondUnsubscribe();
+  });
+
+  it("clears and redirects the session after a 401", async () => {
+    const fetchShim = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: "expired" }),
+    }));
+    const { api, replace, storage } = loadShim(undefined, fetchShim);
+
+    await expect(
+      (api.kernelHome as () => Promise<unknown>)(),
+    ).rejects.toThrow("expired");
+    expect(storage.has("cubecloud.console.session.v1")).toBe(false);
+    expect(replace).toHaveBeenCalledWith("/sign-in");
   });
 });
 

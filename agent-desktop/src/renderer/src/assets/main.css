@@ -6,9 +6,11 @@
 /* ----- Theme token overrides -----
    Token values now live in cubecloud-theme.css (bridged onto astryx).
    Selectors kept so descendant [data-theme] references are unchanged. */
-[data-theme=dark] {}
+[data-theme="dark"] {
+}
 
-[data-theme=light] {}
+[data-theme="light"] {
+}
 
 /* ----- Google Sans ----- */
 @font-face {
@@ -4602,9 +4604,9 @@ select:focus-visible {
 
 @media (max-width: 900px) {
   .settings-page-head {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
   }
 }
 
@@ -4886,7 +4888,6 @@ select:focus-visible {
   color: var(--text-muted);
   text-align: right;
 }
-
 
 /* Theme select in settings */
 .settings-theme-options {
@@ -11273,7 +11274,7 @@ select:focus-visible {
 .schemas-type-extract {
   /* #818cf8 holds 4.88:1 on the composited badge fill in dark mode;
      #6366f1 only reached 3.26:1. Light mode keeps a deeper indigo. */
-  background: light-dark(rgba(99, 102, 241, 0.12), rgba(129, 140, 248, 0.30));
+  background: light-dark(rgba(99, 102, 241, 0.12), rgba(129, 140, 248, 0.3));
   color: light-dark(#4f46e5, #a5b4fc);
   border-color: light-dark(rgba(99, 102, 241, 0.35), rgba(165, 180, 252, 0.55));
 }
@@ -12165,7 +12166,7 @@ select:focus-visible {
   line-height: 1.5;
 }
 
-/* Status pill pair — mirrors the .tools-agent-reach-* pattern. */
+/* Status pill pair - mirrors the .tools-agent-reach-* pattern. */
 .firstrun-pill {
   display: inline-flex;
   align-items: center;
@@ -12182,12 +12183,14 @@ select:focus-visible {
   color: var(--error);
 }
 
-/* Workspace control panel (Phase C, design §3) — the AI Workspace
+/* Workspace control panel (Phase C, design §3) - the AI Workspace
    management surface. Mirrors the firstrun-* card language and uses
    the shared design tokens. */
 .workspace-console {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 16px;
   padding: 20px;
 }
@@ -12211,26 +12214,39 @@ select:focus-visible {
   margin: 4px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  /* --text-secondary, not --text-muted: the muted token is #999999 in
-     light mode, which lands at 2.68:1 on --bg-secondary (below AA). */
+  /* Prefer secondary text because the muted token has low contrast on
+     the secondary surface in light mode. */
   color: var(--text-secondary);
   max-width: 560px;
 }
 
 .workspace-console-tabs {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-height: var(--target-min);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: var(--space-1);
   border-bottom: 1px solid var(--border);
 }
 
 .workspace-console-tab {
+  flex: 0 0 auto;
+  min-height: var(--target-min);
   background: none;
   border: none;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   font-size: 13px;
   color: var(--text-secondary);
   cursor: pointer;
+  white-space: nowrap;
   border-bottom: 2px solid transparent;
+}
+
+.workspace-console-tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .workspace-console-tab:hover {
@@ -12290,6 +12306,16 @@ select:focus-visible {
   font-size: 12px;
 }
 
+.workspace-console-warning {
+  margin: 0;
+  border-left: 3px solid var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
 .workspace-console-log {
   max-height: 160px;
   overflow: auto;
@@ -12311,9 +12337,728 @@ select:focus-visible {
 }
 
 .workspace-console-input:focus {
-  /* Border tint only — the app's global :focus-visible rule owns the
+  /* Border tint only - the app's global :focus-visible rule owns the
      focus ring, so no outline override here. */
   border-color: var(--border-focus);
+}
+
+.workspace-control-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.workspace-control-header-actions .btn {
+  min-width: 0;
+}
+
+.workspace-console-header,
+.workspace-console-tabs,
+.workspace-console-panel {
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.workspace-control-overview {
+  container-name: workspace-control;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.workspace-control-section {
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.workspace-control-overview > .workspace-control-section,
+.workspace-control-overview > .workspace-control-ledger {
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-control-overview > :last-child {
+  border-bottom: 0;
+}
+
+.workspace-control-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.workspace-control-section-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.workspace-control-subtitle {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.workspace-control-section-detail {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.workspace-control-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-control-summary-grid > .workspace-control-section {
+  min-width: 0;
+}
+
+.workspace-control-summary-grid
+  > .workspace-control-section
+  + .workspace-control-section {
+  border-inline-start: 1px solid var(--border);
+}
+
+.workspace-control-connection,
+.workspace-control-facts {
+  margin: var(--space-3) 0 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.workspace-control-connection {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.workspace-control-connection > div {
+  min-width: 0;
+}
+
+.workspace-control-connection dt,
+.workspace-control-fact dt {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.workspace-control-connection dd,
+.workspace-control-fact dd {
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.workspace-control-facts {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.workspace-control-fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-2);
+  align-items: start;
+  min-width: 0;
+}
+
+.workspace-control-fact dd {
+  margin: 0;
+}
+
+.workspace-control-code {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.workspace-control-code-block {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+.workspace-control-contract-status {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.workspace-control-contract-status[data-state="valid"] {
+  color: var(--success);
+}
+
+.workspace-control-contract-status[data-state="unsupported"] {
+  color: var(--warning);
+}
+
+.workspace-control-contract-status[data-state="hash-mismatch"],
+.workspace-control-contract-status[data-state="refused"] {
+  color: var(--error);
+}
+
+.workspace-control-ledger {
+  container-name: ownership-ledger;
+  container-type: inline-size;
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.workspace-control-ledger-title {
+  margin: 0 0 var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.workspace-control-ledger-table-region {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.workspace-control-ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.workspace-control-ledger-table th,
+.workspace-control-ledger-table td {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.workspace-control-ledger-table thead th {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.workspace-control-ledger-key {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.workspace-control-ledger-value {
+  color: var(--text-secondary);
+}
+
+.workspace-lifecycle-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.workspace-lifecycle-facts {
+  max-width: 52rem;
+}
+
+.workspace-lifecycle-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.workspace-console-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.workspace-console-session-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-console-session .btn {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding: var(--space-2) var(--space-3);
+}
+
+.workspace-integrations {
+  container-name: workspace-integrations;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.workspace-integrations-header,
+.workspace-integrations-facts,
+.workspace-integrations-state,
+.workspace-integrations-token-note,
+.workspace-integrations-actions,
+.workspace-integrations-authorization,
+.workspace-integrations-authorization-error,
+.workspace-integrations-error-detail,
+.workspace-integrations-confirmation {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.workspace-integrations-header h2,
+.workspace-integrations-state h3,
+.workspace-integrations-confirmation h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.workspace-integrations-header p,
+.workspace-integrations-state p,
+.workspace-integrations-token-note,
+.workspace-integrations-authorization p,
+.workspace-integrations-confirmation p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.workspace-integrations-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.workspace-integrations-fact {
+  min-width: 0;
+}
+
+.workspace-integrations-fact dt {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.workspace-integrations-fact dd {
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.workspace-integrations code {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.workspace-integrations-state,
+.workspace-integrations-authorization,
+.workspace-integrations-authorization-error,
+.workspace-integrations-confirmation {
+  border-top: 1px solid var(--border);
+}
+
+.workspace-integrations-state.is-error h3 {
+  color: var(--error);
+}
+
+.workspace-integrations-state.is-read-only h3 {
+  color: var(--warning);
+}
+
+.workspace-integrations-error-detail {
+  margin: 0;
+  border-top: 1px solid var(--border);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.workspace-integrations-token-note {
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.workspace-integrations-authorization-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.workspace-integrations-authorization-code {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  user-select: all;
+}
+
+.workspace-integrations-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+  color: var(--text-primary);
+}
+
+.workspace-integrations-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.workspace-integrations-state + .workspace-integrations-actions,
+.workspace-integrations-token-note + .workspace-integrations-actions {
+  border-top: 0;
+}
+
+@container workspace-control (max-width: 42rem) {
+  .workspace-control-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-control-summary-grid
+    > .workspace-control-section
+    + .workspace-control-section {
+    border-top: 1px solid var(--border);
+    border-inline-start: 0;
+  }
+
+  .workspace-control-fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+@container ownership-ledger (max-width: 30rem) {
+  .workspace-control-ledger-table,
+  .workspace-control-ledger-table tbody,
+  .workspace-control-ledger-row,
+  .workspace-control-ledger-key,
+  .workspace-control-ledger-value {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .workspace-control-ledger-head {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .workspace-control-ledger-row {
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .workspace-control-ledger-table th,
+  .workspace-control-ledger-table td {
+    max-width: 100%;
+    padding: var(--space-1) 0;
+    border: 0;
+    box-sizing: border-box;
+  }
+
+  .workspace-control-ledger-key::before,
+  .workspace-control-ledger-value::before {
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--text-secondary);
+    content: attr(data-label);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+}
+
+@media (max-width: 30rem) {
+  .workspace-console {
+    min-width: 0;
+    padding: var(--space-4);
+  }
+
+  .workspace-console-header,
+  .workspace-console-header > div,
+  .workspace-control-header-actions {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .workspace-console-tabs {
+    display: flex;
+    width: 100%;
+    padding-block: var(--space-1);
+  }
+
+  .workspace-console-tab {
+    width: auto;
+    min-width: max-content;
+    text-align: center;
+  }
+
+  .workspace-console-session {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .workspace-console-session .btn,
+  .workspace-integrations-actions .btn {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@container workspace-integrations (max-width: 30rem) {
+  .workspace-integrations-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-integrations-header,
+  .workspace-integrations-facts,
+  .workspace-integrations-state,
+  .workspace-integrations-token-note,
+  .workspace-integrations-actions,
+  .workspace-integrations-authorization,
+  .workspace-integrations-authorization-error,
+  .workspace-integrations-error-detail,
+  .workspace-integrations-confirmation {
+    padding-inline: var(--space-3);
+  }
+}
+
+/* Workspace audit timeline */
+.workspace-audit {
+  container-name: workspace-audit;
+  container-type: inline-size;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.workspace-audit-header,
+.workspace-audit-state,
+.workspace-audit-timeline {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.workspace-audit-header h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.workspace-audit-header p,
+.workspace-audit-state {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.workspace-audit-header p {
+  margin-top: var(--space-1);
+}
+
+.workspace-audit-state {
+  border-top: 1px solid var(--border);
+}
+
+.workspace-audit-state[role="alert"] {
+  color: var(--error);
+}
+
+.workspace-audit-state > p {
+  margin: 0;
+}
+
+.workspace-audit-timeline,
+.workspace-audit-skeleton {
+  margin: 0;
+  list-style: none;
+}
+
+.workspace-audit-timeline {
+  padding-block: 0;
+}
+
+.workspace-audit-event {
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.workspace-audit-event:first-child {
+  border-top: 0;
+}
+
+.workspace-audit-event-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.workspace-audit-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.workspace-audit-status[data-result="success"] {
+  color: var(--success);
+}
+
+.workspace-audit-status[data-result="failure"] {
+  color: var(--error);
+}
+
+.workspace-audit-status[data-result="cancelled"] {
+  color: var(--warning);
+}
+
+.workspace-audit-time,
+.workspace-audit-facts code {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.workspace-audit-time {
+  color: var(--text-secondary);
+}
+
+.workspace-audit-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: var(--space-3) 0 0;
+}
+
+.workspace-audit-facts > div {
+  min-width: 0;
+}
+
+.workspace-audit-facts dt {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.workspace-audit-facts dd {
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  color: var(--text-primary);
+}
+
+.workspace-audit-skeleton {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 0;
+}
+
+.workspace-audit-skeleton li {
+  display: grid;
+  gap: var(--space-2);
+  min-height: var(--space-6);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-audit-skeleton li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.workspace-audit-skeleton-line {
+  display: block;
+  width: 70%;
+  min-height: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+}
+
+.workspace-audit-skeleton-line + .workspace-audit-skeleton-line {
+  width: 42%;
+}
+
+@container workspace-audit (max-width: 30rem) {
+  .workspace-audit-header,
+  .workspace-audit-state,
+  .workspace-audit-timeline {
+    padding-inline: var(--space-3);
+  }
+
+  .workspace-audit-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
 }
 
 /* OfficeCLI → Univer read-only preview (Tools screen) */
@@ -12494,7 +13239,7 @@ select:focus-visible {
 
 /* Device-grant sign-in (RFC 8628). The code is read off one screen and typed
    into a browser on another device, so it is large, monospace, and selectable
-   — this is the whole UX of the flow. */
+   - this is the whole UX of the flow. */
 .workspace-console-identity {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -12586,7 +13331,9 @@ select:focus-visible {
   color: var(--text-secondary);
   font-size: var(--text-md);
   cursor: pointer;
-  transition: background var(--transition), color var(--transition);
+  transition:
+    background var(--transition),
+    color var(--transition);
 }
 
 .foundry-refresh:hover {
@@ -12668,7 +13415,9 @@ select:focus-visible {
   background: var(--bg-primary);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--transition), background var(--transition);
+  transition:
+    border-color var(--transition),
+    background var(--transition);
 }
 
 .foundry-workspace:hover {
@@ -13301,8 +14050,15 @@ select:focus-visible {
    through a per-screen class (.mcp-title and friends); this rule guarantees the
    same type on every screen regardless of which class the markup uses, so the
    promotion changes the document outline without changing the visual weight. */
-:where(main) :where(.tools-title, .knowledge-title, .swarm-title, .skills-title,
-  .schedules-title, .mcp-title),
+:where(main)
+  :where(
+    .tools-title,
+    .knowledge-title,
+    .swarm-title,
+    .skills-title,
+    .schedules-title,
+    .mcp-title
+  ),
 .screen-header h1 {
   font-size: var(--text-xl);
   font-weight: 700;
@@ -13768,7 +14524,9 @@ select:focus-visible {
   color: var(--text-primary);
   font-size: var(--text-sm);
   cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
 }
 
 .home-chip:hover {
@@ -13906,7 +14664,9 @@ select:focus-visible {
   background: transparent;
   color: var(--text-primary);
   cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
 }
 
 .home-recent:hover {
@@ -13975,7 +14735,9 @@ select:focus-visible {
   color: var(--text-secondary);
   text-align: left;
   cursor: pointer;
-  transition: border-color 150ms ease, color 150ms ease;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease;
 }
 
 .home-rail-setup:hover {

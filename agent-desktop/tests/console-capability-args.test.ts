@@ -15,7 +15,7 @@
 // expected shape.
 
 import { afterEach, describe, expect, it } from "vitest";
-import { createServer, type Server } from "node:http";
+import { type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { ConsoleRouteRegistry, createConsoleServer } from "../console-backend/registry";
 
@@ -31,7 +31,11 @@ afterEach(async () => {
 });
 
 /** Boot the real server with one capability that indexes args[0]. */
-async function boot(): Promise<{ port: number; calls: unknown[][] }> {
+async function boot(): Promise<{
+  port: number;
+  calls: unknown[][];
+  sessionToken: string;
+}> {
   const registry = new ConsoleRouteRegistry();
   const calls: unknown[][] = [];
   registry.register({
@@ -47,22 +51,38 @@ async function boot(): Promise<{ port: number; calls: unknown[][] }> {
 
   const app = createConsoleServer(registry, {
     authToken: TOKEN,
-    publicOrigin: `http://127.0.0.1`,
   });
   // `createConsoleServer` already returns a listening-capable Server; wrapping
   // it in a second createServer() registers a handler that never responds.
   server = app;
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-  return { port: (server!.address() as AddressInfo).port, calls };
+  const port = (server!.address() as AddressInfo).port;
+  const base = `http://127.0.0.1:${port}`;
+  const bootstrap = await fetch(`${base}/api/console/bootstrap`, {
+    method: "POST",
+    headers: {
+      origin: base,
+      "sec-fetch-site": "same-origin",
+      "x-console-token": TOKEN,
+    },
+  });
+  const session = (await bootstrap.json()) as { sessionToken: string };
+  return { port, calls, sessionToken: session.sessionToken };
 }
 
-async function post(port: number, body: string): Promise<{ status: number; json: unknown }> {
+async function post(
+  port: number,
+  sessionToken: string,
+  body: string,
+): Promise<{ status: number; json: unknown }> {
   const res = await fetch(`http://127.0.0.1:${port}/api/console/needsArg`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-console-token": TOKEN,
-      origin: `http://127.0.0.1`,
+      "x-console-session": sessionToken,
+      "x-console-client-id": "client-a",
+      origin: `http://127.0.0.1:${port}`,
+      "sec-fetch-site": "same-origin",
     },
     body,
   });
@@ -71,16 +91,16 @@ async function post(port: number, body: string): Promise<{ status: number; json:
 
 describe("capability args shape", () => {
   it("dispatches a JSON array body", async () => {
-    const { port, calls } = await boot();
-    const { status, json } = await post(port, '["hello"]');
+    const { port, calls, sessionToken } = await boot();
+    const { status, json } = await post(port, sessionToken, '["hello"]');
     expect(status).toBe(200);
     expect(json).toEqual({ ok: true, first: "hello" });
     expect(calls).toEqual([["hello"]]);
   });
 
   it("rejects an object body with 400 and never invokes the handler", async () => {
-    const { port, calls } = await boot();
-    const { status, json } = await post(port, "{}");
+    const { port, calls, sessionToken } = await boot();
+    const { status, json } = await post(port, sessionToken, "{}");
     expect(status).toBe(400);
     expect((json as { error: string }).error).toMatch(/array/i);
     // The handler must not run: that is what turned a bad request into a 500.
@@ -88,8 +108,8 @@ describe("capability args shape", () => {
   });
 
   it("still distinguishes malformed JSON from a wrong shape", async () => {
-    const { port } = await boot();
-    const { status, json } = await post(port, "{not json");
+    const { port, sessionToken } = await boot();
+    const { status, json } = await post(port, sessionToken, "{not json");
     expect(status).toBe(400);
     expect((json as { error: string }).error).toMatch(/invalid JSON/i);
   });

@@ -10,11 +10,48 @@ import type {
   TaskOrchestratorSnapshot,
 } from "../shared/runtime-orchestration";
 import type {
+  WorkspaceContractDrift,
+  WorkspaceControlManifest,
+} from "../shared/workspace-control";
+import type { WorkspaceDelegatedScope } from "../shared/workspace-scopes";
+import type { WorkspaceLifecycleResult } from "../main/workspace-lifecycle";
+import type { WorkspaceAuditListResult } from "../main/workspace-audit";
+import type {
   XerjConfiguredProbeOptions,
   XerjConfigPatch,
   XerjPublicConfig,
 } from "../main/managed-apps/tools";
 import type { XerjProbeResult } from "../main/xerj-probe";
+
+interface WorkspaceHelixMcpStatus {
+  available: boolean;
+  url: string | null;
+  toolNames: string[];
+}
+
+interface WorkspaceHelixMcpRegisterResult {
+  ok: boolean;
+  registered: boolean;
+  updated: boolean;
+  alreadyPresent: boolean;
+  status: number | null;
+  reason:
+    | "ok"
+    | "updated"
+    | "already_present"
+    | "audit_failure"
+    | "broker_unavailable"
+    | "contract_guard"
+    | "invalid_session"
+    | "session_read_only"
+    | "unauthenticated"
+    | "out_of_scope"
+    | "unsupported"
+    | "server_error"
+    | "unreachable";
+  error: string | null;
+  auditError?: string;
+}
 
 interface ElectronAPI {
   process: {
@@ -297,14 +334,22 @@ interface EverOsSearchResult {
 // cubecloud-agent (AI Workspace) probe — contract row A.
 interface WorkspaceProbeResult {
   reachable: boolean;
+  transportUnreachable: boolean;
   baseUrl: string;
   health: { status: string | null; body: unknown };
+  healthRefusal: "unauthenticated" | "out_of_scope" | null;
+  healthStatus: number | null;
   info: { name?: string; version?: string; [key: string]: unknown } | null;
   stack: unknown;
   /** The server is up but refused /v1/info (401/403) — signed out, not missing. */
   infoRefused?: boolean;
   /** The server is up but refused /v1/stack/status (401/403). */
   stackRefused?: boolean;
+  manifest: WorkspaceControlManifest | null;
+  manifestRefused: boolean;
+  manifestRefusal: "unauthenticated" | "out_of_scope" | null;
+  manifestStatus: number | null;
+  contractDrift: WorkspaceContractDrift;
   error: string | null;
   scannedAt: string;
 }
@@ -362,6 +407,7 @@ interface AgentPromotionResult {
   agentName: string | null;
   conflict: boolean;
   error: string | null;
+  auditError?: string;
 }
 
 // Config center provision result — P5 (gate spec §3.1).
@@ -397,6 +443,15 @@ interface GovernanceResolveResult {
   queued: boolean | null;
   error?: string;
   cause?: string | null;
+  auditError?: string;
+}
+
+interface GovernanceSharingSummary {
+  mode: string | null;
+  editable: boolean | null;
+  options: string[];
+  publicSharingEnabled: boolean | null;
+  publicSharingEditable: boolean | null;
 }
 
 interface GovernanceSurfacesResult {
@@ -407,11 +462,14 @@ interface GovernanceSurfacesResult {
     nextRun: number | null;
   }>;
   policies: Array<{ name: string; mode: string | null }>;
+  sharing: GovernanceSharingSummary | null;
   shares: unknown[];
   errors: string[];
   /** True only when all three surfaces answered. An empty `policies` array
    *  cannot distinguish "no policies" from "403 refused". */
   success?: boolean;
+  /** True when at least one surface answered and at least one did not. */
+  partial?: boolean;
   /** Worst outcome across the three surfaces. */
   reason?: string;
   status?: number | null;
@@ -504,7 +562,7 @@ interface GbrainProbeResult {
  *  src/main/voice-tts.ts. */
 interface VoiceTtsResult {
   success: boolean;
-  audio: Buffer | null;
+  audio: Uint8Array | null;
   error: string | null;
 }
 
@@ -1745,14 +1803,35 @@ interface HermesAPI {
 
   // AI Workspace lifecycle supervisor — contract row B (P1).
   workspaceSupervisorStatus: () => Promise<WorkspaceSupervisorStatus>;
-  workspaceSupervisorStart: (options?: {
-    port?: number;
-  }) => Promise<WorkspaceSupervisorStatus>;
-  workspaceSupervisorStop: () => Promise<WorkspaceSupervisorStatus>;
+  workspaceSupervisorStart: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
+  workspaceSupervisorStop: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
   workspaceSupervisorLogTail: () => Promise<{
     lines: string[];
     totalBytes: number;
   }>;
+
+  workspaceLifecycleInspect: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
+  workspaceLifecycleAdopt: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
+  workspaceLifecycleStatus: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
+  workspaceLifecycleStart: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
+  workspaceLifecycleStop: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
+  workspaceLifecycleRestart: (
+    rawUrl?: string | null,
+  ) => Promise<WorkspaceLifecycleResult>;
 
   // Workspace read-only session/agent mirrors — contract row D/R1.
   // NEW-WIRING (C1): completes the sessions-family wire-up (module +
@@ -1786,10 +1865,17 @@ interface HermesAPI {
       name: string;
       description: string | null;
       createdAt: number | null;
+      mcpServersEditable?: boolean | null;
     }>;
     hasMore: boolean;
     error?: string;
   }>;
+  workspaceHelixMcpStatus: () => Promise<WorkspaceHelixMcpStatus>;
+  workspaceHelixMcpRegister: (
+    rawUrl: string | null,
+    sessionId: string,
+  ) => Promise<WorkspaceHelixMcpRegisterResult>;
+  workspaceAuditList: (limit?: number) => Promise<WorkspaceAuditListResult>;
 
   // Workspace console embed — contract row C (P2).
   workspaceConsoleUrl: () => Promise<string>;
@@ -1918,7 +2004,13 @@ interface HermesAPI {
   // Device grant (RFC 8628) — the multi-user credential path. The remote
   // workspace is multi-user, so the console holds a per-user delegated token
   // approved in a browser. No token ever crosses to the renderer.
-  workspaceDeviceAuthorize: (rawUrl: string | null) => Promise<{
+  workspaceDeviceAuthorize: (
+    rawUrl: string | null,
+    options?: {
+      includeMcpScope: boolean;
+      includeBundleScope?: boolean;
+    },
+  ) => Promise<{
     success: boolean;
     /** Grant handle, not a credential: single-use and inert until a browser
      *  approves it. The tokens themselves never cross this boundary. */
@@ -1928,30 +2020,44 @@ interface HermesAPI {
     verificationUriComplete: string | null;
     expiresIn: number;
     interval: number;
+    scopes: WorkspaceDelegatedScope[];
     reason?: string;
     error?: string;
   }>;
   workspaceDevicePoll: (
     rawUrl: string | null,
-    options: { deviceCode: string; interval: number; expiresIn: number },
+    options: {
+      deviceCode: string;
+      interval: number;
+      expiresIn: number;
+      expectedScopes: WorkspaceDelegatedScope[];
+    },
   ) => Promise<{
     success: boolean;
     polls: number;
     reason?: string;
     expiresAt: number | null;
   }>;
+  workspaceDevicePollCancel: (
+    rawUrl: string | null,
+    deviceCode: string,
+  ) => Promise<boolean>;
   workspaceCredentialStatus: (rawUrl: string | null) => Promise<{
     signedIn: boolean;
     origin: string | null;
     expiresAt: number | null;
-    storePath: string;
+    scopes: string[];
   }>;
   workspaceCredentialRefresh: (
     rawUrl: string | null,
+    options?: {
+      includeMcpScope: boolean;
+      includeBundleScope?: boolean;
+    },
   ) => Promise<{ success: boolean; reason?: string; expiresAt: number | null }>;
   workspaceCredentialSignOut: (
     rawUrl: string | null,
-  ) => Promise<{ success: boolean }>;
+  ) => Promise<{ success: boolean; error?: string; reason?: string }>;
   // Decision triage — DM2 (pre-screen + skill triage; audit optional).
   decisionPrescreenApproval: (
     input: {
@@ -2015,7 +2121,9 @@ interface HermesAPI {
   // MediaRecorder and sends the buffer to the main process, which
   // forwards it to the configured STT provider (Groq or OpenAI
   // Whisper). Audio never touches disk.
-  voiceTranscribe: (audioBuffer: Buffer) => Promise<VoiceTranscriptionResult>;
+  voiceTranscribe: (
+    audioBuffer: Uint8Array | ArrayBuffer,
+  ) => Promise<VoiceTranscriptionResult>;
 
   // Voice TTS synthesis. Sends text to the main process, which calls
   // OpenAI TTS (hardcoded tts-1 model). Returns an MP3 buffer.

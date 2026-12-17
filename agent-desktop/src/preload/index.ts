@@ -10,7 +10,14 @@ import type {
   RuntimeProviderSnapshot,
   TaskOrchestratorSnapshot,
 } from "../shared/runtime-orchestration";
+import type {
+  WorkspaceContractDrift,
+  WorkspaceControlManifest,
+} from "../shared/workspace-control";
+import type { WorkspaceDelegatedScope } from "../shared/workspace-scopes";
 import type { WorkspaceSupervisorStatus } from "../main/cubecloud-agent-supervisor";
+import type { WorkspaceLifecycleResult } from "../main/workspace-lifecycle";
+import type { WorkspaceAuditListResult } from "../main/workspace-audit";
 import type { LayaProbeResult } from "../main/laya-probe";
 import type { WeknoraProbeResult } from "../main/weknora-probe";
 import type { OpenVikingProbeResult } from "../main/openviking-probe";
@@ -34,6 +41,36 @@ import type {
   SkillTriageConfig,
 } from "../main/decision-triage";
 
+interface WorkspaceHelixMcpStatus {
+  available: boolean;
+  url: string | null;
+  toolNames: string[];
+}
+
+interface WorkspaceHelixMcpRegisterResult {
+  ok: boolean;
+  registered: boolean;
+  updated: boolean;
+  alreadyPresent: boolean;
+  status: number | null;
+  reason:
+    | "ok"
+    | "updated"
+    | "already_present"
+    | "audit_failure"
+    | "broker_unavailable"
+    | "contract_guard"
+    | "invalid_session"
+    | "session_read_only"
+    | "unauthenticated"
+    | "out_of_scope"
+    | "unsupported"
+    | "server_error"
+    | "unreachable";
+  error: string | null;
+  auditError?: string;
+}
+
 /**
  * Mirror of the renderer-side `CredentialPoolEntry` ambient type
  * (src/preload/index.d.ts) —preload is type-checked under
@@ -54,7 +91,8 @@ interface CredentialPoolEntry {
 }
 
 interface DockerRuntimeCandidate {
-  id: string;  name: string;
+  id: string;
+  name: string;
   containerName: string;
   image: string;
   host: string | null;
@@ -173,12 +211,10 @@ interface CodeGraphProjectStatus {
   journalMode: string | null;
   languages: string[];
   pendingChanges: CodeGraphPendingChanges;
-  worktreeMismatch:
-    | {
-        worktreeRoot: string;
-        indexRoot: string;
-      }
-    | null;
+  worktreeMismatch: {
+    worktreeRoot: string;
+    indexRoot: string;
+  } | null;
 }
 
 interface EverOsConfig {
@@ -453,48 +489,118 @@ const hermesAPI = {
 
   listAllOutputs: (profile?: string): Promise<OutputsListing> =>
     ipcRenderer.invoke("list-all-outputs", profile),
-  listThreadOutputs: (threadId: string, profile?: string): Promise<ThreadOutputs> =>
+  listThreadOutputs: (
+    threadId: string,
+    profile?: string,
+  ): Promise<ThreadOutputs> =>
     ipcRenderer.invoke("list-thread-outputs", threadId, profile),
-  ensureThreadOutputDir: (threadId: string, profile?: string): Promise<string> =>
+  ensureThreadOutputDir: (
+    threadId: string,
+    profile?: string,
+  ): Promise<string> =>
     ipcRenderer.invoke("ensure-thread-output-dir", threadId, profile),
   clearThreadOutputs: (threadId: string, profile?: string): Promise<boolean> =>
     ipcRenderer.invoke("clear-thread-outputs", threadId, profile),
 
   // Swarm (G2)
-  listSwarmAgents: (): Promise<Array<{ id: string; message: string; status: "pending" | "running" | "done" | "failed" | "terminated"; tools: string[]; createdAt: number; result?: string; error?: string }>> =>
-    ipcRenderer.invoke("list-swarm-agents"),
-  getSwarmMessages: (): Promise<Array<{ id: string; fromId: string; toId: string; text: string; timestamp: number }>> =>
-    ipcRenderer.invoke("get-swarm-messages"),
-  createSwarmSubagent: (message: string): Promise<{ id: string; message: string; status: string; tools: string[]; createdAt: number } | null> =>
-    ipcRenderer.invoke("create-swarm-subagent", message),
+  listSwarmAgents: (): Promise<
+    Array<{
+      id: string;
+      message: string;
+      status: "pending" | "running" | "done" | "failed" | "terminated";
+      tools: string[];
+      createdAt: number;
+      result?: string;
+      error?: string;
+    }>
+  > => ipcRenderer.invoke("list-swarm-agents"),
+  getSwarmMessages: (): Promise<
+    Array<{
+      id: string;
+      fromId: string;
+      toId: string;
+      text: string;
+      timestamp: number;
+    }>
+  > => ipcRenderer.invoke("get-swarm-messages"),
+  createSwarmSubagent: (
+    message: string,
+  ): Promise<{
+    id: string;
+    message: string;
+    status: string;
+    tools: string[];
+    createdAt: number;
+  } | null> => ipcRenderer.invoke("create-swarm-subagent", message),
   terminateSwarmAgent: (id: string): Promise<boolean> =>
     ipcRenderer.invoke("terminate-swarm-agent", id),
-  clearSwarm: (): Promise<void> =>
-    ipcRenderer.invoke("clear-swarm"),
+  clearSwarm: (): Promise<void> => ipcRenderer.invoke("clear-swarm"),
 
   // Knowledge Vault (G3)
-  listVaultFiles: (): Promise<Array<{ name: string; content: string; createdAt: number; updatedAt: number }>> =>
-    ipcRenderer.invoke("list-vault-files"),
-  readVaultFile: (name: string): Promise<{ name: string; content: string; createdAt: number; updatedAt: number } | null> =>
-    ipcRenderer.invoke("read-vault-file", name),
+  listVaultFiles: (): Promise<
+    Array<{
+      name: string;
+      content: string;
+      createdAt: number;
+      updatedAt: number;
+    }>
+  > => ipcRenderer.invoke("list-vault-files"),
+  readVaultFile: (
+    name: string,
+  ): Promise<{
+    name: string;
+    content: string;
+    createdAt: number;
+    updatedAt: number;
+  } | null> => ipcRenderer.invoke("read-vault-file", name),
   addVaultFile: (name: string, content: string): Promise<boolean> =>
     ipcRenderer.invoke("add-vault-file", name, content),
   updateVaultFile: (name: string, content: string): Promise<boolean> =>
     ipcRenderer.invoke("update-vault-file", name, content),
   deleteVaultFile: (name: string): Promise<boolean> =>
     ipcRenderer.invoke("delete-vault-file", name),
-  searchVault: (query: string): Promise<Array<{ fileName: string; score: number; snippet: string }>> =>
+  searchVault: (
+    query: string,
+  ): Promise<Array<{ fileName: string; score: number; snippet: string }>> =>
     ipcRenderer.invoke("search-vault", query),
 
   // Approval Inbox (P8) — human-in-the-loop tool call approval
-  approvalCreate: (input: { sessionId: string; toolName: string; command: string; reason: string; timeoutMs?: number }): Promise<{ id: string; sessionId: string; toolName: string; command: string; reason: string; status: string; createdAt: number; resolvedAt: number | null; timeoutMs?: number }> =>
-    ipcRenderer.invoke("approval-create", input),
+  approvalCreate: (input: {
+    sessionId: string;
+    toolName: string;
+    command: string;
+    reason: string;
+    timeoutMs?: number;
+  }): Promise<{
+    id: string;
+    sessionId: string;
+    toolName: string;
+    command: string;
+    reason: string;
+    status: string;
+    createdAt: number;
+    resolvedAt: number | null;
+    timeoutMs?: number;
+  }> => ipcRenderer.invoke("approval-create", input),
   approvalApprove: (id: string): Promise<boolean> =>
     ipcRenderer.invoke("approval-approve", id),
   approvalDeny: (id: string): Promise<boolean> =>
     ipcRenderer.invoke("approval-deny", id),
-  approvalList: (includeAll?: boolean): Promise<Array<{ id: string; sessionId: string; toolName: string; command: string; reason: string; status: string; createdAt: number; resolvedAt: number | null; timeoutMs?: number }>> =>
-    ipcRenderer.invoke("approval-list", includeAll),
+  approvalList: (
+    includeAll?: boolean,
+  ): Promise<
+    Array<{
+      id: string;
+      sessionId: string;
+      toolName: string;
+      command: string;
+      reason: string;
+      status: string;
+      createdAt: number;
+      resolvedAt: number | null;
+      timeoutMs?: number;
+    }>
+  > => ipcRenderer.invoke("approval-list", includeAll),
   approvalHasPending: (): Promise<boolean> =>
     ipcRenderer.invoke("approval-has-pending"),
 
@@ -528,7 +634,11 @@ const hermesAPI = {
 
   /** Run a whitelisted officecli verb against a document inside the allowed
    *  roots. Paths are resolved and contained by the main process. */
-  officecliRun: (req: { verb: string; file: string; args?: string[] }): Promise<{
+  officecliRun: (req: {
+    verb: string;
+    file: string;
+    args?: string[];
+  }): Promise<{
     ok: boolean;
     exitCode: number | null;
     stdout: string;
@@ -694,7 +804,9 @@ const hermesAPI = {
   // hosts) to answer the question "is there a local LLM runtime
   // already running on this machine?". Returns the raw probe
   // list + ready-to-paste `suggestions` for the Add/Edit modal.
-  scanLocalServers: (extraHosts?: string[]): Promise<{
+  scanLocalServers: (
+    extraHosts?: string[],
+  ): Promise<{
     scannedAt: string;
     hosts: string[];
     probes: Array<{
@@ -959,7 +1071,9 @@ const hermesAPI = {
     ipcRenderer.invoke("write-user-profile", content, profile),
 
   // Wiki (Karpathy-pattern 3-layer memory: raw / wiki / schema)
-  wikiGetStatus: (profile?: string): Promise<{
+  wikiGetStatus: (
+    profile?: string,
+  ): Promise<{
     wikiHome: string;
     rawDir: string;
     indexPath: string;
@@ -970,11 +1084,15 @@ const hermesAPI = {
     schemaExists: boolean;
     rawSourceCount: number;
   }> => ipcRenderer.invoke("wiki-get-status", profile),
-  wikiBootstrap: (profile?: string): Promise<{
+  wikiBootstrap: (
+    profile?: string,
+  ): Promise<{
     created: string[];
     alreadyExists: string[];
   }> => ipcRenderer.invoke("wiki-bootstrap", profile),
-  wikiReadIndex: (profile?: string): Promise<{
+  wikiReadIndex: (
+    profile?: string,
+  ): Promise<{
     raw: string;
     catalog: Array<{
       title: string;
@@ -993,7 +1111,9 @@ const hermesAPI = {
     profile?: string,
   ): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke("wiki-write-index", content, profile),
-  wikiReadLog: (profile?: string): Promise<{
+  wikiReadLog: (
+    profile?: string,
+  ): Promise<{
     raw: string;
     entries: Array<{ raw: string; iso: string; kind: string; title: string }>;
     lastModified: number | null;
@@ -1006,7 +1126,9 @@ const hermesAPI = {
     profile?: string,
   ): Promise<{ success: boolean }> =>
     ipcRenderer.invoke("wiki-append-log", kind, title, body, profile),
-  wikiListSources: (profile?: string): Promise<{
+  wikiListSources: (
+    profile?: string,
+  ): Promise<{
     items: Array<{
       name: string;
       relPath: string;
@@ -1015,7 +1137,9 @@ const hermesAPI = {
     }>;
     total: number;
   }> => ipcRenderer.invoke("wiki-list-sources", profile),
-  wikiReadSchema: (profile?: string): Promise<{
+  wikiReadSchema: (
+    profile?: string,
+  ): Promise<{
     content: string;
     exists: boolean;
     lastModified: number | null;
@@ -1023,8 +1147,11 @@ const hermesAPI = {
   wikiReadPage: (
     relPath: string,
     profile?: string,
-  ): Promise<{ content: string; exists: boolean; lastModified: number | null }> =>
-    ipcRenderer.invoke("wiki-read-page", relPath, profile),
+  ): Promise<{
+    content: string;
+    exists: boolean;
+    lastModified: number | null;
+  }> => ipcRenderer.invoke("wiki-read-page", relPath, profile),
   wikiWritePage: (
     relPath: string,
     content: string,
@@ -1096,12 +1223,20 @@ const hermesAPI = {
     relPath?: string;
     size?: number;
     error?: string;
-  }> => ipcRenderer.invoke("wiki-ingest-file-as-markdown", filePath, title, profile),
+  }> =>
+    ipcRenderer.invoke(
+      "wiki-ingest-file-as-markdown",
+      filePath,
+      title,
+      profile,
+    ),
 
   // Design Dials (Step 5 of the harvest rollout). Each dial is a
   // 0..100 number persisted to <profile>/design-dials.json and
   // injected into the agent's system prompt as a soft style hint.
-  getDesignDials: (profile?: string): Promise<{
+  getDesignDials: (
+    profile?: string,
+  ): Promise<{
     variance: number;
     motion: number;
     density: number;
@@ -1406,12 +1541,18 @@ const hermesAPI = {
   }> => ipcRenderer.invoke("codegraph-setup-hermes"),
   codegraphProjectStatus: (
     projectPath: string,
-  ): Promise<{ success: boolean; status?: CodeGraphProjectStatus; error?: string }> =>
-    ipcRenderer.invoke("codegraph-project-status", projectPath),
+  ): Promise<{
+    success: boolean;
+    status?: CodeGraphProjectStatus;
+    error?: string;
+  }> => ipcRenderer.invoke("codegraph-project-status", projectPath),
   codegraphInitProject: (
     projectPath: string,
-  ): Promise<{ success: boolean; status?: CodeGraphProjectStatus; error?: string }> =>
-    ipcRenderer.invoke("codegraph-init-project", projectPath),
+  ): Promise<{
+    success: boolean;
+    status?: CodeGraphProjectStatus;
+    error?: string;
+  }> => ipcRenderer.invoke("codegraph-init-project", projectPath),
   codegraphBuildContext: (
     projectPath: string,
     prompt: string,
@@ -1461,7 +1602,8 @@ const hermesAPI = {
       snippet: string | null;
     }>;
     error?: string;
-  }> => ipcRenderer.invoke("codegraph-runtime-search", projectPath, query, options),
+  }> =>
+    ipcRenderer.invoke("codegraph-runtime-search", projectPath, query, options),
   codegraphRuntimeImpact: (
     projectPath: string,
     nodeId: string,
@@ -1479,7 +1621,13 @@ const hermesAPI = {
     totalNodes: number;
     totalEdges: number;
     error?: string;
-  }> => ipcRenderer.invoke("codegraph-runtime-impact", projectPath, nodeId, maxDepth),
+  }> =>
+    ipcRenderer.invoke(
+      "codegraph-runtime-impact",
+      projectPath,
+      nodeId,
+      maxDepth,
+    ),
   codegraphRuntimeStats: (
     projectPath: string,
   ): Promise<{
@@ -1612,12 +1760,22 @@ const hermesAPI = {
   // cubecloud-agent (AI Workspace) probe — contract row A of the
   // workspace↔desktop control-console plan. Main normalizes the
   // origin (loopback http only); unreachable degrades gracefully.
-  workspaceProbe: (rawUrl?: string | null): Promise<{
+  workspaceProbe: (
+    rawUrl?: string | null,
+  ): Promise<{
     reachable: boolean;
+    transportUnreachable: boolean;
     baseUrl: string;
     health: { status: string | null; body: unknown };
+    healthRefusal: "unauthenticated" | "out_of_scope" | null;
+    healthStatus: number | null;
     info: { name?: string; version?: string } | null;
     stack: unknown;
+    manifest: WorkspaceControlManifest | null;
+    manifestRefused: boolean;
+    manifestRefusal: "unauthenticated" | "out_of_scope" | null;
+    manifestStatus: number | null;
+    contractDrift: WorkspaceContractDrift;
     error: string | null;
     scannedAt: string;
   }> => ipcRenderer.invoke("workspace-probe", rawUrl),
@@ -1628,15 +1786,44 @@ const hermesAPI = {
   workspaceSupervisorStatus: (): Promise<WorkspaceSupervisorStatus> =>
     ipcRenderer.invoke("workspace-supervisor-status"),
   workspaceSupervisorStart: (
-    options?: { port?: number },
-  ): Promise<WorkspaceSupervisorStatus> =>
-    ipcRenderer.invoke("workspace-supervisor-start", options),
-  workspaceSupervisorStop: (): Promise<WorkspaceSupervisorStatus> =>
-    ipcRenderer.invoke("workspace-supervisor-stop"),
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-supervisor-start", rawUrl),
+  workspaceSupervisorStop: (
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-supervisor-stop", rawUrl),
   workspaceSupervisorLogTail: (): Promise<{
     lines: string[];
     totalBytes: number;
   }> => ipcRenderer.invoke("workspace-supervisor-log-tail"),
+
+  // Adopted Compose lifecycle. Adoption is intentionally pathless at the
+  // renderer boundary: main opens the YAML picker and owns the selected path.
+  workspaceLifecycleInspect: (
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-lifecycle-inspect", rawUrl),
+  workspaceLifecycleAdopt: (
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-lifecycle-adopt", rawUrl),
+  workspaceLifecycleStatus: (
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-lifecycle-status", rawUrl),
+  workspaceLifecycleStart: (
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-lifecycle-start", rawUrl),
+  workspaceLifecycleStop: (
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-lifecycle-stop", rawUrl),
+  workspaceLifecycleRestart: (
+    rawUrl?: string | null,
+  ): Promise<WorkspaceLifecycleResult> =>
+    ipcRenderer.invoke("workspace-lifecycle-restart", rawUrl),
 
   // Workspace read-only session/agent mirrors — contract row D/R1.
   // NEW-WIRING (C1): the sessions module shipped in V2.10.80 with no
@@ -1665,25 +1852,36 @@ const hermesAPI = {
     hasMore: boolean;
     error?: string;
   }> => ipcRenderer.invoke("workspace-sessions-list", baseUrl, options),
-  listWorkspaceAgents: (baseUrl: string): Promise<{
+  listWorkspaceAgents: (
+    baseUrl: string,
+  ): Promise<{
     success: boolean;
     data: Array<{
       id: string;
       name: string;
       description: string | null;
       createdAt: number | null;
+      mcpServersEditable?: boolean | null;
     }>;
     hasMore: boolean;
     error?: string;
   }> => ipcRenderer.invoke("workspace-agents-list", baseUrl),
+  workspaceHelixMcpStatus: (): Promise<WorkspaceHelixMcpStatus> =>
+    ipcRenderer.invoke("workspace-helix-mcp-status"),
+  workspaceHelixMcpRegister: (
+    rawUrl: string | null,
+    sessionId: string,
+  ): Promise<WorkspaceHelixMcpRegisterResult> =>
+    ipcRenderer.invoke("workspace-helix-mcp-register", rawUrl, sessionId),
+  workspaceAuditList: (limit = 100): Promise<WorkspaceAuditListResult> =>
+    ipcRenderer.invoke("workspace-audit-list", limit),
 
   // Workspace console embed — contract row C (P2).
   workspaceConsoleUrl: (): Promise<string> =>
     ipcRenderer.invoke("workspace-console-url"),
 
   // Laya decision-engine probe — DM0.
-  layaProbe: (): Promise<LayaProbeResult> =>
-    ipcRenderer.invoke("laya-probe"),
+  layaProbe: (): Promise<LayaProbeResult> => ipcRenderer.invoke("laya-probe"),
 
   xerjConfigRead: (): Promise<XerjPublicConfig> =>
     ipcRenderer.invoke("xerj-config-read"),
@@ -1811,8 +2009,13 @@ const hermesAPI = {
       extraEnv?: Record<string, string>;
     },
     options?: { write?: boolean; writePath?: string },
-  ): Promise<ProvisionResult & { written: boolean; fingerprintedKeys: string[]; error?: string | null }> =>
-    ipcRenderer.invoke("workspace-provision-env", input, options),
+  ): Promise<
+    ProvisionResult & {
+      written: boolean;
+      fingerprintedKeys: string[];
+      error?: string | null;
+    }
+  > => ipcRenderer.invoke("workspace-provision-env", input, options),
   workspaceProvisionFingerprint: (key: string): Promise<string> =>
     ipcRenderer.invoke("workspace-provision-fingerprint", key),
 
@@ -1876,12 +2079,14 @@ const hermesAPI = {
     enabled: boolean;
     apiKey: string | null;
   }> => ipcRenderer.invoke("headroom-get-config"),
-  headroomSaveConfig: (patch: Partial<{
-    baseUrl: string;
-    mode: "audit" | "optimize";
-    enabled: boolean;
-    apiKey: string | null;
-  }>): Promise<{
+  headroomSaveConfig: (
+    patch: Partial<{
+      baseUrl: string;
+      mode: "audit" | "optimize";
+      enabled: boolean;
+      apiKey: string | null;
+    }>,
+  ): Promise<{
     baseUrl: string;
     mode: "audit" | "optimize";
     enabled: boolean;
@@ -1926,7 +2131,9 @@ const hermesAPI = {
     compressed: boolean;
     error?: string;
   }> => ipcRenderer.invoke("headroom-compress", messages, model),
-  headroomRetrieve: (cacheKey: string): Promise<{
+  headroomRetrieve: (
+    cacheKey: string,
+  ): Promise<{
     success: boolean;
     content: string | null;
     error?: string;
@@ -2027,13 +2234,18 @@ const hermesAPI = {
   // forwards it to the configured STT provider (Groq or OpenAI
   // Whisper). Audio never touches disk. Returns transcribed text.
   voiceTranscribe: (
-    audioBuffer: Buffer,
+    audioBuffer: Uint8Array | ArrayBuffer,
   ): Promise<{
     success: boolean;
     text: string;
     error: string | null;
     provider: "groq" | "openai" | null;
-  }> => ipcRenderer.invoke("voice-transcribe", audioBuffer),
+  }> => {
+    const buffer = Buffer.isBuffer(audioBuffer)
+      ? audioBuffer
+      : Buffer.from(new Uint8Array(audioBuffer));
+    return ipcRenderer.invoke("voice-transcribe", buffer);
+  },
 
   // Voice TTS synthesis. Sends text + optional voice to the main
   // process, which calls OpenAI TTS (hardcoded tts-1). Returns an
@@ -2078,13 +2290,11 @@ const hermesAPI = {
 
   // Agent eval framework. Runs task fixtures against the gateway
   // and returns a pass/fail report.
-  evalRun: (
-    options: {
-      gatewayUrl: string;
-      apiKey?: string;
-      model?: string;
-    },
-  ): Promise<{
+  evalRun: (options: {
+    gatewayUrl: string;
+    apiKey?: string;
+    model?: string;
+  }): Promise<{
     totalCases: number;
     passed: number;
     failed: number;
@@ -2109,6 +2319,10 @@ const hermesAPI = {
   // the main process; only the short-lived grant handle crosses this surface.
   workspaceDeviceAuthorize: (
     rawUrl: string | null,
+    options?: {
+      includeMcpScope: boolean;
+      includeBundleScope?: boolean;
+    },
   ): Promise<{
     success: boolean;
     deviceCode: string | null;
@@ -2117,38 +2331,57 @@ const hermesAPI = {
     verificationUriComplete: string | null;
     expiresIn: number;
     interval: number;
+    scopes: WorkspaceDelegatedScope[];
     reason?: string;
     error?: string;
-  }> => ipcRenderer.invoke("workspace-device-authorize", rawUrl),
+  }> => ipcRenderer.invoke("workspace-device-authorize", rawUrl, options),
   workspaceDevicePoll: (
     rawUrl: string | null,
-    options: { deviceCode: string; interval: number; expiresIn: number },
+    options: {
+      deviceCode: string;
+      interval: number;
+      expiresIn: number;
+      expectedScopes: WorkspaceDelegatedScope[];
+    },
   ): Promise<{
     success: boolean;
     polls: number;
     reason?: string;
     expiresAt: number | null;
   }> => ipcRenderer.invoke("workspace-device-poll", rawUrl, options),
+  workspaceDevicePollCancel: (
+    rawUrl: string | null,
+    deviceCode: string,
+  ): Promise<boolean> =>
+    ipcRenderer.invoke("workspace-device-poll-cancel", rawUrl, deviceCode),
   workspaceCredentialStatus: (
     rawUrl: string | null,
   ): Promise<{
     signedIn: boolean;
     origin: string | null;
     expiresAt: number | null;
-    storePath: string;
+    scopes: string[];
   }> => ipcRenderer.invoke("workspace-credential-status", rawUrl),
   workspaceCredentialRefresh: (
     rawUrl: string | null,
+    options?: {
+      includeMcpScope: boolean;
+      includeBundleScope?: boolean;
+    },
   ): Promise<{ success: boolean; reason?: string; expiresAt: number | null }> =>
-    ipcRenderer.invoke("workspace-credential-refresh", rawUrl),
+    ipcRenderer.invoke("workspace-credential-refresh", rawUrl, options),
   workspaceCredentialSignOut: (
     rawUrl: string | null,
-  ): Promise<{ success: boolean }> =>
+  ): Promise<{ success: boolean; error?: string; reason?: string }> =>
     ipcRenderer.invoke("workspace-credential-sign-out", rawUrl),
 
   // Helix Foundry API passthrough (workspace, ontology, connector catalog).
   foundryWorkspaces: (): Promise<
-    | { ok: true; workspaces: Array<{ workspaceId: string; role: string }>; owner: string }
+    | {
+        ok: true;
+        workspaces: Array<{ workspaceId: string; role: string }>;
+        owner: string;
+      }
     | { ok: false; error: string }
   > => ipcRenderer.invoke("foundry-workspaces"),
   foundryOntologies: (
@@ -2326,7 +2559,8 @@ const hermesAPI = {
       section?: string;
     }>,
     profile?: string,
-  ): Promise<unknown[]> => ipcRenderer.invoke("headroom-learn-commit", proposals, profile),
+  ): Promise<unknown[]> =>
+    ipcRenderer.invoke("headroom-learn-commit", proposals, profile),
 
   // Headroom learn — apply (`--apply`): runs the upstream
   // CLI's apply pass against the local project and returns
@@ -2431,13 +2665,15 @@ const hermesAPI = {
     path: string | null;
     version: string | null;
   }> => ipcRenderer.invoke("discover-codebase-memory"),
-  listCodebaseMemoryProjects: (): Promise<Array<{
-    name: string;
-    rootPath: string;
-    nodes: number;
-    edges: number;
-    sizeBytes: number;
-  }>> => ipcRenderer.invoke("list-codebase-memory-projects"),
+  listCodebaseMemoryProjects: (): Promise<
+    Array<{
+      name: string;
+      rootPath: string;
+      nodes: number;
+      edges: number;
+      sizeBytes: number;
+    }>
+  > => ipcRenderer.invoke("list-codebase-memory-projects"),
   discoverLast30Days: (): Promise<{
     found: boolean;
     scriptPath: string | null;
@@ -2463,16 +2699,13 @@ const hermesAPI = {
     port?: number;
     host?: string;
     projectDir?: string;
-  }) =>
-    ipcRenderer.invoke("moo-tasks-sidecar-start", options),
-  mooTasksSidecarStop: () =>
-    ipcRenderer.invoke("moo-tasks-sidecar-stop"),
+  }) => ipcRenderer.invoke("moo-tasks-sidecar-start", options),
+  mooTasksSidecarStop: () => ipcRenderer.invoke("moo-tasks-sidecar-stop"),
   mooTasksSidecarRestart: (options?: {
     port?: number;
     host?: string;
     projectDir?: string;
-  }) =>
-    ipcRenderer.invoke("moo-tasks-sidecar-restart", options),
+  }) => ipcRenderer.invoke("moo-tasks-sidecar-restart", options),
   mooTasksSidecarLogTail: (): Promise<{
     lines: string[];
     totalBytes: number;
@@ -2550,8 +2783,7 @@ const hermesAPI = {
     },
     profile?: string,
   ) => ipcRenderer.invoke("plans-save", plan, profile),
-  plansList: (profile?: string) =>
-    ipcRenderer.invoke("plans-list", profile),
+  plansList: (profile?: string) => ipcRenderer.invoke("plans-list", profile),
   plansGet: (id: string, profile?: string) =>
     ipcRenderer.invoke("plans-get", id, profile),
   plansDelete: (id: string, profile?: string) =>

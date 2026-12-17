@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-10T08:04:56.209Z",
+  "generatedAt": "2026-12-14T20:13:39.315Z",
   "totals": {
-    "handlers": 314,
-    "delegate": 217,
+    "handlers": 324,
+    "delegate": 218,
     "desktopOnly": 11,
-    "manual": 86
+    "manual": 95
   },
   "entries": [
     {
@@ -500,22 +500,18 @@
     },
     {
       "channel": "read-media-file",
-      "kind": "delegate",
-      "fn": "readMediaAsDataUrl",
-      "module": "./media",
-      "sshDegrade": false
+      "kind": "manual",
+      "calledFns": []
     },
     {
       "channel": "save-media-file",
-      "kind": "desktopOnly",
-      "reason": "BrowserWindow, event.sender"
+      "kind": "manual",
+      "calledFns": []
     },
     {
       "channel": "media-file-exists",
-      "kind": "delegate",
-      "fn": "mediaFileExists",
-      "module": "./media",
-      "sshDegrade": false
+      "kind": "manual",
+      "calledFns": []
     },
     {
       "channel": "stage-attachment",
@@ -769,7 +765,6 @@
       "channel": "wiki-ingest-file-as-markdown",
       "kind": "manual",
       "calledFns": [
-        "convertFileToMarkdown",
         "writeWikiRawSource",
         "appendWikiLog"
       ]
@@ -811,10 +806,8 @@
     },
     {
       "channel": "convert-file-to-markdown",
-      "kind": "delegate",
-      "fn": "convertFileToMarkdown",
-      "module": "./converters",
-      "sshDegrade": false
+      "kind": "manual",
+      "calledFns": []
     },
     {
       "channel": "is-markitdown-available",
@@ -1514,9 +1507,8 @@
       "channel": "workspace-probe",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
-        "probeCubecloudAgent",
-        "authorizationHeader"
+        "probeCubecloudAgentWithAuthorization",
+        "resolveWorkspaceTarget"
       ]
     },
     {
@@ -1536,15 +1528,15 @@
     {
       "channel": "workspace-supervisor-start",
       "kind": "delegate",
-      "fn": "startWorkspaceSupervisor",
-      "module": "./cubecloud-agent-supervisor",
+      "fn": "runLegacyWorkspaceSupervisorAction",
+      "module": "./workspace-lifecycle",
       "sshDegrade": false
     },
     {
       "channel": "workspace-supervisor-stop",
       "kind": "delegate",
-      "fn": "stopWorkspaceSupervisor",
-      "module": "./cubecloud-agent-supervisor",
+      "fn": "runLegacyWorkspaceSupervisorAction",
+      "module": "./workspace-lifecycle",
       "sshDegrade": false
     },
     {
@@ -1555,10 +1547,54 @@
       "sshDegrade": false
     },
     {
+      "channel": "workspace-lifecycle-inspect",
+      "kind": "manual",
+      "calledFns": [
+        "inspectWorkspaceLifecycle",
+        "recoverWorkspaceLifecycleFromAuthority"
+      ]
+    },
+    {
+      "channel": "workspace-lifecycle-adopt",
+      "kind": "desktopOnly",
+      "reason": "dialog., BrowserWindow, event.sender"
+    },
+    {
+      "channel": "workspace-lifecycle-status",
+      "kind": "manual",
+      "calledFns": [
+        "statusWorkspaceLifecycle",
+        "recoverWorkspaceLifecycleFromAuthority"
+      ]
+    },
+    {
+      "channel": "workspace-lifecycle-start",
+      "kind": "manual",
+      "calledFns": [
+        "startWorkspaceLifecycle",
+        "recoverWorkspaceLifecycleFromAuthority"
+      ]
+    },
+    {
+      "channel": "workspace-lifecycle-stop",
+      "kind": "delegate",
+      "fn": "stopWorkspaceLifecycle",
+      "module": "./workspace-lifecycle",
+      "sshDegrade": false
+    },
+    {
+      "channel": "workspace-lifecycle-restart",
+      "kind": "delegate",
+      "fn": "restartWorkspaceLifecycle",
+      "module": "./workspace-lifecycle",
+      "sshDegrade": false
+    },
+    {
       "channel": "workspace-sessions-list",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
         "listWorkspaceSessions",
         "authorizationHeader"
       ]
@@ -1567,10 +1603,35 @@
       "channel": "workspace-agents-list",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
         "listWorkspaceAgents",
         "authorizationHeader"
       ]
+    },
+    {
+      "channel": "workspace-helix-mcp-status",
+      "kind": "delegate",
+      "fn": "getWorkspaceHelixMcpStatus",
+      "module": "./workspace-helix-mcp",
+      "sshDegrade": false
+    },
+    {
+      "channel": "workspace-helix-mcp-register",
+      "kind": "manual",
+      "calledFns": [
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
+        "registerHelixMcp",
+        "authorizationHeader"
+      ]
+    },
+    {
+      "channel": "workspace-audit-list",
+      "kind": "delegate",
+      "fn": "workspaceAuditList",
+      "module": "./workspace-audit",
+      "sshDegrade": false
     },
     {
       "channel": "workspace-console-url",
@@ -1641,7 +1702,9 @@
       "channel": "agent-bundle-promote",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
+        "authorizationHeader",
         "promoteAgentBundle"
       ]
     },
@@ -1664,7 +1727,8 @@
       "channel": "workspace-governance-elicitations",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
         "authorizationHeader",
         "listPendingElicitations"
       ]
@@ -1673,7 +1737,9 @@
       "channel": "workspace-governance-resolve",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "validateGovernanceVerdictBody",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
         "authorizationHeader",
         "resolveElicitation"
       ]
@@ -1682,7 +1748,8 @@
       "channel": "workspace-governance-surfaces",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
         "authorizationHeader",
         "listGovernanceSurfaces"
       ]
@@ -1691,7 +1758,9 @@
       "channel": "workspace-device-authorize",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "validateWorkspaceDeviceAuthorizationOptions",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
         "requestDeviceAuthorization"
       ]
     },
@@ -1699,33 +1768,45 @@
       "channel": "workspace-device-poll",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
-        "pollForDeviceToken"
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
+        "pollForDeviceToken",
+        "publicWorkspaceDevicePollResult"
       ]
+    },
+    {
+      "channel": "workspace-device-poll-cancel",
+      "kind": "manual",
+      "calledFns": []
     },
     {
       "channel": "workspace-credential-status",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
         "readWorkspaceCredential",
-        "workspaceCredentialPath"
+        "publicWorkspaceCredentialStatus"
       ]
     },
     {
       "channel": "workspace-credential-refresh",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
-        "refreshWorkspaceCredential"
+        "validateWorkspaceDeviceAuthorizationOptions",
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
+        "refreshWorkspaceCredential",
+        "publicWorkspaceCredentialRefreshResult"
       ]
     },
     {
       "channel": "workspace-credential-sign-out",
       "kind": "manual",
       "calledFns": [
-        "normalizeWorkspaceOrigin",
-        "clearWorkspaceCredential"
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
+        "revokeWorkspaceCredential"
       ]
     },
     {

@@ -408,12 +408,6 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
     scannedAt: string;
   } | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
-  const [workspaceSupervisor, setWorkspaceSupervisor] = useState<{
-    state: "stopped" | "starting" | "running" | "crashed" | "exited";
-    running: boolean;
-    cli: string | null;
-    reason: string | null;
-  } | null>(null);
   const [laya, setLaya] = useState<{
     installed: boolean;
     healthy: boolean;
@@ -488,21 +482,25 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         error: result.error,
         scannedAt: result.scannedAt,
       });
+      try {
+        const surfaces =
+          await window.hermesAPI.workspaceGovernanceSurfaces(result.baseUrl);
+        setGovernance({
+          policies: surfaces.policies,
+          scheduledTasks: surfaces.scheduledTasks.map((t) => ({
+            id: t.id,
+            name: t.name,
+          })),
+          errors: surfaces.errors,
+        });
+      } catch {
+        setGovernance(null);
+      }
     } catch {
       setWorkspace(null);
+      setGovernance(null);
     } finally {
       setWorkspaceLoading(false);
-    }
-    try {
-      const sup = await window.hermesAPI.workspaceSupervisorStatus();
-      setWorkspaceSupervisor({
-        state: sup.state,
-        running: sup.running,
-        cli: sup.cli,
-        reason: sup.reason,
-      });
-    } catch {
-      setWorkspaceSupervisor(null);
     }
     try {
       const probe = await window.hermesAPI.layaProbe();
@@ -538,19 +536,6 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
       });
     } catch {
       setOpenviking(null);
-    }
-    try {
-      const surfaces = await window.hermesAPI.workspaceGovernanceSurfaces(null);
-      setGovernance({
-        policies: surfaces.policies,
-        scheduledTasks: surfaces.scheduledTasks.map((t) => ({
-          id: t.id,
-          name: t.name,
-        })),
-        errors: surfaces.errors,
-      });
-    } catch {
-      setGovernance(null);
     }
   }, []);
 
@@ -659,7 +644,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
         });
       })
       .catch(() => setFoundry(null));
-  }, [loadToolsets, loadAgentReach]);
+  }, [loadToolsets, loadAgentReach, loadWorkspace]);
 
   async function handleToggle(
     key: string,
@@ -978,33 +963,6 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
             {t("tools.aiWorkspaceTitle")}
           </h3>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            {workspaceSupervisor?.running ? (
-              <button
-                className="btn btn-secondary tools-agent-reach-refresh"
-                onClick={async () => {
-                  try {
-                    await window.hermesAPI.workspaceSupervisorStop();
-                  } finally {
-                    void loadWorkspace();
-                  }
-                }}
-              >
-                {t("tools.workspace.stop", { defaultValue: "Stop" })}
-              </button>
-            ) : workspaceSupervisor?.cli ? (
-              <button
-                className="btn btn-secondary tools-agent-reach-refresh"
-                onClick={async () => {
-                  try {
-                    await window.hermesAPI.workspaceSupervisorStart();
-                  } finally {
-                    void loadWorkspace();
-                  }
-                }}
-              >
-                {t("tools.workspace.start", { defaultValue: "Start" })}
-              </button>
-            ) : null}
             <button
               className="btn btn-secondary tools-agent-reach-refresh"
               onClick={loadWorkspace}

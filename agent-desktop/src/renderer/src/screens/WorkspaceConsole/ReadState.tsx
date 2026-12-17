@@ -1,10 +1,10 @@
-// ReadState — one render slot for every read outcome.
+// ReadState - one render slot for every read outcome.
 //
 // The console's honesty problem was structural: each panel decided for itself
 // what an empty array meant, and each decided "nothing to show". This component
 // makes the decision once, from the outcome's `status`, so a panel cannot
-// accidentally present a failure as an absence — the failure branch is the
-// default and only `ok` reaches the children.
+// accidentally present a failure as an absence. `partial` keeps the
+// successful rows visible while naming the degraded read.
 //
 // Deliberately NOT an error toast/banner: a healthy local workspace with no
 // sessions must stay visually quiet. Only non-`ok` states get an affordance,
@@ -36,18 +36,49 @@ export default function ReadState<T>({
       ? outcome.data.length === 0
       : outcome.data === null;
     if (isEmpty) {
-      return <p className="workspace-console-muted">{emptyLabel}</p>;
+      return (
+        <p
+          className="workspace-console-muted"
+          data-read-state="empty"
+          role="status"
+        >
+          {emptyLabel}
+        </p>
+      );
     }
     return children(outcome.data);
   }
 
-  const label: Record<Exclude<ReadStatus, "ok">, string> = {
+  if (outcome.status === "partial") {
+    return (
+      <>
+        <div
+          className="workspace-console-readstate"
+          data-read-state="partial"
+          role="status"
+        >
+          <p className="workspace-console-error">
+            {t("workspaceConsole.readPartial", {
+              defaultValue:
+                "Some workspace data could not be read. Showing the available results.",
+            })}
+          </p>
+          {outcome.error && (
+            <p className="workspace-console-muted">{outcome.error}</p>
+          )}
+        </div>
+        {children(outcome.data)}
+      </>
+    );
+  }
+
+  const label: Record<Exclude<ReadStatus, "ok" | "partial">, string> = {
     unauthenticated: t("workspaceConsole.readUnauthenticated", {
       defaultValue: "Not signed in to this workspace.",
     }),
     out_of_scope: t("workspaceConsole.readOutOfScope", {
       defaultValue:
-        "Your sign-in cannot read this surface — it is outside the delegated scope.",
+        "Your sign-in cannot read this surface. It is outside the delegated scope.",
     }),
     stubbed: t("workspaceConsole.readStubbed", {
       defaultValue: "This surface is not available in this build.",
@@ -64,7 +95,15 @@ export default function ReadState<T>({
   };
 
   return (
-    <div className="workspace-console-readstate">
+    <div
+      className="workspace-console-readstate"
+      data-read-state={outcome.status}
+      role={
+        outcome.status === "server_error" || outcome.status === "unreachable"
+          ? "alert"
+          : "status"
+      }
+    >
       <p className="workspace-console-error">{label[outcome.status]}</p>
       {outcome.status === "unauthenticated" && onGoToIdentity && (
         <button className="btn btn-secondary" onClick={onGoToIdentity}>

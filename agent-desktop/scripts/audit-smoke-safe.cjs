@@ -68,6 +68,7 @@ const readOnly = [
   "openviking-probe", "weknora-probe", "xerj-probe", "xerj-probe-configured",
   "xerj-config-read",
   "workspace-agents-list", "workspace-console-url",
+  "workspace-audit-list",
   "workspace-governance-elicitations", "workspace-governance-surfaces",
   // Foundry reads: docker inspect + volume list + four REST GETs.
   "helix-foundry-inspect", "helix-foundry-inventory",
@@ -77,6 +78,8 @@ const readOnly = [
   "workspace-provision-fingerprint",
   "workspace-sessions-list",
   "workspace-supervisor-log-tail", "workspace-supervisor-status",
+  "workspace-lifecycle-inspect", "workspace-lifecycle-status",
+  "workspace-helix-mcp-status",
 ];
 
 const roundTrip = [
@@ -116,11 +119,14 @@ const inStaging = [
   "decision-prescreen-approval", "decision-triage-skill",
   "workspace-provision-env",
   "workspace-supervisor-start", "workspace-supervisor-stop",
+  "workspace-lifecycle-adopt", "workspace-lifecycle-start",
+  "workspace-lifecycle-stop", "workspace-lifecycle-restart",
+  "workspace-helix-mcp-register",
   // MCP config.yaml writes — side effects on the operator's profile.
   "register-xerj-mcp", "xerj-config-save",
   // Device-grant credential lifecycle (RFC 8628). The token never crosses
   // the IPC boundary, but each verb does mutate the credential store.
-  "workspace-device-authorize", "workspace-device-poll",
+  "workspace-device-authorize", "workspace-device-poll", "workspace-device-poll-cancel",
   "workspace-credential-refresh", "workspace-credential-sign-out",
 ];
 

@@ -116,7 +116,7 @@ jobs:
           docker run -d --name publish-smoke \
             -p 6770:6770 \
             -e CONSOLE_KERNEL_HOST=0.0.0.0 \
-            -e CONSOLE_KERNEL_TOKEN=publish-smoke-token \
+            -e CONSOLE_KERNEL_BOOTSTRAP_TOKEN=publish-smoke-token \
             -e CUBECLOUD_AGENT_URL=http://127.0.0.1:1 \
             "${IMAGE}"
 

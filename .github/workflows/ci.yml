@@ -305,6 +305,7 @@ jobs:
       CONSOLE_PULL: build
       CONSOLE_IMAGE: cubecloud-console-backend-ci
       CONSOLE_IMAGE_TAG: smoke
+      CONSOLE_KERNEL_BOOTSTRAP_TOKEN: ci-smoke-token
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -322,8 +323,6 @@ jobs:
         run: docker compose -p ci-smoke -f compose.console.yaml build
 
       - name: Boot it and wait for healthy
-        env:
-          CONSOLE_KERNEL_TOKEN: ci-smoke-token
         run: |
           docker compose -p ci-smoke -f compose.console.yaml up -d
           # The healthcheck has start_period 10s, interval 30s, retries 3.
@@ -362,11 +361,26 @@ jobs:
       - name: Drive the AG-UI endpoint end to end
         run: |
           set -euo pipefail
+          bootstrap=$(curl -fsS \
+            -X POST http://127.0.0.1:6770/api/console/bootstrap \
+            -H "x-console-token: ${CONSOLE_KERNEL_BOOTSTRAP_TOKEN}" \
+            -H 'origin: http://127.0.0.1:6770' \
+            -H 'sec-fetch-site: same-origin')
+          session=$(printf '%s' "$bootstrap" | node -e '
+            let raw = ""; process.stdin.on("data", d => raw += d);
+            process.stdin.on("end", () => {
+              const body = JSON.parse(raw);
+              if (typeof body.sessionToken !== "string") process.exit(1);
+              process.stdout.write(body.sessionToken);
+            });
+          ')
           code=$(curl -s -o /tmp/agui.txt -w '%{http_code}' \
             -X POST http://127.0.0.1:6770/api/ag-ui/run \
             -H 'content-type: application/json' \
-            -H 'x-console-token: ci-smoke-token' \
+            -H "x-console-session: $session" \
+            -H 'x-console-client-id: ci-smoke-client' \
             -H 'origin: http://127.0.0.1:6770' \
+            -H 'sec-fetch-site: same-origin' \
             -d '{"threadId":"ci","runId":"ci","messages":[{"role":"user","content":"hi"}]}')
           test "$code" = "200" || { echo "::error::AG-UI returned $code"; cat /tmp/agui.txt; exit 1; }
           grep -q 'RUN_STARTED' /tmp/agui.txt || { echo "::error::no RUN_STARTED"; cat /tmp/agui.txt; exit 1; }
@@ -393,7 +407,6 @@ jobs:
       - name: Assert the shell is served and the transport gate gates
         env:
           CONSOLE_E2E_URL: http://127.0.0.1:6770
-          CONSOLE_KERNEL_TOKEN: ci-smoke-token
         run: |
           set -euo pipefail
           # No runtime is attached on a GitHub runner, so an empty turn is the
@@ -435,11 +448,26 @@ jobs:
       - name: Assert gatewayStatus is bridged and tells the truth
         run: |
           set -euo pipefail
+          bootstrap=$(curl -fsS \
+            -X POST http://127.0.0.1:6770/api/console/bootstrap \
+            -H 'x-console-token: ci-smoke-token' \
+            -H 'origin: http://127.0.0.1:6770' \
+            -H 'sec-fetch-site: same-origin')
+          session=$(printf '%s' "$bootstrap" | node -e '
+            let raw = ""; process.stdin.on("data", d => raw += d);
+            process.stdin.on("end", () => {
+              const body = JSON.parse(raw);
+              if (typeof body.sessionToken !== "string") process.exit(1);
+              process.stdout.write(body.sessionToken);
+            });
+          ')
           probe() {
             curl -sS -X POST "http://127.0.0.1:6770/api/console/gatewayStatus" \
               -H 'content-type: application/json' \
-              -H 'x-console-token: ci-smoke-token' \
+              -H "x-console-session: $session" \
+              -H 'x-console-client-id: ci-smoke-client' \
               -H 'origin: http://127.0.0.1:6770' \
+              -H 'sec-fetch-site: same-origin' \
               -d '[]'
           }
           set_remote() {

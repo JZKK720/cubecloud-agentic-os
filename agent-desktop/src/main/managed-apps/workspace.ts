@@ -16,8 +16,10 @@
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import {
+  probeCubecloudAgentAtOrigin,
   probeCubecloudAgent,
   normalizeWorkspaceOrigin,
+  normalizeTrustedWorkspaceOrigin,
   CUBECLOUD_AGENT_DEFAULT_URL,
 } from "../cubecloud-agent-probe";
 import {
@@ -64,6 +66,27 @@ const DEFAULT_WORKSPACE_CONFIG: WorkspaceAppConfig = {
   sessionId: null,
 };
 
+export function createLocalSpawnWorkspaceLifecycle(): NonNullable<
+  ReturnType<ManagedApp["lifecycle"]>
+> {
+  return {
+    status: async () => getWorkspaceSupervisorStatus(),
+    start: async (): Promise<ManagedAppLifecycle> => {
+      const status = await startWorkspaceSupervisor();
+      return { ok: true, status, error: status.lastError };
+    },
+    stop: async (): Promise<ManagedAppLifecycle> => {
+      const status = await stopWorkspaceSupervisor();
+      return { ok: true, status, error: status.lastError };
+    },
+    restart: async (): Promise<ManagedAppLifecycle> => {
+      await stopWorkspaceSupervisor();
+      const status = await startWorkspaceSupervisor();
+      return { ok: true, status, error: status.lastError };
+    },
+  };
+}
+
 export function loadWorkspaceAppConfig(): WorkspaceAppConfig {
   const block = readAppBlock<Partial<WorkspaceAppConfig>>("workspace");
   return { ...DEFAULT_WORKSPACE_CONFIG, ...(block ?? {}) };
@@ -85,8 +108,10 @@ export function createWorkspaceApp(): ManagedApp {
 
     async discover(): Promise<ManagedAppDiscovery> {
       const cfg = loadWorkspaceAppConfig();
-      const base = normalizeWorkspaceOrigin(cfg.baseUrl) ?? cfg.baseUrl;
-      const probe = await probeCubecloudAgent(base);
+      const trustedBase = normalizeTrustedWorkspaceOrigin(cfg.baseUrl);
+      const probe = trustedBase
+        ? await probeCubecloudAgentAtOrigin(trustedBase)
+        : await probeCubecloudAgent(cfg.baseUrl);
       return {
         state: probe.reachable ? "found" : "not-found",
         detail: probe.reachable
@@ -98,11 +123,12 @@ export function createWorkspaceApp(): ManagedApp {
 
     async health(): Promise<ManagedAppHealth> {
       const cfg = loadWorkspaceAppConfig();
-      const base = normalizeWorkspaceOrigin(cfg.baseUrl) ?? cfg.baseUrl;
-      const probe = await probeCubecloudAgent(base);
+      const trustedBase = normalizeTrustedWorkspaceOrigin(cfg.baseUrl);
+      const probe = trustedBase
+        ? await probeCubecloudAgentAtOrigin(trustedBase)
+        : await probeCubecloudAgent(cfg.baseUrl);
       const capabilities: ManagedAppHealth["capabilities"] = [
         "inventory",
-        "lifecycle",
         "config",
         "governance",
       ];
@@ -138,22 +164,7 @@ export function createWorkspaceApp(): ManagedApp {
     },
 
     lifecycle() {
-      return {
-        status: async () => getWorkspaceSupervisorStatus(),
-        start: async (): Promise<ManagedAppLifecycle> => {
-          const status = await startWorkspaceSupervisor();
-          return { ok: true, status, error: status.lastError };
-        },
-        stop: async (): Promise<ManagedAppLifecycle> => {
-          const status = await stopWorkspaceSupervisor();
-          return { ok: true, status, error: status.lastError };
-        },
-        restart: async (): Promise<ManagedAppLifecycle> => {
-          await stopWorkspaceSupervisor();
-          const status = await startWorkspaceSupervisor();
-          return { ok: true, status, error: status.lastError };
-        },
-      };
+      return null;
     },
 
     configSchema() {
@@ -185,7 +196,13 @@ export function createWorkspaceApp(): ManagedApp {
             { action: verdict },
             await authorizationHeader(base),
           );
-          return { ok: result.success, error: result.success ? null : "resolve failed" };
+          return {
+            ok: result.success,
+            error: result.success
+              ? null
+              : (result.error ?? result.auditError ?? "resolve failed"),
+            auditError: result.auditError,
+          };
         },
         /** Refresh pending items on demand (contract keeps `pending`
          *  as a snapshot; the panel calls refresh via inventory). */
@@ -216,6 +233,10 @@ export interface ManagedAppGovernanceWithRefresh {
   resolve: (
     id: string,
     verdict: "accept" | "decline" | "cancel",
-  ) => Promise<{ ok: boolean; error: string | null }>;
+  ) => Promise<{
+    ok: boolean;
+    error: string | null;
+    auditError?: string;
+  }>;
   refresh?: () => Promise<void>;
 }

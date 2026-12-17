@@ -1,0 +1,859 @@
+import { useEffect, useRef, useState } from "react";
+import type { WorkspaceControlManifest } from "../../../../shared/workspace-control";
+import {
+  WORKSPACE_BUNDLE_PROMOTE_SCOPE,
+  WORKSPACE_MCP_MANAGE_SCOPE,
+} from "../../../../shared/workspace-scopes";
+import { useI18n } from "../../components/useI18n";
+
+const READ_ONLY_TOOL_NAMES = [
+  "foundry_list_workspaces",
+  "foundry_list_ontologies",
+  "foundry_list_connector_kinds",
+] as const;
+
+type HelixMcpStatus = Awaited<
+  ReturnType<Window["hermesAPI"]["workspaceHelixMcpStatus"]>
+>;
+type HelixMcpRegisterResult = Awaited<
+  ReturnType<Window["hermesAPI"]["workspaceHelixMcpRegister"]>
+>;
+type IntegrationState =
+  | "loading"
+  | "unavailable"
+  | "no-session"
+  | "authorization-required"
+  | "authorization-unsupported"
+  | "session-read-only"
+  | "ready"
+  | "registered"
+  | "audit-failure"
+  | "unsupported"
+  | "out-of-scope"
+  | "unauthenticated"
+  | "error";
+
+export default function IntegrationsPanel({
+  baseUrl,
+  sessionId,
+  sessionMcpEditable = null,
+  manifest = null,
+  grantedScopes = [],
+  onReload,
+}: {
+  baseUrl: string | null;
+  sessionId: string | null;
+  sessionMcpEditable?: boolean | null;
+  manifest?: WorkspaceControlManifest | null;
+  grantedScopes?: readonly string[];
+  onReload?: () => Promise<void>;
+}): React.JSX.Element {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<HelixMcpStatus | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState(true);
+  const [confirming, setConfirming] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [result, setResult] = useState<HelixMcpRegisterResult | null>(null);
+  const [requestFailed, setRequestFailed] = useState(false);
+  const [authorizing, setAuthorizing] = useState(false);
+  const [authorization, setAuthorization] = useState<{
+    userCode: string;
+    verificationUriComplete: string | null;
+  } | null>(null);
+  const [authorizationError, setAuthorizationError] = useState<string | null>(
+    null,
+  );
+  const reviewButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreReviewFocus = useRef(false);
+  const registrationAttempt = useRef(0);
+  const authorizationAttempt = useRef(0);
+  const activeDevicePoll = useRef<{
+    origin: string;
+    deviceCode: string;
+  } | null>(null);
+
+  const targetSessionId = sessionId?.trim() || null;
+  const missingMcpScope = !grantedScopes.includes(WORKSPACE_MCP_MANAGE_SCOPE);
+  const requiresMcpAuthorization =
+    manifest?.auth.enabled === true &&
+    missingMcpScope &&
+    manifest.auth.delegation === "device";
+  const authorizationUnsupported =
+    manifest?.auth.enabled === true &&
+    missingMcpScope &&
+    manifest.auth.delegation === "unsupported";
+
+  useEffect(() => {
+    let active = true;
+    setLoadingStatus(true);
+    setStatusFailed(false);
+    setStatus(null);
+
+    void window.hermesAPI
+      .workspaceHelixMcpStatus()
+      .then((nextStatus) => {
+        if (!active) return;
+        setStatus(nextStatus);
+        setLoadingStatus(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setStatusFailed(true);
+        setLoadingStatus(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [baseUrl]);
+
+  useEffect(() => {
+    registrationAttempt.current += 1;
+    setConfirming(false);
+    setRegistering(false);
+    setResult(null);
+    setRequestFailed(false);
+  }, [baseUrl, targetSessionId, sessionMcpEditable]);
+
+  useEffect(() => {
+    authorizationAttempt.current += 1;
+    setAuthorizing(false);
+    setAuthorization(null);
+    setAuthorizationError(null);
+    return () => {
+      authorizationAttempt.current += 1;
+      const active = activeDevicePoll.current;
+      activeDevicePoll.current = null;
+      if (active) {
+        void window.hermesAPI
+          .workspaceDevicePollCancel(active.origin, active.deviceCode)
+          .catch(() => false);
+      }
+    };
+  }, [baseUrl]);
+
+  useEffect(() => {
+    if (confirming) {
+      confirmButtonRef.current?.focus();
+      return;
+    }
+    if (restoreReviewFocus.current) {
+      restoreReviewFocus.current = false;
+      reviewButtonRef.current?.focus();
+    }
+  }, [confirming]);
+
+  const state = resolveState({
+    authorizing,
+    baseUrl,
+    loadingStatus,
+    registering,
+    requestFailed,
+    authorizationUnsupported,
+    requiresMcpAuthorization,
+    result,
+    sessionMcpEditable,
+    sessionId: targetSessionId,
+    status,
+    statusFailed,
+  });
+
+  const brokerLabel = loadingStatus
+    ? t("workspaceConsole.integrationsBrokerCheckingShort", {
+        defaultValue: "Checking",
+      })
+    : state === "unsupported"
+      ? t("workspaceConsole.integrationsBrokerUnsupportedShort", {
+          defaultValue: "Broker unsupported",
+        })
+      : status?.available
+        ? t("workspaceConsole.integrationsBrokerReady", {
+            defaultValue: "Broker ready",
+          })
+        : t("workspaceConsole.integrationsBrokerUnavailableShort", {
+            defaultValue: "Broker unavailable",
+          });
+
+  const copy = stateCopy(state, {
+    authorizing,
+    alreadyPresent:
+      result?.reason === "already_present" &&
+      result.alreadyPresent === true &&
+      result.registered === false &&
+      result.updated === false,
+    updated: result?.reason === "updated" || result?.updated === true,
+    registering,
+    t,
+  });
+  const controlledErrorDetail =
+    result?.reason === "session_read_only"
+      ? t("workspaceConsole.integrationsSessionReadOnlyHint", {
+          defaultValue:
+            "The selected session is bound to a built-in read-only agent. Use a session-scoped editable agent before registering.",
+        })
+      : null;
+
+  const canReview =
+    state === "ready" &&
+    !requiresMcpAuthorization &&
+    baseUrl !== null &&
+    targetSessionId !== null &&
+    status?.available === true;
+
+  function openConfirmation(): void {
+    if (!canReview) return;
+    setResult(null);
+    setRequestFailed(false);
+    setConfirming(true);
+  }
+
+  function cancelConfirmation(): void {
+    restoreReviewFocus.current = true;
+    setConfirming(false);
+  }
+
+  async function confirmRegistration(): Promise<void> {
+    if (
+      !baseUrl ||
+      !targetSessionId ||
+      !status?.available ||
+      sessionMcpEditable === false ||
+      !confirming ||
+      registering
+    ) {
+      return;
+    }
+
+    const attempt = ++registrationAttempt.current;
+    setConfirming(false);
+    setRegistering(true);
+    setRequestFailed(false);
+    setResult(null);
+
+    try {
+      const nextResult = await window.hermesAPI.workspaceHelixMcpRegister(
+        baseUrl,
+        targetSessionId,
+      );
+      if (registrationAttempt.current === attempt) {
+        setResult(nextResult);
+      }
+    } catch {
+      if (registrationAttempt.current === attempt) {
+        setRequestFailed(true);
+      }
+    } finally {
+      if (registrationAttempt.current === attempt) {
+        setRegistering(false);
+      }
+    }
+  }
+
+  async function authorizeMcpAccess(): Promise<void> {
+    if (!baseUrl || !requiresMcpAuthorization || authorizing) return;
+
+    const attempt = ++authorizationAttempt.current;
+    setAuthorizing(true);
+    setAuthorization(null);
+    setAuthorizationError(null);
+    try {
+      const next = await window.hermesAPI.workspaceDeviceAuthorize(baseUrl, {
+        includeMcpScope: true,
+        ...(grantedScopes.includes(WORKSPACE_BUNDLE_PROMOTE_SCOPE)
+          ? { includeBundleScope: true }
+          : {}),
+      });
+      if (authorizationAttempt.current !== attempt) return;
+      if (!next.success || !next.deviceCode || !next.userCode) {
+        setAuthorizationError(authorizationErrorCopy(next.reason, t));
+        return;
+      }
+
+      const verificationUri =
+        next.verificationUriComplete ?? next.verificationUri ?? baseUrl;
+      setAuthorization({
+        userCode: next.userCode,
+        verificationUriComplete: next.verificationUriComplete,
+      });
+      await window.hermesAPI.openExternal(verificationUri);
+
+      const activePoll = {
+        origin: baseUrl,
+        deviceCode: next.deviceCode,
+      };
+      activeDevicePoll.current = activePoll;
+      const polled = await window.hermesAPI.workspaceDevicePoll(baseUrl, {
+        deviceCode: next.deviceCode,
+        interval: next.interval,
+        expiresIn: next.expiresIn,
+        expectedScopes: next.scopes,
+      });
+      if (activeDevicePoll.current === activePoll) {
+        activeDevicePoll.current = null;
+      }
+      if (authorizationAttempt.current !== attempt) return;
+      if (!polled.success) {
+        setAuthorizationError(authorizationErrorCopy(polled.reason, t));
+        setAuthorization(null);
+        return;
+      }
+
+      setAuthorization(null);
+      await onReload?.();
+    } catch {
+      if (authorizationAttempt.current === attempt) {
+        setAuthorizationError(
+          t("workspaceConsole.integrationsAuthorizeError", {
+            defaultValue:
+              "MCP access authorization failed. Check the workspace connection and try again.",
+          }),
+        );
+      }
+    } finally {
+      if (authorizationAttempt.current === attempt) {
+        setAuthorizing(false);
+      }
+    }
+  }
+
+  return (
+    <section
+      className="workspace-integrations"
+      data-integration-state={state}
+      aria-labelledby="workspace-integrations-title"
+      aria-busy={state === "loading" || authorizing}
+    >
+      <header className="workspace-integrations-header">
+        <div>
+          <h2 id="workspace-integrations-title">
+            {t("workspaceConsole.integrationsTitle", {
+              defaultValue: "Helix Foundry integration",
+            })}
+          </h2>
+          <p className="workspace-console-muted">
+            {t("workspaceConsole.integrationsHint", {
+              defaultValue:
+                "Expose three read-only Foundry inventory tools to one workspace session.",
+            })}
+          </p>
+        </div>
+      </header>
+
+      <dl className="workspace-integrations-facts">
+        <div className="workspace-integrations-fact">
+          <dt>
+            {t("workspaceConsole.integrationsBroker", {
+              defaultValue: "Broker",
+            })}
+          </dt>
+          <dd>{brokerLabel}</dd>
+        </div>
+        {status?.url && (
+          <div className="workspace-integrations-fact">
+            <dt>
+              {t("workspaceConsole.integrationsBrokerUrl", {
+                defaultValue: "Broker URL",
+              })}
+            </dt>
+            <dd>
+              <code>{status.url}</code>
+            </dd>
+          </div>
+        )}
+        {targetSessionId && (
+          <div className="workspace-integrations-fact">
+            <dt>
+              {t("workspaceConsole.integrationsSession", {
+                defaultValue: "Target session",
+              })}
+            </dt>
+            <dd>
+              <code>{targetSessionId}</code>
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      <div
+        className={`workspace-integrations-state ${
+          isFailureState(state)
+            ? "is-error"
+            : state === "session-read-only"
+              ? "is-read-only"
+              : ""
+        }`}
+        role={isFailureState(state) ? "alert" : "status"}
+        aria-live={isFailureState(state) ? "assertive" : "polite"}
+      >
+        <h3>{copy.title}</h3>
+        <p>{copy.description}</p>
+      </div>
+
+      {controlledErrorDetail && (
+        <p className="workspace-integrations-error-detail">
+          {controlledErrorDetail}
+        </p>
+      )}
+
+      {result?.ok && result.auditError && (
+        <p className="workspace-console-warning" role="status">
+          {t("workspaceConsole.appliedNotAudited", {
+            defaultValue:
+              "This action was applied but not audited. The audit record could not be saved.",
+          })}
+        </p>
+      )}
+
+      {status?.available && status.url && (
+        <p className="workspace-integrations-token-note">
+          {t("workspaceConsole.integrationsTokenHint", {
+            defaultValue:
+              "The broker token remains in the desktop and is never shown or entered here.",
+          })}
+        </p>
+      )}
+
+      {authorizationError && (
+        <p className="workspace-integrations-authorization-error" role="alert">
+          {authorizationError}
+        </p>
+      )}
+
+      {authorization && state === "authorization-required" && (
+        <section
+          className="workspace-integrations-authorization"
+          aria-label={t("workspaceConsole.integrationsAuthorizePendingLabel", {
+            defaultValue: "MCP access authorization pending",
+          })}
+        >
+          <p>
+            {t("workspaceConsole.integrationsAuthorizePendingHint", {
+              defaultValue:
+                "Approve the request in the browser. Keep this panel open while the desktop waits for consent.",
+            })}
+          </p>
+          <code className="workspace-integrations-authorization-code">
+            {authorization.userCode}
+          </code>
+          {authorization.verificationUriComplete && (
+            <div className="workspace-integrations-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  window.hermesAPI.openExternal(
+                    authorization.verificationUriComplete!,
+                  )
+                }
+              >
+                {t("workspaceConsole.integrationsAuthorizeOpenBrowser", {
+                  defaultValue: "Open approval page",
+                })}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {!confirming && state === "authorization-required" && (
+        <div className="workspace-integrations-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={authorizing}
+            onClick={() => void authorizeMcpAccess()}
+          >
+            {authorizing
+              ? t("workspaceConsole.integrationsAuthorizingMcp", {
+                  defaultValue: "Authorizing MCP access",
+                })
+              : t("workspaceConsole.integrationsAuthorizeMcp", {
+                  defaultValue: "Authorize MCP access",
+                })}
+          </button>
+        </div>
+      )}
+
+      {!confirming &&
+        state !== "registered" &&
+        state !== "authorization-required" && (
+          <div className="workspace-integrations-actions">
+            <button
+              ref={reviewButtonRef}
+              type="button"
+              className="btn btn-secondary"
+              disabled={!canReview}
+              onClick={openConfirmation}
+            >
+              {t("workspaceConsole.integrationsReview", {
+                defaultValue: "Review registration",
+              })}
+            </button>
+          </div>
+        )}
+
+      {confirming && targetSessionId && (
+        <div
+          className="workspace-integrations-confirmation"
+          role="group"
+          aria-labelledby="workspace-integrations-confirm-title"
+        >
+          <h3 id="workspace-integrations-confirm-title">
+            {t("workspaceConsole.integrationsConfirmTitle", {
+              defaultValue: "Confirm Helix Foundry registration",
+            })}
+          </h3>
+          <p>
+            {t("workspaceConsole.integrationsConfirmTarget", {
+              defaultValue: "Target workspace session:",
+            })}{" "}
+            <code>{targetSessionId}</code>
+          </p>
+          <p>
+            {t("workspaceConsole.integrationsConfirmHint", {
+              defaultValue:
+                "Create or refresh the broker registration with the current URL and credential, using exactly these read-only tools:",
+            })}
+          </p>
+          <ul
+            className="workspace-integrations-tools"
+            aria-label={t("workspaceConsole.integrationsReadOnlyTools", {
+              defaultValue: "Read-only tools",
+            })}
+          >
+            {READ_ONLY_TOOL_NAMES.map((toolName) => (
+              <li key={toolName}>
+                <code>{toolName}</code>
+              </li>
+            ))}
+          </ul>
+          <div className="workspace-integrations-actions">
+            <button
+              ref={confirmButtonRef}
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void confirmRegistration()}
+            >
+              {t("workspaceConsole.integrationsConfirm", {
+                defaultValue: "Confirm registration",
+              })}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={cancelConfirmation}
+            >
+              {t("workspaceConsole.cancel", {
+                defaultValue: "Cancel",
+              })}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function resolveState({
+  authorizing,
+  baseUrl,
+  loadingStatus,
+  registering,
+  requestFailed,
+  authorizationUnsupported,
+  requiresMcpAuthorization,
+  result,
+  sessionMcpEditable,
+  sessionId,
+  status,
+  statusFailed,
+}: {
+  authorizing: boolean;
+  baseUrl: string | null;
+  loadingStatus: boolean;
+  registering: boolean;
+  requestFailed: boolean;
+  authorizationUnsupported: boolean;
+  requiresMcpAuthorization: boolean;
+  result: HelixMcpRegisterResult | null;
+  sessionMcpEditable: boolean | null;
+  sessionId: string | null;
+  status: HelixMcpStatus | null;
+  statusFailed: boolean;
+}): IntegrationState {
+  if (loadingStatus) return "loading";
+  if (authorizing) return "authorization-required";
+  if (registering) return "loading";
+  if (statusFailed || !status) return "error";
+  if (!status.available) return "unavailable";
+  if (!status.url || !advertisesExpectedTools(status.toolNames)) {
+    return "unsupported";
+  }
+  if (!baseUrl) return "error";
+  if (!sessionId) return "no-session";
+  if (sessionMcpEditable === false) return "session-read-only";
+  if (authorizationUnsupported) return "authorization-unsupported";
+  if (requiresMcpAuthorization) return "authorization-required";
+  if (requestFailed) return "error";
+  if (result?.reason === "broker_unavailable") return "unavailable";
+  if (result?.reason === "audit_failure") return "audit-failure";
+  if (result?.reason === "out_of_scope") return "out-of-scope";
+  if (result?.reason === "unauthenticated") return "unauthenticated";
+  if (result?.ok) return "registered";
+  if (result) return "error";
+  return "ready";
+}
+
+function advertisesExpectedTools(toolNames: string[]): boolean {
+  return (
+    toolNames.length === READ_ONLY_TOOL_NAMES.length &&
+    READ_ONLY_TOOL_NAMES.every((toolName) => toolNames.includes(toolName))
+  );
+}
+
+function isFailureState(state: IntegrationState): boolean {
+  return (
+    state === "unavailable" ||
+    state === "audit-failure" ||
+    state === "unsupported" ||
+    state === "authorization-unsupported" ||
+    state === "out-of-scope" ||
+    state === "unauthenticated" ||
+    state === "error"
+  );
+}
+
+function authorizationErrorCopy(
+  reason: string | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (reason === "access_denied") {
+    return t("workspaceConsole.integrationsAuthorizeDenied", {
+      defaultValue: "MCP access was denied in the browser.",
+    });
+  }
+  if (reason === "expired_token") {
+    return t("workspaceConsole.integrationsAuthorizeExpired", {
+      defaultValue: "The MCP authorization code expired. Start again.",
+    });
+  }
+  if (reason === "invalid_client") {
+    return t("workspaceConsole.integrationsAuthorizeBadSecret", {
+      defaultValue:
+        "The workspace rejected this client. Check the configured client secret.",
+    });
+  }
+  return t("workspaceConsole.integrationsAuthorizeError", {
+    defaultValue:
+      "MCP access authorization failed. Check the workspace connection and try again.",
+  });
+}
+
+function stateCopy(
+  state: IntegrationState,
+  {
+    alreadyPresent,
+    authorizing,
+    registering,
+    t,
+    updated,
+  }: {
+    alreadyPresent: boolean;
+    authorizing: boolean;
+    registering: boolean;
+    t: (key: string, options?: Record<string, unknown>) => string;
+    updated: boolean;
+  },
+): { title: string; description: string } {
+  if (state === "loading") {
+    return registering
+      ? {
+          title: t("workspaceConsole.integrationsRegistering", {
+            defaultValue: "Registering integration",
+          }),
+          description: t("workspaceConsole.integrationsRegisteringHint", {
+            defaultValue:
+              "Writing the read-only broker registration to the selected session.",
+          }),
+        }
+      : {
+          title: t("workspaceConsole.integrationsLoading", {
+            defaultValue: "Checking Helix Foundry broker status",
+          }),
+          description: t("workspaceConsole.integrationsLoadingHint", {
+            defaultValue:
+              "Reading local broker availability. No workspace write is performed.",
+          }),
+        };
+  }
+  if (state === "unavailable") {
+    return {
+      title: t("workspaceConsole.integrationsUnavailable", {
+        defaultValue: "Helix Foundry broker unavailable.",
+      }),
+      description: t("workspaceConsole.integrationsUnavailableHint", {
+        defaultValue:
+          "Start the Helix Foundry integration service, then reopen this panel.",
+      }),
+    };
+  }
+  if (state === "no-session") {
+    return {
+      title: t("workspaceConsole.integrationsNoSession", {
+        defaultValue: "No session selected",
+      }),
+      description: t("workspaceConsole.integrationsNoSessionHint", {
+        defaultValue:
+          "Choose Use for integrations in Sessions and agents. A session is never selected automatically.",
+      }),
+    };
+  }
+  if (state === "unsupported") {
+    return {
+      title: t("workspaceConsole.integrationsUnsupported", {
+        defaultValue: "Helix Foundry broker contract unsupported",
+      }),
+      description: t("workspaceConsole.integrationsUnsupportedHint", {
+        defaultValue:
+          "The broker does not advertise the required read-only Foundry tools.",
+      }),
+    };
+  }
+  if (state === "authorization-required") {
+    return authorizing
+      ? {
+          title: t("workspaceConsole.integrationsAuthorizingMcp", {
+            defaultValue: "Authorizing MCP access",
+          }),
+          description: t("workspaceConsole.integrationsAuthorizingMcpHint", {
+            defaultValue:
+              "Complete the browser consent. The desktop will then refresh the workspace session without registering anything automatically.",
+          }),
+        }
+      : {
+          title: t("workspaceConsole.integrationsMcpRequired", {
+            defaultValue: "MCP access required",
+          }),
+          description: t("workspaceConsole.integrationsMcpRequiredHint", {
+            defaultValue:
+              "Authorize workspace.mcp.manage before registering the Helix Foundry broker for a shared workspace session.",
+          }),
+        };
+  }
+  if (state === "authorization-unsupported") {
+    return {
+      title: t("workspaceConsole.integrationsAuthorizationUnsupported", {
+        defaultValue: "MCP authorization unavailable",
+      }),
+      description: t(
+        "workspaceConsole.integrationsAuthorizationUnsupportedHint",
+        {
+          defaultValue:
+            "This workspace auth mode cannot grant MCP access through the desktop. Ask the operator to grant workspace.mcp.manage with an existing server-side credential or enable accounts device authorization.",
+        },
+      ),
+    };
+  }
+  if (state === "ready") {
+    return {
+      title: t("workspaceConsole.integrationsReady", {
+        defaultValue: "Ready to register",
+      }),
+      description: t("workspaceConsole.integrationsReadyHint", {
+        defaultValue:
+          "Review the selected session and the exact read-only tool list before confirming.",
+      }),
+    };
+  }
+  if (state === "session-read-only") {
+    return {
+      title: t("workspaceConsole.integrationsSessionReadOnly", {
+        defaultValue: "Bound agent is read-only",
+      }),
+      description: t("workspaceConsole.integrationsSessionReadOnlyHint", {
+        defaultValue:
+          "The selected session is bound to a built-in read-only agent. Use a session-scoped editable agent before registering.",
+      }),
+    };
+  }
+
+  if (state === "registered") {
+    if (updated) {
+      return {
+        title: t("workspaceConsole.integrationsUpdated", {
+          defaultValue: "Integration updated",
+        }),
+        description: t("workspaceConsole.integrationsUpdatedHint", {
+          defaultValue:
+            "The selected session now uses the current Helix Foundry broker URL and credential.",
+        }),
+      };
+    }
+    return alreadyPresent
+      ? {
+          title: t("workspaceConsole.integrationsAlreadyRegistered", {
+            defaultValue: "Integration already registered",
+          }),
+          description: t("workspaceConsole.integrationsRegisteredHint", {
+            defaultValue:
+              "The selected session already has the three read-only Helix Foundry tools.",
+          }),
+        }
+      : {
+          title: t("workspaceConsole.integrationsRegistered", {
+            defaultValue: "Integration registered",
+          }),
+          description: t("workspaceConsole.integrationsRegisteredHint", {
+            defaultValue:
+              "The selected session now has the three read-only Helix Foundry tools.",
+          }),
+        };
+  }
+
+  if (state === "audit-failure") {
+    return {
+      title: t("workspaceConsole.integrationsAuditFailure", {
+        defaultValue: "Registration not applied",
+      }),
+      description: t("workspaceConsole.integrationsAuditFailureHint", {
+        defaultValue:
+          "Registration stopped before the workspace write because its audit preflight record could not be saved.",
+      }),
+    };
+  }
+
+  if (state === "out-of-scope") {
+    return {
+      title: t("workspaceConsole.integrationsOutOfScope", {
+        defaultValue: "Registration outside delegated scope",
+      }),
+      description: t("workspaceConsole.integrationsOutOfScopeHint", {
+        defaultValue:
+          "The current workspace credential cannot manage MCP servers for this session.",
+      }),
+    };
+  }
+
+  if (state === "unauthenticated") {
+    return {
+      title: t("workspaceConsole.integrationsUnauthenticated", {
+        defaultValue: "Workspace sign-in required",
+      }),
+      description: t("workspaceConsole.integrationsUnauthenticatedHint", {
+        defaultValue:
+          "Sign in on the Identity tab, then try the registration again.",
+      }),
+    };
+  }
+  return {
+    title: t("workspaceConsole.integrationsError", {
+      defaultValue: "Registration failed",
+    }),
+    description: t("workspaceConsole.integrationsErrorHint", {
+      defaultValue:
+        "Review broker status, workspace connectivity, and control contract compatibility before trying again.",
+    }),
+  };
+}

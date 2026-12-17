@@ -2,16 +2,10 @@
 //
 // WHY THIS EXISTS
 // ---------------
-// The Electron handlers behind read-file / read-directory / read-image-file
-// pass the caller's path straight to fs, with no confinement. That was
-// tolerable because the renderer was our own bundle inside a desktop window.
-// The kernel is different in kind: it listens on an HTTP port, so "read any
-// path I name" stops being an internal convenience and becomes a
-// file-disclosure primitive for anything that can reach the port.
-//
-// Rather than reproduce the loose behaviour, the kernel confines reads to an
-// explicit root list. That is a deliberate behavioural difference from the
-// desktop build, and it is the safer side to differ on.
+// Both Electron and the kernel confine renderer reads to explicit, canonical
+// roots. Electron's roots come from the native folder picker; the kernel's
+// come from CONSOLE_FS_ROOTS. A separate shared pure policy module applies the
+// same sensitive-path rules to both surfaces.
 //
 //   CONSOLE_FS_ROOTS  colon/semicolon-separated absolute paths
 //   default           HERMES_HOME (the mounted profile)
@@ -21,7 +15,8 @@
 // string-prefix based: `/data/hermes-evil` must not pass for `/data/hermes`.
 
 import { realpathSync } from "fs";
-import { resolve, sep, isAbsolute } from "path";
+import { isAbsolute } from "path";
+import { isInsideRendererReadRoots } from "../src/main/renderer-file-read-policy.ts";
 
 /** Split a roots list on the platform separator and both common delimiters. */
 function parseRoots(raw: string | undefined): string[] {
@@ -55,13 +50,5 @@ export function allowedFsRoots(home: string | undefined = process.env.HERMES_HOM
  * Both sides are expected to be already-real (symlinks resolved).
  */
 export function isInsideRoots(target: string, roots: string[]): boolean {
-  if (!target || roots.length === 0) return false;
-  const normalised = resolve(target);
-  for (const root of roots) {
-    const r = resolve(root);
-    if (normalised === r) return true;
-    // Segment-aware: require the separator so `/a/bc` is not "inside" `/a/b`.
-    if (normalised.startsWith(r.endsWith(sep) ? r : r + sep)) return true;
-  }
-  return false;
+  return isInsideRendererReadRoots(target, roots);
 }
