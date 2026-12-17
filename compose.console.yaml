@@ -73,7 +73,7 @@ services:
     build:
       context: ./
       dockerfile: agent-desktop/console-backend/Dockerfile
-    image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-2.10.98@sha256:cba1a1b23dec05dcada8e603230e15815608f6f2b392c3500a64e85e402de165}
+    image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-sha-158b24e@sha256:283d473934f8d93d043423a3419a783416057390e2d06677a025231a8f074c90}
     # Pull the CI-validated image by default so a deploy is a pull, not a
     # rebuild. `build` rebuilds on the host; `never` keeps a local image.
     # CI sets this to `build` so the smoke test exercises the current
