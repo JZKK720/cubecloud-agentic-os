@@ -1590,4 +1590,3 @@ Before any auth, lifecycle, or Helix broker merge:
   unauthenticated, out-of-scope, unreachable, loading, empty, and healthy
   states.
 - The UI passes keyboard, contrast, 320px, dark/light, and focused test gates.
-
