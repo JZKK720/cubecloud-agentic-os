@@ -25,11 +25,42 @@
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import { classifyWorkspaceResponse, type WorkspaceResponseClass } from "./workspace-client";
+import {
+  verifyWorkspaceControlContract,
+  WORKSPACE_CONTROL_CONTRACT_UNSUPPORTED_ERROR,
+} from "./cubecloud-agent-probe";
+import { workspaceOperationPath } from "../shared/workspace-contract.generated";
+import {
+  createWorkspaceActionId,
+  recordWorkspaceAction,
+  workspaceAuditErrorMessage,
+  type WorkspaceAuditOptions,
+} from "./workspace-audit";
 
 export type GovernanceVerdictAction = "accept" | "decline" | "cancel";
 export interface GovernanceVerdictBody {
   action: GovernanceVerdictAction;
   content?: unknown;
+}
+
+export function validateGovernanceVerdictBody(
+  value: unknown,
+): GovernanceVerdictBody {
+  const record =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  const action = record?.action;
+  if (action !== "accept" && action !== "decline" && action !== "cancel") {
+    throw new TypeError(
+      "governance verdict action must be one of: accept, decline, cancel",
+    );
+  }
+  const verdict: GovernanceVerdictBody = { action };
+  if (record && Object.prototype.hasOwnProperty.call(record, "content")) {
+    verdict.content = record.content;
+  }
+  return verdict;
 }
 
 const GOVERNANCE_TIMEOUT_MS = 10_000;
@@ -62,6 +93,8 @@ export interface GovernanceResolveResult {
   error?: string;
   /** Original network error text, when the failure was a network one. */
   cause?: string | null;
+  /** Present only when the control action could not be durably audited. */
+  auditError?: string;
 }
 
 export interface GovernanceSurfaceItem {
@@ -71,10 +104,21 @@ export interface GovernanceSurfaceItem {
   nextRun: number | null;
 }
 
+export interface GovernanceSharingSummary {
+  mode: string | null;
+  editable: boolean | null;
+  options: string[];
+  publicSharingEnabled: boolean | null;
+  publicSharingEditable: boolean | null;
+}
+
 export interface GovernanceSurfacesResult {
   scheduledTasks: GovernanceSurfaceItem[];
   /** policyName + mode rows from the policy registry. */
   policies: Array<{ name: string; mode: string | null }>;
+  /** Live sharing settings. Null when an older build returns a list only. */
+  sharing: GovernanceSharingSummary | null;
+  /** Legacy list payload, retained for compatibility with older consumers. */
   shares: unknown[];
   /** Per-surface fetch failures (older builds 404 — tolerated). */
   errors: string[];
@@ -82,6 +126,8 @@ export interface GovernanceSurfacesResult {
    *  `errors` alone, because "all three 403'd" and "the server has no policies"
    *  produce the same empty arrays. */
   success?: boolean;
+  /** True when at least one surface answered and at least one did not. */
+  partial?: boolean;
   /** Worst outcome across the three surfaces, in precedence order:
    *  unauthenticated > out_of_scope > server_error > unsupported > ok. */
   reason?: WorkspaceResponseClass;
@@ -120,6 +166,7 @@ async function fetchJson(
   status: number | null;
   body: unknown;
   error: string | null;
+  requestId: string | null;
 }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GOVERNANCE_TIMEOUT_MS);
@@ -127,7 +174,7 @@ async function fetchJson(
     const response: Response = await withTimeoutRace(
       fetch(url, {
         ...init,
-        headers: { ...(init.headers as Record<string, string> | undefined), ...(authHeaders ?? {}) },
+        headers: { ...(authHeaders ?? {}), ...(init.headers as Record<string, string> | undefined) },
         signal: controller.signal,
       }),
       GOVERNANCE_TIMEOUT_MS,
@@ -138,9 +185,21 @@ async function fetchJson(
           GOVERNANCE_TIMEOUT_MS,
         )) as unknown)
       : null;
-    return { ok: response.ok, status: response.status, body, error: null };
+    return {
+      ok: response.ok,
+      status: response.status,
+      body,
+      error: null,
+      requestId: response.headers.get("X-Request-Id"),
+    };
   } catch (err) {
-    return { ok: false, status: null, body: null, error: String(err) };
+    return {
+      ok: false,
+      status: null,
+      body: null,
+      error: String(err),
+      requestId: null,
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -195,9 +254,12 @@ export async function listPendingElicitations(
   if (!sessionId || !sessionId.trim()) {
     return { success: false, requests: [], error: "sessionId is required" };
   }
+  const path = workspaceOperationPath("sessionSnapshot", {
+    session_id: sessionId,
+  });
   try {
     const { ok, status, body } = await fetchJson(
-      `${trimTrailingSlash(baseUrl)}/v1/sessions/${encodeURIComponent(sessionId)}?include_items=true`,
+      `${trimTrailingSlash(baseUrl)}${path}?include_items=true`,
       {},
       authHeaders,
     );
@@ -205,7 +267,7 @@ export async function listPendingElicitations(
       return {
         success: false,
         requests: [],
-        error: `HTTP ${status ?? "unreachable"} from /v1/sessions/${sessionId}`,
+        error: `HTTP ${status ?? "unreachable"} from ${path}`,
       };
     }
     const pending = (body as Record<string, unknown>).pending_elicitations;
@@ -230,37 +292,134 @@ export async function resolveElicitation(
   elicitationId: string,
   verdict: { action: "accept" | "decline" | "cancel"; content?: unknown },
   authHeaders?: Record<string, string> | null,
+  auditOptions: WorkspaceAuditOptions = {},
 ): Promise<GovernanceResolveResult> {
+  const actionId = createWorkspaceActionId();
   if (!elicitationId || !elicitationId.trim()) {
-    return { success: false, queued: null, error: "elicitationId is required" };
+    return finishGovernanceAudit(
+      { success: false, queued: null, error: "elicitationId is required" },
+      actionId,
+      sessionId,
+      null,
+      auditOptions,
+    );
+  }
+  let verdictBody: GovernanceVerdictBody;
+  try {
+    verdictBody = validateGovernanceVerdictBody(verdict);
+  } catch (error) {
+    return finishGovernanceAudit(
+      {
+        success: false,
+        queued: null,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      actionId,
+      sessionId,
+      null,
+      auditOptions,
+    );
   }
   try {
+    const verification = await verifyWorkspaceControlContract(
+      baseUrl,
+      authHeaders,
+    );
+    if (!verification.allowed) {
+      return finishGovernanceAudit(
+        {
+          success: false,
+          queued: null,
+          error:
+            verification.error ?? WORKSPACE_CONTROL_CONTRACT_UNSUPPORTED_ERROR,
+          cause: null,
+        },
+        actionId,
+        sessionId,
+        null,
+        auditOptions,
+      );
+    }
+    const path = workspaceOperationPath("resolveElicitation", {
+      session_id: sessionId,
+      elicitation_id: elicitationId,
+    });
     const fetchResult = await fetchJson(
-      `${trimTrailingSlash(baseUrl)}/v1/sessions/${encodeURIComponent(sessionId)}/elicitations/${encodeURIComponent(elicitationId)}/resolve`,
+      `${trimTrailingSlash(baseUrl)}${path}`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(verdict),
+        headers: {
+          "content-type": "application/json",
+          "X-Cubecloud-Action-Id": actionId,
+        },
+        body: JSON.stringify(verdictBody),
       },
       authHeaders,
     );
     const { ok, body, error: fetchError } = fetchResult;
     if (!ok) {
-      return {
-        success: false,
-        queued: null,
-        error: describeFailure(fetchResult, "/resolve"),
-        // Preserve the original cause for the renderer's detail line.
-        cause: fetchError,
-      };
+      return finishGovernanceAudit(
+        {
+          success: false,
+          queued: null,
+          error: describeFailure(fetchResult, path),
+          // Preserve the original cause for the renderer's detail line.
+          cause: fetchError,
+        },
+        actionId,
+        sessionId,
+        fetchResult.requestId,
+        auditOptions,
+      );
     }
     const queued =
       typeof body === "object" && body !== null
         ? (body as Record<string, unknown>).queued === true
         : null;
-    return { success: true, queued };
+    return finishGovernanceAudit(
+      { success: true, queued },
+      actionId,
+      sessionId,
+      fetchResult.requestId,
+      auditOptions,
+    );
   } catch (err) {
-    return { success: false, queued: null, error: String(err) };
+    return finishGovernanceAudit(
+      { success: false, queued: null, error: String(err) },
+      actionId,
+      sessionId,
+      null,
+      auditOptions,
+    );
+  }
+}
+
+async function finishGovernanceAudit(
+  result: GovernanceResolveResult,
+  actionId: string,
+  sessionId: string,
+  requestId: string | null,
+  auditOptions: WorkspaceAuditOptions,
+): Promise<GovernanceResolveResult> {
+  try {
+    await recordWorkspaceAction(
+      {
+        actionId,
+        requestId,
+        actor: "local-operator",
+        action: "governance.resolve",
+        scope: "workspace.governance.resolve",
+        target: `session:${sessionId}`,
+        result: result.success ? "success" : "failure",
+      },
+      auditOptions,
+    );
+    return result;
+  } catch (error) {
+    return {
+      ...result,
+      auditError: workspaceAuditErrorMessage(error),
+    };
   }
 }
 
@@ -268,8 +427,11 @@ function extractArray(
   body: unknown,
   keys: string[],
 ): Array<Record<string, unknown>> {
+  if (Array.isArray(body)) {
+    return body as Array<Record<string, unknown>>;
+  }
   if (typeof body !== "object" || body === null) return [];
-  // Shape A: a top-level array ({data: [...]}, the paginated-list shape).
+  // Shape A: a top-level paginated array ({data: [...]}).
   const topData = (body as Record<string, unknown>).data;
   if (Array.isArray(topData)) {
     return topData as Array<Record<string, unknown>>;
@@ -293,6 +455,48 @@ function extractArray(
   return [];
 }
 
+function asBooleanOrNull(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}
+
+function parseSharingSummary(body: unknown): GovernanceSharingSummary | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return null;
+  }
+  let raw = body as Record<string, unknown>;
+  if (typeof raw.data === "object" && raw.data !== null && !Array.isArray(raw.data)) {
+    raw = raw.data as Record<string, unknown>;
+  }
+
+  const knownKeys = [
+    "sharing_mode",
+    "mode",
+    "editable",
+    "options",
+    "public_sharing_enabled",
+    "public_sharing",
+    "public_sharing_editable",
+  ];
+  if (raw.object !== "sharing" && !knownKeys.some((key) => key in raw)) {
+    return null;
+  }
+
+  const options = Array.isArray(raw.options)
+    ? raw.options.filter((value): value is string => typeof value === "string")
+    : [];
+  return {
+    mode:
+      asStringOrNull(raw.sharing_mode) ??
+      asStringOrNull(raw.mode),
+    editable: asBooleanOrNull(raw.editable),
+    options,
+    publicSharingEnabled:
+      asBooleanOrNull(raw.public_sharing_enabled) ??
+      asBooleanOrNull(raw.public_sharing),
+    publicSharingEditable: asBooleanOrNull(raw.public_sharing_editable),
+  };
+}
+
 /** The row-R4/row-G governance view: one stable join of scheduled tasks,
  *  the policy registry, and sharing. Older builds 404 individual
  *  surfaces — recorded in `errors`, never thrown.
@@ -311,9 +515,21 @@ export async function listGovernanceSurfaces(
   const errors: string[] = [];
 
   const [tasks, policies, sharing] = await Promise.all([
-    fetchJson(`${base}/v1/scheduled-tasks`, {}, authHeaders),
-    fetchJson(`${base}/v1/policy-registry`, {}, authHeaders),
-    fetchJson(`${base}/v1/sharing`, {}, authHeaders),
+    fetchJson(
+      `${base}${workspaceOperationPath("listScheduledTasks")}`,
+      {},
+      authHeaders,
+    ),
+    fetchJson(
+      `${base}${workspaceOperationPath("policyRegistry")}`,
+      {},
+      authHeaders,
+    ),
+    fetchJson(
+      `${base}${workspaceOperationPath("sharingStatus")}`,
+      {},
+      authHeaders,
+    ),
   ]);
 
   const scheduledTasks = extractArray(tasks.body, [
@@ -332,36 +548,30 @@ export async function listGovernanceSurfaces(
   }));
 
   const policyRows: Array<{ name: string; mode: string | null }> = [];
-  const policiesBody = policies.body;
-  if (typeof policiesBody === "object" && policiesBody !== null) {
-    const data = (policiesBody as Record<string, unknown>).data;
-    const candidates: Array<Record<string, unknown>> = [];
-    if (typeof data === "object" && data !== null) {
-      const inner = (data as Record<string, unknown>).policies;
-      if (Array.isArray(inner)) {
-        candidates.push(...(inner as Array<Record<string, unknown>>));
-      }
-    } else if (Array.isArray(policiesBody)) {
-      candidates.push(...(policiesBody as Array<Record<string, unknown>>));
-    }
-    for (const raw of candidates) {
-      const name = asStringOrNull(raw.name) ?? asStringOrNull(raw.id);
-      if (!name) continue;
-      policyRows.push({
-        name,
-        mode: asStringOrNull(raw.mode) ?? asStringOrNull(raw.state),
-      });
-    }
+  for (const raw of extractArray(policies.body, ["policies"])) {
+    const name = asStringOrNull(raw.name) ?? asStringOrNull(raw.id);
+    if (!name) continue;
+    policyRows.push({
+      name,
+      mode: asStringOrNull(raw.mode) ?? asStringOrNull(raw.state),
+    });
   }
 
+  const sharingSummary = parseSharingSummary(sharing.body);
   const shares = extractArray(sharing.body, ["shares", "sharings", "data"]);
 
   // A multi-user workspace can answer 401 (no credential) or 403 (credential
   // valid but fail-closed outside `_DELEGATED_ALLOWED_PREFIXES` — design doc
   // §10.2). Both must be LOUD. Rendering either as an empty governance view is
   // the silent failure that made the underscore-path bug survive a green suite.
-  const describe = (label: string, result: { ok: boolean; status: number | null }): string | null => {
-    if (result.ok || result.status === null) return null;
+  const describe = (
+    label: string,
+    result: { ok: boolean; status: number | null; error: string | null },
+  ): string | null => {
+    if (result.ok) return null;
+    if (result.status === null) {
+      return `${label}: ${result.error ?? "unreachable"}`;
+    }
     const kind = classifyWorkspaceResponse(result.status);
     if (kind === "unauthenticated") return `${label}: not signed in (HTTP 401)`;
     if (kind === "out_of_scope") return `${label}: outside delegated scope (HTTP 403)`;
@@ -380,7 +590,9 @@ export async function listGovernanceSurfaces(
   // Summarise across the three so the panel does not have to re-derive the
   // worst case — and so "no policies" stays distinguishable from "403".
   const all = [tasks, policies, sharing];
-  const success = all.every((r) => r.ok);
+  const successCount = all.filter((r) => r.ok).length;
+  const success = successCount === all.length;
+  const partial = successCount > 0 && successCount < all.length;
   const reasonOf = (result: { ok: boolean; status: number | null }): WorkspaceResponseClass =>
     result.ok ? "ok" : classifyWorkspaceResponse(result.status);
   const RANK: Record<WorkspaceResponseClass, number> = {
@@ -402,9 +614,11 @@ export async function listGovernanceSurfaces(
   return {
     scheduledTasks,
     policies: policyRows,
+    sharing: sharingSummary,
     shares,
     errors,
     success,
+    partial,
     reason: worst,
     status: worstStatus,
   };

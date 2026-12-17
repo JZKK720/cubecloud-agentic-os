@@ -24,7 +24,10 @@
 # Dockerfile), set CONSOLE_PULL=build in `.env`, then rerun the supported
 # operator command. CI uses this for source smoke tests.
 #
-# Browser shell: http://127.0.0.1:6770 (serves out/renderer + /shim.js).
+# Browser shell: http://127.0.0.1:6770. Anonymous loads show the operator login;
+# /sign-in bootstraps an expiring browser session without setting a cookie.
+# Retrieve the active token after startup with:
+#   docker compose -p cc -f compose.console.yaml exec -T console-backend cat /tmp/cubecloud-console/6770/operator-token
 # Direct LAN/WAN exposure is unsupported; use an authenticated TLS proxy and
 # set CONSOLE_PUBLIC_ORIGIN explicitly to the browser-facing origin.
 #
@@ -85,19 +88,28 @@ services:
       # Row-A probe target. Standalone default: the host's workspace via
       # host-gateway. Fabric-joined deployments override with service DNS.
       CUBECLOUD_AGENT_URL: ${CONSOLE_WORKSPACE_URL:-http://host.docker.internal:6767}
+      # Must match CUBECLOUD_DEVICE_CLIENT_SECRET on the attached workspace
+      # when its device-grant client gate is enabled.
+      CUBECLOUD_DEVICE_CLIENT_SECRET: ${CUBECLOUD_DEVICE_CLIENT_SECRET:-}
       # Kernel home (profiles, memories, wiki, decisions.jsonl) persists
       # in a named volume — the second brain's substance survives restarts.
       HERMES_HOME: /data/hermes
-      # Optional fixed token. Without it the kernel generates a random
-      # per-boot token and delivers it to the browser shell as a SameSite
-      # cookie — fine for the SPA, but an EXTERNAL client (an AG-UI consumer,
-      # a smoke script) has no way to learn it. Set CONSOLE_KERNEL_TOKEN to
-      # drive the HTTP surface from outside the browser; leave it unset for
-      # the normal cookie-only path.
+      # Optional fixed bootstrap token for trusted automation. Without one,
+      # the kernel generates a random per-boot token. The active value is stored in the container's
+      # private /tmp/cubecloud-console/6770/operator-token file (0600), never
+      # in the mounted Hermes profile or anonymous HTML. Submit it on the
+      # /sign-in or by x-console-token at the bootstrap endpoint. Data and SSE
+      # requests then use the short-lived x-console-session value.
+      # CONSOLE_KERNEL_TOKEN is deprecated and ignored by the kernel.
       # Optional hard expiry for the operator token. ISO-8601, e.g. 2026-12-19T00:00:00Z.
       # Past that instant the kernel refuses the token (401). Unset = no expiry.
-      CONSOLE_KERNEL_TOKEN: ${CONSOLE_KERNEL_TOKEN:-}
+      CONSOLE_KERNEL_BOOTSTRAP_TOKEN: ${CONSOLE_KERNEL_BOOTSTRAP_TOKEN:-}
+      CONSOLE_KERNEL_TOKEN_FILE: ${CONSOLE_KERNEL_TOKEN_FILE:-}
       CONSOLE_KERNEL_TOKEN_EXPIRES_AT: ${CONSOLE_KERNEL_TOKEN_EXPIRES_AT:-}
+      FOUNDRY_MCP_HOST: ${FOUNDRY_MCP_HOST:-0.0.0.0}
+      FOUNDRY_MCP_PORT: "6785"
+      FOUNDRY_MCP_HOST_PORT: "${FOUNDRY_MCP_HOST_PORT:-6786}"
+      FOUNDRY_MCP_ADVERTISED_HOST: ${FOUNDRY_MCP_ADVERTISED_HOST:-host.docker.internal}
       # Exact external browser origin. Default to the published loopback port;
       # override when TLS or a reverse proxy fronts the kernel.
       CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}
@@ -129,10 +141,12 @@ services:
       #   CONSOLE_HERMES_HOME=D:/users/joeyzh/github-pr/hermes-agent/data   # Windows
       #   CONSOLE_HERMES_HOME=/opt/hermes/data                              # Linux
       - ${CONSOLE_HERMES_HOME:-console-data}:/data/hermes
+    user: "${CONSOLE_UID:-1000}:${CONSOLE_GID:-1000}"
     ports:
       # Direct LAN/WAN exposure is unsupported; use an authenticated TLS proxy
       # and an explicit CONSOLE_PUBLIC_ORIGIN instead.
       - "127.0.0.1:${CONSOLE_PORT:-6770}:6770"
+      - "127.0.0.1:${FOUNDRY_MCP_HOST_PORT:-6786}:6785"
     healthcheck:
       test:
         [
