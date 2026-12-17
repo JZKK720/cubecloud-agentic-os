@@ -296,6 +296,7 @@ export function channelToName(channel: string): string {
 export async function seedGenericBridge(
   registry: ConsoleRouteRegistry,
   pushSinks: PushSinks,
+  dependencies: GenericBridgeDependencies = {},
 ): Promise<{ registered: number; skipped: number; desktopOnly: number; manual: number }> {
   const table = JSON.parse(
     readFileSync(join(moduleDir, "dispatch-table.json"), "utf8"),
@@ -357,7 +358,7 @@ export async function seedGenericBridge(
     // Checking manual first is what makes the hand-mapped SSH branch reachable.
     // Measured 2026-11-03: before this, `get-config` answered
     // `{success:true}` (the local writer's shape) instead of a value.
-    const manual = manualHandler(entry.channel, pushSinks);
+    const manual = manualHandler(entry.channel, pushSinks, dependencies);
     if (manual) {
       manualCount++;
       registry.register({ name, ipcChannel: entry.channel, handler: manual });
@@ -419,7 +420,7 @@ export async function seedGenericBridge(
       [...claimedChannels].some((c) => channelToName(c) === name) ||
       registry.list().some((r) => r.name === name);
     if (alreadyRegistered) continue;
-    const handler = manualHandler(channel, pushSinks);
+    const handler = manualHandler(channel, pushSinks, dependencies);
     if (!handler) {
       throw new Error(`explicit bridge channel ${channel} has no manual handler`);
     }
@@ -448,6 +449,7 @@ type GatewayStatusConn = ConnMode & {
 function manualHandler(
   channel: string,
   pushSinks: PushSinks,
+  dependencies: GenericBridgeDependencies,
 ): ((
   args: unknown[],
   context?: ConsoleCapabilityContext,
@@ -478,7 +480,7 @@ function manualHandler(
       };
     // ── Chat stream (the core push path) ──
     case "send-message":
-      return chatSendHandler(pushSinks);
+      return chatSendHandler(pushSinks, dependencies);
     case "abort-chat":
       return async (_args, context) => {
         const clientId = requireConsoleClientId(context);
@@ -1764,6 +1766,20 @@ function manualHandler(
 
 const chatAborts = new Map<string, () => void>();
 
+interface ChatBridgeHermes {
+  sendMessage: (...a: unknown[]) => Promise<{
+    abort: () => void;
+    promise: Promise<{ response: string; sessionId?: string }>;
+  }>;
+  isRemoteMode: () => boolean;
+  isGatewayRunning: () => boolean;
+  startGateway: (p?: string) => unknown;
+}
+
+export interface GenericBridgeDependencies {
+  loadHermes?: () => Promise<ChatBridgeHermes>;
+}
+
 function requireConsoleClientId(
   context?: ConsoleCapabilityContext,
 ): string {
@@ -1777,7 +1793,10 @@ function requireConsoleClientId(
  *  chat-chunk / chat-reasoning-chunk / chat-tool-progress / chat-usage
  *  SSE channels and resolves with the full response (the invoke return
  *  value the renderer awaits). */
-function chatSendHandler(pushSinks: PushSinks) {
+function chatSendHandler(
+  pushSinks: PushSinks,
+  dependencies: GenericBridgeDependencies,
+) {
   return async (
     args: unknown[],
     context?: ConsoleCapabilityContext,
@@ -1791,15 +1810,9 @@ function chatSendHandler(pushSinks: PushSinks) {
     const attachments = Array.isArray(args[4]) ? args[4] : undefined;
     const contextFolder =
       typeof args[5] === "string" ? args[5] : undefined;
-    const hermes = (await importMain("./hermes")) as {
-      sendMessage: (...a: unknown[]) => Promise<{
-        abort: () => void;
-        promise: Promise<{ response: string; sessionId?: string }>;
-      }>;
-      isRemoteMode: () => boolean;
-      isGatewayRunning: () => boolean;
-      startGateway: (p?: string) => unknown;
-    };
+    const hermes = dependencies.loadHermes
+      ? await dependencies.loadHermes()
+      : ((await importMain("./hermes")) as unknown as ChatBridgeHermes);
     if (!hermes.isRemoteMode() && !hermes.isGatewayRunning()) {
       hermes.startGateway(profile);
     }

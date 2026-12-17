@@ -48,13 +48,6 @@ const chatMock = vi.hoisted(() => {
   };
 });
 
-vi.mock("../src/main/hermes.ts", () => ({
-  sendMessage: chatMock.sendMessage,
-  isRemoteMode: () => true,
-  isGatewayRunning: () => true,
-  startGateway: vi.fn(),
-}));
-
 const CLIENT_A = "client-a";
 const CLIENT_B = "client-b";
 
@@ -317,14 +310,21 @@ describe("console client integrity", () => {
         ]),
       );
     }
-    await seedGenericBridge(registry, pushSinks);
+    await seedGenericBridge(registry, pushSinks, {
+      loadHermes: async () => ({
+        sendMessage: chatMock.sendMessage,
+        isRemoteMode: () => true,
+        isGatewayRunning: () => true,
+        startGateway: vi.fn(),
+      }),
+    });
 
     const send = registry.get("sendMessage")!;
     const abort = registry.get("abortChat")!;
     const turnA = send.handler(["from a"], { clientId: CLIENT_A });
     const turnB = send.handler(["from b"], { clientId: CLIENT_B });
     await vi.waitFor(() => expect(chatMock.calls).toHaveLength(2), {
-      timeout: 5_000,
+      timeout: 1_000,
     });
 
     const callbacks = chatMock.calls[0]!.callbacks;
