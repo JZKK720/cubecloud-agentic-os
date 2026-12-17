@@ -1,9 +1,12 @@
+// @vitest-environment node
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
+import { WORKSPACE_CONSOLE_SCOPES } from "../src/shared/workspace-scopes";
 
 /**
  * Slice 6 item 5 — per-user isolation (design doc §10.3).
@@ -117,6 +120,7 @@ beforeAll(async () => {
         verification_uri_complete: `${base}/oauth/device?user_code=CODE-${id.toUpperCase()}`,
         expires_in: 600,
         interval: 1,
+        scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
       });
     }
 
@@ -137,6 +141,7 @@ beforeAll(async () => {
           refresh_token: grant.refreshToken,
           token_type: "Bearer",
           expires_in: 3600,
+          scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
         });
       }
 
@@ -163,6 +168,7 @@ beforeAll(async () => {
           refresh_token: rotated,
           token_type: "Bearer",
           expires_in: 3600,
+          scope: WORKSPACE_CONSOLE_SCOPES.join(" "),
         });
       }
 
@@ -172,11 +178,15 @@ beforeAll(async () => {
     if (path === "/oauth/revoke" && req.method === "POST") {
       const form = new URLSearchParams(body);
       const presented = form.get("refresh_token") ?? "";
-      const grant = [...grants.values()].find(
+      const refreshGrant = [...grants.values()].find(
         (g) => g.refreshToken === presented || g.previousRefresh === presented,
       );
+      const auth = req.headers["authorization"];
+      const grant =
+        refreshGrant ??
+        grantFor(Array.isArray(auth) ? auth[0] : auth);
       if (grant) grant.revoked = true;
-      return json(res, 200, { revoked: true });
+      return json(res, 200, { revoked: true, matched: grant != null });
     }
 
     // ── Authenticated surfaces ──────────────────────────────────────
@@ -239,6 +249,7 @@ async function signInAs(email: string): Promise<void> {
     deviceCode: auth.deviceCode!,
     interval: 0,
     expiresIn: 30,
+    expectedScopes: auth.scopes,
     sleep: async () => {},
   });
   expect(polled.success).toBe(true);

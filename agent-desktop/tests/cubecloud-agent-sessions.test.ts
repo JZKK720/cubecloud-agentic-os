@@ -185,11 +185,32 @@ describe("cubecloud-agent sessions (read-only inventory, P3/R1)", () => {
         jsonResponse({
           object: "list",
           data: [
-            { id: "ag_abc123", object: "agent", name: "my-agent" },
-            { id: "ag_def456", object: "agent", name: "other-agent" },
+            {
+              id: "ag_abc123",
+              object: "agent",
+              name: "my-agent",
+              mcp_servers_editable: false,
+            },
+            {
+              id: "ag_def456",
+              object: "agent",
+              name: "other-agent",
+              mcp_servers_editable: true,
+            },
+            {
+              id: "ag_invalid",
+              object: "agent",
+              name: "invalid-agent",
+              mcp_servers_editable: "false",
+            },
+            {
+              id: "ag_unknown",
+              object: "agent",
+              name: "unknown-agent",
+            },
           ],
           first_id: "ag_abc123",
-          last_id: "ag_def456",
+          last_id: "ag_unknown",
           has_more: false,
         }),
       );
@@ -198,8 +219,14 @@ describe("cubecloud-agent sessions (read-only inventory, P3/R1)", () => {
       );
       const result = await listWorkspaceAgents("http://127.0.0.1:6767");
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(2);
+      expect(result.data).toHaveLength(4);
       expect(result.data[0]!.name).toBe("my-agent");
+      expect(result.data.map((agent) => agent.mcpServersEditable)).toEqual([
+        false,
+        true,
+        null,
+        null,
+      ]);
     });
   });
 

@@ -1,5 +1,5 @@
-// Workspace-probe timing contract — the ONE place the probe's inner network
-// budget and the renderer's outer wait budget are defined together.
+// Workspace-probe timing contract — the ONE place the probe's per-request
+// bound and the renderer's outer wait budget are defined together.
 //
 // Why this file exists: the two were previously independent and had drifted
 // into an impossible combination. The renderer wrapped the probe in a
@@ -15,30 +15,37 @@
 // even though it was healthy and answering. The probe's own result shape
 // (reachable + error) was never seen.
 //
-// Invariant: OUTER >= INNER + PROBE_EXTRA_HEADROOM_MS, so the probe always
-// reports before the renderer gives up. Pinned by a test.
+// Invariant: each request is independently bounded; the probe can spend one
+// request budget on /health and then another on the concurrent optional
+// probes. Callers wait beyond both phases so a successful late /health result
+// can never be replaced by an aggregate-deadline transport failure.
 
 /** Timeout for each individual probe request (`/health`, `/v1/info`,
  *  `/v1/stack/status`). */
 export const WORKSPACE_PROBE_REQUEST_TIMEOUT_MS = 2_000;
 
-/** Grace on top of the per-request timeout. The probe runs `/health` first
- *  and only then the two optional extras, so its worst case is one request
- *  budget plus this. Bounds a server that accepts HTTP but never answers. */
-export const WORKSPACE_PROBE_RACE_HEADROOM_MS = 1_000;
-
-/** The probe's own worst-case runtime. */
+/** The probe's worst case: health, then the optional requests in parallel. */
 export const WORKSPACE_PROBE_INNER_BUDGET_MS =
-  WORKSPACE_PROBE_REQUEST_TIMEOUT_MS + WORKSPACE_PROBE_RACE_HEADROOM_MS;
+  WORKSPACE_PROBE_REQUEST_TIMEOUT_MS * 2;
+
+/** Credential discovery is deliberately independent from the network probe.
+ *  The probe can continue unauthenticated if a caller still supplies an
+ *  asynchronous lookup, without spending its 5 s network budget waiting. */
+export const WORKSPACE_PROBE_AUTHORIZATION_TIMEOUT_MS = 250;
 
 /** How long a caller may wait before concluding the probe is wedged. Strictly
- *  greater than the probe's own budget so the probe's graceful degradation
+ *  greater than the two bounded request phases so the probe's degradation
  *  always lands first — a caller never sees a bare "timeout" instead of the
  *  probe's `{ reachable, error }` verdict. */
 export const WORKSPACE_PROBE_CLIENT_TIMEOUT_MS =
   WORKSPACE_PROBE_INNER_BUDGET_MS + 1_000;
 
+/** Whole IPC budget: a separately bounded auth lookup plus the 5 s probe. */
+export const WORKSPACE_PROBE_TOTAL_TIMEOUT_MS =
+  WORKSPACE_PROBE_AUTHORIZATION_TIMEOUT_MS +
+  WORKSPACE_PROBE_CLIENT_TIMEOUT_MS;
+
 /** A manual "connect to this URL" attempt probes a user-supplied origin that
  *  may not exist at all, so it gets a longer leash than the background scan. */
 export const WORKSPACE_MANUAL_PROBE_TIMEOUT_MS =
-  WORKSPACE_PROBE_CLIENT_TIMEOUT_MS + 2_000;
+  WORKSPACE_PROBE_TOTAL_TIMEOUT_MS + 2_000;

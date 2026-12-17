@@ -151,6 +151,86 @@ describe("resolveWorkspaceTarget — validation regimes", () => {
   });
 });
 
+describe("resolveWorkspaceActionOrigin — action target pinning", () => {
+  it("uses the SSH tunnel origin for an absent action target", async () => {
+    const target = await resolve({
+      connectionMode: () => "ssh",
+      sshTunnelUrl: () => "http://127.0.0.1:16767",
+      readSetting: () => "http://127.0.0.1:6767",
+    });
+    const { resolveWorkspaceActionOrigin } = await import(
+      "../src/main/cubecloud-agent-probe"
+    );
+
+    expect(resolveWorkspaceActionOrigin(null, target.baseUrl)).toEqual({
+      ok: true,
+      baseUrl: "http://127.0.0.1:16767",
+      source: "configured-default",
+    });
+  });
+
+  it("uses the persisted origin for an absent action target", async () => {
+    const target = await resolve({
+      readSetting: () => "http://127.0.0.1:6769",
+      envUrl: () => "http://agent-meow-server:6767",
+    });
+    const { resolveWorkspaceActionOrigin } = await import(
+      "../src/main/cubecloud-agent-probe"
+    );
+
+    expect(resolveWorkspaceActionOrigin(undefined, target.baseUrl)).toEqual({
+      ok: true,
+      baseUrl: "http://127.0.0.1:6769",
+      source: "configured-default",
+    });
+  });
+
+  it("accepts an explicit target only when it normalizes to loopback or the configured target", async () => {
+    const { resolveWorkspaceActionOrigin } = await import(
+      "../src/main/cubecloud-agent-probe"
+    );
+
+    expect(
+      resolveWorkspaceActionOrigin(
+        "http://agent-meow-server:6767/path",
+        "agent-meow-server:6767/",
+      ),
+    ).toEqual({
+      ok: true,
+      baseUrl: "http://agent-meow-server:6767",
+      source: "explicit",
+    });
+    expect(
+      resolveWorkspaceActionOrigin(
+        "http://127.0.0.1:17767/",
+        "http://agent-meow-server:6767",
+      ),
+    ).toEqual({
+      ok: true,
+      baseUrl: "http://127.0.0.1:17767",
+      source: "explicit",
+    });
+  });
+
+  it("rejects a different explicit remote target instead of falling back", async () => {
+    const { resolveWorkspaceActionOrigin } = await import(
+      "../src/main/cubecloud-agent-probe"
+    );
+
+    expect(
+      resolveWorkspaceActionOrigin(
+        "https://old-origin.example.test:6767",
+        "http://agent-meow-server:6767",
+      ),
+    ).toEqual({
+      ok: false,
+      baseUrl: "",
+      source: "explicit",
+      error: expect.stringMatching(/invalid.*workspace.*target/i),
+    });
+  });
+});
+
 describe("resolveWorkspaceTarget — persisted setting reader", () => {
   it("names the desktop.json key it reads", async () => {
     const { WORKSPACE_URL_SETTING_KEY } = await import(

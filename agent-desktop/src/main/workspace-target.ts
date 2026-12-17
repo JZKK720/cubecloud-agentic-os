@@ -28,7 +28,10 @@ import { getSshTunnelUrl } from "./ssh-tunnel";
 import {
   CUBECLOUD_AGENT_DEFAULT_URL,
   normalizeWorkspaceOrigin,
+  resolveWorkspaceActionOrigin,
 } from "./cubecloud-agent-probe";
+
+export { resolveWorkspaceActionOrigin };
 
 /** desktop.json key holding a user-entered workspace origin. Persisted
  *  separately from `remoteUrl` (which is the Hermes gateway) because the
