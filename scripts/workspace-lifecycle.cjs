@@ -759,6 +759,66 @@ function inspectComposeContainers(stdout, adoption, optionalServices = []) {
   return records;
 }
 
+/** Discover the Compose profiles behind containers that actually exist.
+ *  Mirrors the desktop's discoverActiveWorkspaceComposeProfiles so the
+ *  operator CLI does not need `--profile` when the stack is already up.
+ *  Best-effort: a build that cannot list profiles falls back to none. */
+async function discoverActiveProfiles(
+  docker,
+  project,
+  composeFiles,
+  baseInspection,
+) {
+  const baseArgs = composeArgs(project, composeFiles, "inspect");
+  const listArgs = [...baseArgs.slice(0, -3), "config", "--profiles"];
+  let available;
+  try {
+    const listed = await dockerChecked(docker, listArgs);
+    available = String(listed ?? "")
+      .split(/\r?\n/)
+      .map((profile) => profile.trim())
+      .filter((profile) => SAFE_IDENTIFIER.test(profile));
+  } catch {
+    return [];
+  }
+  if (available.length === 0) return [];
+  let services;
+  try {
+    services = new Set(
+      parseComposeRecords(
+        await dockerChecked(
+          docker,
+          composeArgs(project, composeFiles, "status"),
+        ),
+      ).map((record) => record.Service ?? record.service),
+    );
+  } catch {
+    return [];
+  }
+  const baseServices = new Set(baseInspection.services);
+  const active = [];
+  for (const profile of available) {
+    try {
+      const inspected = parseComposeConfig(
+        await dockerChecked(
+          docker,
+          composeArgs(project, composeFiles, "inspect", [profile]),
+        ),
+      );
+      if (
+        inspected.services.some(
+          (service) => !baseServices.has(service) && services.has(service),
+        )
+      ) {
+        active.push(profile);
+      }
+    } catch {
+      continue;
+    }
+  }
+  return active;
+}
+
 async function inspect(input, dependencies) {
   const parsed = normalizeParsed(input);
   const fileSystem = dependencies.fileSystem ?? defaultFileSystem();
@@ -768,7 +828,29 @@ async function inspect(input, dependencies) {
     docker,
     plan({ ...parsed, action: "inspect" }),
   );
-  return parseComposeConfig(stdout);
+  const inspection = parseComposeConfig(stdout);
+  // No --profile was passed: discover the profiles whose containers already
+  // exist, exactly as the desktop does, so the operator CLI does not need to
+  // repeat the flags the live deployment was started with.
+  if (parsed.composeProfiles.length > 0) {
+    return { ...inspection, composeProfiles: parsed.composeProfiles };
+  }
+  const active = await discoverActiveProfiles(
+    docker,
+    parsed.project,
+    parsed.composeFiles,
+    inspection,
+  );
+  if (active.length === 0) {
+    return { ...inspection, composeProfiles: [] };
+  }
+  const withProfiles = parseComposeConfig(
+    await dockerChecked(
+      docker,
+      composeArgs(parsed.project, parsed.composeFiles, "inspect", active),
+    ),
+  );
+  return { ...withProfiles, composeProfiles: active };
 }
 
 async function run(input, dependencies = {}) {
@@ -800,6 +882,7 @@ async function run(input, dependencies = {}) {
       services: inspected.services,
       images: inspected.images,
       optionalServices: inspected.optionalServices,
+      composeProfiles: inspected.composeProfiles,
     };
   }
 
@@ -812,7 +895,11 @@ async function run(input, dependencies = {}) {
       throw new Error("adoption file must not replace a compose file");
     }
     const inspected = await inspect(parsed, { fileSystem, docker });
-    const adoption = createAdoption(parsed, inspected, now);
+    const adoption = createAdoption(
+      { ...parsed, composeProfiles: inspected.composeProfiles },
+      inspected,
+      now,
+    );
     const statusOutput = await dockerChecked(
       docker,
       composeArgs(

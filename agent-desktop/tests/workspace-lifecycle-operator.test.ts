@@ -304,7 +304,7 @@ describe("workspace lifecycle operator CLI", () => {
       composeProject: PROJECT,
       serviceImages: adoption().serviceImages,
     });
-    expect(docker).toHaveBeenCalledTimes(2);
+    expect(docker).toHaveBeenCalledTimes(3);
     expect(docker).toHaveBeenNthCalledWith(1, [
       "compose",
       "-p",
@@ -319,6 +319,14 @@ describe("workspace lifecycle operator CLI", () => {
       "-p",
       PROJECT,
       ...COMPOSE_FILES.flatMap((composeFile) => ["-f", composeFile]),
+      "config",
+      "--profiles",
+    ]);
+    expect(docker).toHaveBeenNthCalledWith(3, [
+      "compose",
+      "-p",
+      PROJECT,
+      ...COMPOSE_FILES.flatMap((composeFile) => ["-f", composeFile]),
       "ps",
       "--all",
       "--format",
@@ -327,6 +335,85 @@ describe("workspace lifecycle operator CLI", () => {
     expect(writes).toHaveBeenCalledOnce();
     expect(writes.mock.calls[0][0]).toBe(ADOPTION_FILE);
     expect(JSON.parse(writes.mock.calls[0][1])).toEqual(adoption());
+  });
+
+  it("auto-discovers active Compose profiles when none are passed", async () => {
+    const voiceImage = `ghcr.io/cubecloud/voice@sha256:${"c".repeat(64)}`;
+    const docker = vi.fn(async (argv: string[]) => {
+      if (argv.at(-2) === "config" && argv.at(-1) === "--profiles") {
+        return { status: 0, stdout: "voice\nunused\n" };
+      }
+      if (argv.includes("config")) {
+        const profileIndex = argv.indexOf("--profile");
+        const profile = profileIndex >= 0 ? argv[profileIndex + 1] : null;
+        const hasVoice = profile === "voice";
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            name: PROJECT,
+            services: {
+              "cubecloud-agent": { image: IMAGES[0] },
+              hermes: { image: IMAGES[1] },
+              ...(hasVoice ? { voice: { image: voiceImage } } : {}),
+            },
+          }),
+        };
+      }
+      if (argv.includes("ps")) {
+        return {
+          status: 0,
+          stdout: JSON.stringify([
+            ...JSON.parse(composeStatus()),
+            {
+              Project: PROJECT,
+              Service: "voice",
+              Image: voiceImage,
+              State: "running",
+            },
+          ]),
+        };
+      }
+      throw new Error(`unexpected Docker argv: ${JSON.stringify(argv)}`);
+    });
+
+    const input = lifecycle.parse([
+      "adopt",
+      "--project",
+      PROJECT,
+      "--deployment-id",
+      DEPLOYMENT,
+      ...COMPOSE_FILES.flatMap((composeFile) => ["--compose", composeFile]),
+      "--adoption-file",
+      ADOPTION_FILE,
+      "--service",
+      SERVICES[0],
+      "--service",
+      SERVICES[1],
+      "--service",
+      "voice",
+      "--image",
+      IMAGES[0],
+      "--image",
+      IMAGES[1],
+      "--image",
+      voiceImage,
+      "--confirm",
+    ]);
+    const writes = vi.fn();
+    const result = await lifecycle.run(input, {
+      docker,
+      fileSystem: {
+        isFile: () => true,
+        readText: () => "",
+        writeText: writes,
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      action: "adopt",
+      composeProfiles: ["voice"],
+    });
   });
 
   it("adopts when a completed one-shot service has no container record", async () => {
