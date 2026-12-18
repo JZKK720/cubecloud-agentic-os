@@ -1,6 +1,17 @@
 import { createServer, request as httpRequest } from "node:http";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createHelixFoundryMcpHandler } from "../src/main/mcp/helix-foundry-mcp-server";
+import {
+  createHelixFoundryMcpHandler,
+  startHelixFoundryMcpServer,
+  getHelixFoundryMcpRegistration,
+  closeHelixFoundryMcpServer,
+  helixFoundryMcpRegistrationPath,
+  readHelixFoundryMcpRegistration,
+  clearHelixFoundryMcpRegistration,
+} from "../src/main/mcp/helix-foundry-mcp-server";
 
 const REGISTRATION_TOKEN = "helix-mcp-test-registration-token";
 
@@ -505,5 +516,85 @@ describe("Helix Foundry MCP handler", () => {
     const envelope = parseJson(response.body);
     expect((envelope.error as { code: number }).code).toBe(-32700);
     expectNoOperations(operations);
+  });
+});
+
+describe("Helix Foundry MCP broker registration persistence", () => {
+  let home: string;
+
+  beforeEach(async () => {
+    home = mkdtempSync(join(tmpdir(), "helix-mcp-home-"));
+    await closeHelixFoundryMcpServer();
+    clearHelixFoundryMcpRegistration(home);
+  });
+
+  afterEach(async () => {
+    await closeHelixFoundryMcpServer();
+    clearHelixFoundryMcpRegistration(home);
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("persists the registration token when the broker starts", async () => {
+    const registration = await startHelixFoundryMcpServer({
+      host: "127.0.0.1",
+      port: 0,
+      homeDir: home,
+    });
+
+    expect(readHelixFoundryMcpRegistration(home)).toEqual(registration);
+    const file = helixFoundryMcpRegistrationPath(home);
+    expect(readFileSync(file, "utf8")).toContain(registration.registrationToken);
+    if (process.platform !== "win32") {
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it("reuses the persisted token across a restart instead of rotating it", async () => {
+    const first = await startHelixFoundryMcpServer({
+      host: "127.0.0.1",
+      port: 0,
+      homeDir: home,
+    });
+    await closeHelixFoundryMcpServer();
+
+    const second = await startHelixFoundryMcpServer({
+      host: "127.0.0.1",
+      port: 0,
+      homeDir: home,
+    });
+
+    expect(second.registrationToken).toBe(first.registrationToken);
+    expect(getHelixFoundryMcpRegistration()).toEqual(second);
+    expect(readHelixFoundryMcpRegistration(home)).toEqual(second);
+  });
+
+  it("rotates the token when the persisted file is corrupt", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    mkdirSync(join(home, "desktop"), { recursive: true });
+    writeFileSync(helixFoundryMcpRegistrationPath(home), "{not json", "utf8");
+
+    const registration = await startHelixFoundryMcpServer({
+      host: "127.0.0.1",
+      port: 0,
+      homeDir: home,
+    });
+
+    expect(registration.registrationToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(readHelixFoundryMcpRegistration(home)).toEqual(registration);
+  });
+
+  it("ignores a persisted record whose token is too short", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    mkdirSync(join(home, "desktop"), { recursive: true });
+    writeFileSync(
+      helixFoundryMcpRegistrationPath(home),
+      JSON.stringify({
+        url: "http://127.0.0.1:6785/mcp",
+        registrationToken: "short",
+      }),
+      "utf8",
+    );
+
+    expect(readHelixFoundryMcpRegistration(home)).toBeNull();
   });
 });
