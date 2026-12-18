@@ -250,7 +250,7 @@ describe("deploy-console operator deployment", () => {
     const composeSource = readFileSync(compose, "utf8");
     expect(composeSource).toContain(
       "image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:" +
-        "${CONSOLE_IMAGE_TAG:-sha-c8fa099@sha256:433b145a72293da667c186ed0d80563e3607b860794ec272e2e5bee5c8fa7720}",
+        "${CONSOLE_IMAGE_TAG:-sha-335a3c4@sha256:cc2491d5b9603e60c500d1584d54682b6a46e9c222617453ef0ab8996db7907c}",
     );
     const plannedRef =
       `${buildPlan.options.env.CONSOLE_IMAGE}:` +
