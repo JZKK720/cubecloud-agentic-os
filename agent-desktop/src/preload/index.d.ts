@@ -1888,6 +1888,11 @@ interface HermesAPI {
     rawUrl: string | null,
     sessionId: string,
   ) => Promise<WorkspaceHelixMcpRegisterResult>;
+  workspaceOpenvikingMcpStatus: () => Promise<WorkspaceHelixMcpStatus>;
+  workspaceOpenvikingMcpRegister: (
+    rawUrl: string | null,
+    sessionId: string,
+  ) => Promise<WorkspaceHelixMcpRegisterResult>;
   workspaceAuditList: (limit?: number) => Promise<WorkspaceAuditListResult>;
 
   // Workspace console embed — contract row C (P2).

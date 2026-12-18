@@ -1877,6 +1877,13 @@ const hermesAPI = {
     sessionId: string,
   ): Promise<WorkspaceHelixMcpRegisterResult> =>
     ipcRenderer.invoke("workspace-helix-mcp-register", rawUrl, sessionId),
+  workspaceOpenvikingMcpStatus: (): Promise<WorkspaceHelixMcpStatus> =>
+    ipcRenderer.invoke("workspace-openviking-mcp-status"),
+  workspaceOpenvikingMcpRegister: (
+    rawUrl: string | null,
+    sessionId: string,
+  ): Promise<WorkspaceHelixMcpRegisterResult> =>
+    ipcRenderer.invoke("workspace-openviking-mcp-register", rawUrl, sessionId),
   workspaceAuditList: (limit = 100): Promise<WorkspaceAuditListResult> =>
     ipcRenderer.invoke("workspace-audit-list", limit),
 

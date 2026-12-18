@@ -12,6 +12,13 @@ const READ_ONLY_TOOL_NAMES = [
   "foundry_list_connector_kinds",
 ] as const;
 
+const OPENVIKING_READ_ONLY_TOOL_NAMES = [
+  "openviking_search",
+  "openviking_list",
+  "openviking_read",
+  "openviking_health",
+] as const;
+
 const DEFAULT_PROMOTE_HARNESS = "claude-sdk";
 const PROMOTE_HARNESSES = ["claude-sdk", "codex", "cursor", "pi"] as const;
 const DEFAULT_PROMOTE_PROMPT =
@@ -78,6 +85,11 @@ export default function IntegrationsPanel({
     agentId: string | null;
     error: string | null;
   } | null>(null);
+  const [ovStatus, setOvStatus] = useState<HelixMcpStatus | null>(null);
+  const [ovLoadingStatus, setOvLoadingStatus] = useState(true);
+  const [ovStatusFailed, setOvStatusFailed] = useState(false);
+  const [ovRegistering, setOvRegistering] = useState(false);
+  const [ovResult, setOvResult] = useState<HelixMcpRegisterResult | null>(null);
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const restoreReviewFocus = useRef(false);
@@ -149,6 +161,79 @@ export default function IntegrationsPanel({
     setResult(null);
     setRequestFailed(false);
   }, [baseUrl, targetSessionId, sessionMcpEditable]);
+
+  useEffect(() => {
+    let active = true;
+    setOvLoadingStatus(true);
+    setOvStatusFailed(false);
+    setOvStatus(null);
+    setOvResult(null);
+    const statusApi = window.hermesAPI.workspaceOpenvikingMcpStatus;
+    if (typeof statusApi !== "function") {
+      setOvStatusFailed(true);
+      setOvLoadingStatus(false);
+      return () => {
+        active = false;
+      };
+    }
+    void Promise.resolve(statusApi())
+      .then((nextStatus) => {
+        if (!active) return;
+        setOvStatus(nextStatus);
+        setOvLoadingStatus(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setOvStatusFailed(true);
+        setOvLoadingStatus(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [baseUrl, targetSessionId, sessionMcpEditable]);
+
+  async function registerOpenViking(): Promise<void> {
+    if (
+      !baseUrl ||
+      !targetSessionId ||
+      ovStatus?.available !== true ||
+      sessionMcpEditable === false ||
+      ovRegistering
+    ) {
+      return;
+    }
+    setOvRegistering(true);
+    setOvResult(null);
+    try {
+      const registerApi = window.hermesAPI.workspaceOpenvikingMcpRegister;
+      if (typeof registerApi !== "function") {
+        setOvResult({
+          ok: false,
+          registered: false,
+          updated: false,
+          alreadyPresent: false,
+          status: null,
+          reason: "server_error",
+          error: "OpenViking MCP registration is not available in this build",
+        });
+        return;
+      }
+      const nextResult = await registerApi(baseUrl, targetSessionId);
+      setOvResult(nextResult);
+    } catch {
+      setOvResult({
+        ok: false,
+        registered: false,
+        updated: false,
+        alreadyPresent: false,
+        status: null,
+        reason: "server_error",
+        error: "OpenViking MCP registration request failed",
+      });
+    } finally {
+      setOvRegistering(false);
+    }
+  }
 
   useEffect(() => {
     authorizationAttempt.current += 1;
@@ -466,6 +551,7 @@ export default function IntegrationsPanel({
   }
 
   return (
+    <>
     <section
       className="workspace-integrations"
       data-integration-state={state}
@@ -835,6 +921,127 @@ export default function IntegrationsPanel({
         </div>
       )}
     </section>
+    <section
+      className="workspace-integrations workspace-openviking-mcp"
+      aria-labelledby="workspace-openviking-mcp-title"
+      aria-busy={ovLoadingStatus || ovRegistering}
+    >
+      <header className="workspace-integrations-header">
+        <div>
+          <h2 id="workspace-openviking-mcp-title">
+            {t("workspaceConsole.openvikingMcpTitle", {
+              defaultValue: "OpenViking context database integration",
+            })}
+          </h2>
+          <p className="workspace-console-muted">
+            {t("workspaceConsole.openvikingMcpHint", {
+              defaultValue:
+                "Expose four read-only OpenViking tools to one workspace session. The API key stays in the desktop config.",
+            })}
+          </p>
+        </div>
+      </header>
+
+      <div
+        className="workspace-integrations-state"
+        role="group"
+        aria-live="polite"
+      >
+        <h3>
+          {ovLoadingStatus
+            ? t("workspaceConsole.openvikingMcpChecking", {
+                defaultValue: "Checking OpenViking broker",
+              })
+            : ovStatusFailed || !ovStatus
+              ? t("workspaceConsole.openvikingMcpStatusFailed", {
+                  defaultValue: "OpenViking broker status unavailable",
+                })
+              : !ovStatus.available
+                ? t("workspaceConsole.openvikingMcpUnavailable", {
+                    defaultValue: "OpenViking broker unavailable",
+                  })
+                : t("workspaceConsole.openvikingMcpReady", {
+                    defaultValue: "OpenViking broker ready",
+                  })}
+        </h3>
+        {ovStatus?.url && (
+          <p className="workspace-console-muted">
+            <code>{ovStatus.url}</code>
+          </p>
+        )}
+        {ovStatus?.available && (
+          <ul
+            className="workspace-integrations-tools"
+            aria-label={t("workspaceConsole.openvikingMcpToolsLabel", {
+              defaultValue: "Read-only OpenViking tools",
+            })}
+          >
+            {OPENVIKING_READ_ONLY_TOOL_NAMES.map((toolName) => (
+              <li key={toolName}>
+                <code>{toolName}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {ovResult && (
+        <p
+          className="workspace-integrations-error-detail"
+          role={ovResult.ok ? "status" : "alert"}
+        >
+          {ovResult.ok
+            ? t("workspaceConsole.openvikingMcpRegistered", {
+                defaultValue: "OpenViking MCP registered on the selected session.",
+              })
+            : (ovResult.error ??
+              t("workspaceConsole.openvikingMcpRegisterFailed", {
+                defaultValue: "OpenViking MCP registration failed.",
+              }))}
+        </p>
+      )}
+
+      {ovResult?.ok && ovResult.auditError && (
+        <p className="workspace-console-warning" role="status">
+          {t("workspaceConsole.appliedNotAudited", {
+            defaultValue:
+              "This action was applied but not audited. The audit record could not be saved.",
+          })}
+        </p>
+      )}
+
+      <div className="workspace-integrations-actions">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={
+            !baseUrl ||
+            !targetSessionId ||
+            ovStatus?.available !== true ||
+            sessionMcpEditable === false ||
+            ovRegistering
+          }
+          onClick={() => void registerOpenViking()}
+        >
+          {ovRegistering
+            ? t("workspaceConsole.openvikingMcpRegistering", {
+                defaultValue: "Registering OpenViking MCP…",
+              })
+            : t("workspaceConsole.openvikingMcpRegister", {
+                defaultValue: "Register OpenViking MCP",
+              })}
+        </button>
+      </div>
+      {sessionMcpEditable === false && (
+        <p className="workspace-integrations-error-detail">
+          {t("workspaceConsole.openvikingMcpReadOnly", {
+            defaultValue:
+              "The selected session is bound to a built-in read-only agent. Create an editable agent above first.",
+          })}
+        </p>
+      )}
+    </section>
+    </>
   );
 }
 

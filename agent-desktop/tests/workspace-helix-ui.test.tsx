@@ -140,6 +140,19 @@ function installHelixApi(
       workspaceHelixMcpStatus: statusMock,
       workspaceHelixMcpRegister: registration,
       agentBundlePromote: promotion,
+      workspaceOpenvikingMcpStatus: vi.fn().mockResolvedValue({
+        available: true,
+        url: "http://127.0.0.1:6787/mcp",
+        toolNames: [
+          "openviking_search",
+          "openviking_list",
+          "openviking_read",
+          "openviking_health",
+        ],
+      }),
+      workspaceOpenvikingMcpRegister: vi.fn().mockResolvedValue(
+        registerResult(),
+      ),
     },
   });
   return { status: statusMock, register: registration, promote: promotion };
@@ -804,6 +817,62 @@ describe("workspace Helix integration UI", () => {
     await waitFor(() => expect(openExternal).toHaveBeenCalled());
     await waitFor(() => expect(poll).toHaveBeenCalled());
     expect(promote).not.toHaveBeenCalled();
+  });
+
+  it("registers the read-only OpenViking MCP broker on the selected session", async () => {
+    const { register } = installHelixApi();
+    const openvikingRegister = vi.fn().mockResolvedValue(registerResult());
+    Object.assign(window.hermesAPI, {
+      workspaceOpenvikingMcpRegister: openvikingRegister,
+    });
+    const { container } = render(
+      <IntegrationsPanel
+        baseUrl={BASE_URL}
+        sessionId={SESSION_ID}
+        sessionMcpEditable
+      />,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Register OpenViking MCP" }),
+      ).toBeEnabled(),
+    );
+    expect(screen.getByText("OpenViking broker ready")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Register OpenViking MCP" }),
+    );
+    await waitFor(() =>
+      expect(openvikingRegister).toHaveBeenCalledWith(BASE_URL, SESSION_ID),
+    );
+    expect(register).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        "OpenViking MCP registered on the selected session.",
+      ),
+    ).toBeTruthy();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("disables OpenViking registration for a read-only built-in session", async () => {
+    installHelixApi();
+    render(
+      <IntegrationsPanel
+        baseUrl={BASE_URL}
+        sessionId={SESSION_ID}
+        sessionMcpEditable={false}
+      />,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Register OpenViking MCP" }),
+      ).toBeDisabled(),
+    );
+    expect(
+      screen.getByText(
+        "The selected session is bound to a built-in read-only agent. Create an editable agent above first.",
+      ),
+    ).toBeTruthy();
   });
 
   it("keeps unknown eligibility ready behind explicit confirmation", async () => {

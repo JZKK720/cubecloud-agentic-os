@@ -180,7 +180,9 @@ import {
 } from "./cubecloud-agent-sessions";
 import {
   getWorkspaceHelixMcpStatus,
+  getWorkspaceOpenVikingMcpStatus,
   registerHelixMcp,
+  registerOpenVikingMcp,
 } from "./workspace-helix-mcp";
 import { workspaceAuditList } from "./workspace-audit";
 import {
@@ -3391,6 +3393,25 @@ function setupIPC(): void {
       if (!target.ok) throw new TypeError(target.error);
       const base = target.baseUrl;
       return registerHelixMcp(
+        base,
+        typeof sessionId === "string" ? sessionId : "",
+        await authorizationHeader(base),
+      );
+    },
+  );
+  ipcMain.handle("workspace-openviking-mcp-status", () =>
+    getWorkspaceOpenVikingMcpStatus(),
+  );
+  ipcMain.handle(
+    "workspace-openviking-mcp-register",
+    async (_event, rawUrl: string | null, sessionId: string) => {
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      return registerOpenVikingMcp(
         base,
         typeof sessionId === "string" ? sessionId : "",
         await authorizationHeader(base),

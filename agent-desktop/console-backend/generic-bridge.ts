@@ -896,6 +896,33 @@ function manualHandler(
           await authorizationHeader(target),
         );
       };
+    case "workspace-openviking-mcp-status":
+      return async () => {
+        const mod = await importMain("./workspace-helix-mcp");
+        return (
+          mod.getWorkspaceOpenVikingMcpStatus as () => unknown
+        )();
+      };
+    case "workspace-openviking-mcp-register":
+      return async (args: unknown[]) => {
+        const target = actionOrigin(args[0]);
+        const client = await importMain("./workspace-client");
+        const authorizationHeader = client.authorizationHeader as (
+          baseUrl: string,
+        ) => Promise<Record<string, string> | null>;
+        const mod = await importMain("./workspace-helix-mcp");
+        return (
+          mod.registerOpenVikingMcp as (
+            baseUrl: string,
+            sessionId: string,
+            authHeaders?: Record<string, string> | null,
+          ) => Promise<unknown>
+        )(
+          target,
+          typeof args[1] === "string" ? args[1] : "",
+          await authorizationHeader(target),
+        );
+      };
     case "workspace-governance-surfaces":
     case "workspace-governance-elicitations":
     case "workspace-governance-resolve":

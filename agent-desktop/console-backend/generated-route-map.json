@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-18T08:20:09.893Z",
+  "generatedAt": "2026-12-18T08:47:29.420Z",
   "totals": {
-    "methods": 342,
-    "withChannel": 341,
+    "methods": 344,
+    "withChannel": 343,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1055,6 +1055,16 @@
     {
       "name": "workspaceHelixMcpRegister",
       "channel": "workspace-helix-mcp-register",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceOpenvikingMcpStatus",
+      "channel": "workspace-openviking-mcp-status",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceOpenvikingMcpRegister",
+      "channel": "workspace-openviking-mcp-register",
       "kind": "invoke"
     },
     {

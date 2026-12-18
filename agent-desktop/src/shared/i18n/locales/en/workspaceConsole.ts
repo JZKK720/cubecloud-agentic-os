@@ -96,6 +96,20 @@ export default {
     "Editable agent created — session {{sessionId}}. Choose it in Sessions and agents, then register Helix Foundry.",
   integrationsPromoteUnsupported:
     "This workspace does not offer delegated bundle-promotion authorization.",
+  openvikingMcpTitle: "OpenViking context database integration",
+  openvikingMcpHint:
+    "Expose four read-only OpenViking tools to one workspace session. The API key stays in the desktop config.",
+  openvikingMcpChecking: "Checking OpenViking broker",
+  openvikingMcpStatusFailed: "OpenViking broker status unavailable",
+  openvikingMcpUnavailable: "OpenViking broker unavailable",
+  openvikingMcpReady: "OpenViking broker ready",
+  openvikingMcpRegistered: "OpenViking MCP registered on the selected session.",
+  openvikingMcpRegisterFailed: "OpenViking MCP registration failed.",
+  openvikingMcpRegistering: "Registering OpenViking MCP…",
+  openvikingMcpRegister: "Register OpenViking MCP",
+  openvikingMcpReadOnly:
+    "The selected session is bound to a built-in read-only agent. Create an editable agent above first.",
+  openvikingMcpToolsLabel: "Read-only OpenViking tools",
   integrationsReadOnlyTools: "Read-only tools",
   integrationsTokenHint:
     "The broker token remains in the desktop and is never shown or entered here.",

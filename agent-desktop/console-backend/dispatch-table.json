@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-18T08:20:09.822Z",
+  "generatedAt": "2026-12-18T08:47:29.302Z",
   "totals": {
-    "handlers": 327,
-    "delegate": 220,
+    "handlers": 329,
+    "delegate": 221,
     "desktopOnly": 11,
-    "manual": 96
+    "manual": 97
   },
   "entries": [
     {
@@ -1623,6 +1623,23 @@
         "resolveWorkspaceActionOrigin",
         "resolveWorkspaceTarget",
         "registerHelixMcp",
+        "authorizationHeader"
+      ]
+    },
+    {
+      "channel": "workspace-openviking-mcp-status",
+      "kind": "delegate",
+      "fn": "getWorkspaceOpenVikingMcpStatus",
+      "module": "./workspace-helix-mcp",
+      "sshDegrade": false
+    },
+    {
+      "channel": "workspace-openviking-mcp-register",
+      "kind": "manual",
+      "calledFns": [
+        "resolveWorkspaceActionOrigin",
+        "resolveWorkspaceTarget",
+        "registerOpenVikingMcp",
         "authorizationHeader"
       ]
     },

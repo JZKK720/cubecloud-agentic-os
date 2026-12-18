@@ -84,6 +84,20 @@ export default {
     "可编辑智能体已创建 — 会话 {{sessionId}}。请在「会话与智能体」中选择它，然后注册 Helix Foundry。",
   integrationsPromoteUnsupported:
     "此工作区不提供委托式 bundle 提升授权。",
+  openvikingMcpTitle: "OpenViking 上下文数据库集成",
+  openvikingMcpHint:
+    "为单个工作区会话暴露四个只读 OpenViking 工具；API 密钥仅保存在桌面端配置中。",
+  openvikingMcpChecking: "正在检查 OpenViking 代理",
+  openvikingMcpStatusFailed: "无法获取 OpenViking 代理状态",
+  openvikingMcpUnavailable: "OpenViking 代理不可用",
+  openvikingMcpReady: "OpenViking 代理已就绪",
+  openvikingMcpRegistered: "已在所选会话注册 OpenViking MCP。",
+  openvikingMcpRegisterFailed: "OpenViking MCP 注册失败。",
+  openvikingMcpRegistering: "正在注册 OpenViking MCP…",
+  openvikingMcpRegister: "注册 OpenViking MCP",
+  openvikingMcpReadOnly:
+    "所选会话绑定了内置只读智能体，请先在上方创建可编辑智能体。",
+  openvikingMcpToolsLabel: "只读 OpenViking 工具",
   integrationsReadOnlyTools: "只读工具",
   integrationsTokenHint: "代理令牌保存在桌面端，不会在此处显示或输入。",
   integrationsMcpRequired: "需要 MCP 访问权限",

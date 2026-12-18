@@ -17,9 +17,12 @@ import {
 } from "../src/main/workspace-client.ts";
 import { resolveWorkspaceTarget } from "../src/main/workspace-target.ts";
 import { startHelixFoundryMcpServer } from "../src/main/mcp/helix-foundry-mcp-server.ts";
+import { startOpenVikingMcpServer } from "../src/main/mcp/openviking-mcp-server.ts";
 import {
   getWorkspaceHelixMcpStatus,
+  getWorkspaceOpenVikingMcpStatus,
   registerHelixMcp,
+  registerOpenVikingMcp,
 } from "../src/main/workspace-helix-mcp.ts";
 import { workspaceAuditList } from "../src/main/workspace-audit.ts";
 import {
@@ -149,6 +152,48 @@ async function main(): Promise<void> {
   console.log(
     `helix Foundry MCP broker listening on ${foundryMcpHost}:${foundryMcpPort}`,
   );
+
+  // Read-only OpenViking MCP broker — second loopback broker on the console
+  // kernel. Same shape as the Helix broker: it reads the OpenViking user API
+  // key from the desktop config and proxies the four allowlisted read-only
+  // tools to the configured `/mcp` endpoint. Enabled by default on 6787;
+  // set OPENVIKING_MCP_PORT=0 to disable a lane that has no OpenViking.
+  const openVikingMcpPortRaw = process.env.OPENVIKING_MCP_PORT?.trim();
+  const openVikingMcpPort = Number(openVikingMcpPortRaw || 6787);
+  if (
+    !Number.isInteger(openVikingMcpPort) ||
+    openVikingMcpPort < 0 ||
+    openVikingMcpPort > 65_535
+  ) {
+    throw new Error(`invalid OPENVIKING_MCP_PORT: ${process.env.OPENVIKING_MCP_PORT}`);
+  }
+  const openVikingMcpHostPort = Number(
+    process.env.OPENVIKING_MCP_HOST_PORT?.trim() || openVikingMcpPort,
+  );
+  if (
+    !Number.isInteger(openVikingMcpHostPort) ||
+    openVikingMcpHostPort < 1 ||
+    openVikingMcpHostPort > 65_535
+  ) {
+    throw new Error(
+      `invalid OPENVIKING_MCP_HOST_PORT: ${process.env.OPENVIKING_MCP_HOST_PORT}`,
+    );
+  }
+  const openVikingMcpHost =
+    process.env.OPENVIKING_MCP_HOST?.trim() || "0.0.0.0";
+  if (openVikingMcpPort !== 0) {
+    await startOpenVikingMcpServer({
+      host: openVikingMcpHost,
+      port: openVikingMcpPort,
+      advertisedHost:
+        process.env.OPENVIKING_MCP_ADVERTISED_HOST?.trim() ||
+        "host.docker.internal",
+      advertisedPort: openVikingMcpHostPort,
+    });
+    console.log(
+      `OpenViking MCP broker listening on ${openVikingMcpHost}:${openVikingMcpPort}`,
+    );
+  }
 
   // Row A (probe) — mirrors ipcMain.handle("workspace-probe"/"-url")
   registry.register({
@@ -300,6 +345,23 @@ async function main(): Promise<void> {
     ipcChannel: "workspace-audit-list",
     handler: async ([limit]) =>
       workspaceAuditList(limit as number | undefined),
+  });
+  registry.register({
+    name: "workspaceOpenvikingMcpStatus",
+    ipcChannel: "workspace-openviking-mcp-status",
+    handler: async () => getWorkspaceOpenVikingMcpStatus(),
+  });
+  registry.register({
+    name: "workspaceOpenvikingMcpRegister",
+    ipcChannel: "workspace-openviking-mcp-register",
+    handler: async ([base, sessionId]) => {
+      const target = actionOrigin(base);
+      return registerOpenVikingMcp(
+        target,
+        typeof sessionId === "string" ? sessionId : "",
+        await authorizationHeader(target),
+      );
+    },
   });
 
   // C1 (kernel home resolution): homer.ts is now the Electron-free

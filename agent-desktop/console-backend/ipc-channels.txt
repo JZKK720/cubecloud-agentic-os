@@ -308,6 +308,8 @@ workspace-lifecycle-restart
 workspace-lifecycle-start
 workspace-lifecycle-status
 workspace-lifecycle-stop
+workspace-openviking-mcp-register
+workspace-openviking-mcp-status
 workspace-probe
 workspace-probe-url
 workspace-provision-env
