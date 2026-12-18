@@ -329,6 +329,117 @@ describe("workspace lifecycle operator CLI", () => {
     expect(JSON.parse(writes.mock.calls[0][1])).toEqual(adoption());
   });
 
+  it("adopts when a completed one-shot service has no container record", async () => {
+    const oneShot = "qwen3-asr-download";
+    const oneShotImage = IMAGES[0];
+    const docker = vi.fn(async (argv: string[]) => ({
+      status: 0,
+      stdout: argv.includes("ps")
+        ? composeStatus()
+        : JSON.stringify({
+            name: PROJECT,
+            services: {
+              "cubecloud-agent": {
+                image: IMAGES[0],
+                depends_on: {
+                  [oneShot]: {
+                    condition: "service_completed_successfully",
+                    required: false,
+                  },
+                },
+              },
+              hermes: { image: IMAGES[1] },
+              [oneShot]: { image: oneShotImage, restart: "no" },
+            },
+          }),
+    }));
+    const writes = vi.fn();
+    const input = lifecycle.parse([
+      "adopt",
+      "--project",
+      PROJECT,
+      "--deployment-id",
+      DEPLOYMENT,
+      ...COMPOSE_FILES.flatMap((composeFile) => ["--compose", composeFile]),
+      "--adoption-file",
+      ADOPTION_FILE,
+      "--service",
+      SERVICES[0],
+      "--service",
+      SERVICES[1],
+      "--service",
+      oneShot,
+      "--image",
+      IMAGES[0],
+      "--image",
+      IMAGES[1],
+      "--image",
+      oneShotImage,
+      "--confirm",
+    ]);
+
+    const result = await lifecycle.run(input, {
+      docker,
+      fileSystem: {
+        isFile: () => true,
+        readText: () => "",
+        writeText: writes,
+      },
+      now: () => adoption().adoptedAt as string,
+    });
+
+    expect(result).toMatchObject({ ok: true, action: "adopt" });
+    expect(writes).toHaveBeenCalledOnce();
+  });
+
+  it("still rejects a missing required service that is not one-shot", async () => {
+    const docker = vi.fn(async (argv: string[]) => ({
+      status: 0,
+      stdout: argv.includes("ps")
+        ? JSON.stringify([
+            {
+              Project: PROJECT,
+              Service: SERVICES[0],
+              Image: IMAGES[0],
+              State: "running",
+            },
+          ])
+        : composeConfig(),
+    }));
+    const writes = vi.fn();
+    const input = lifecycle.parse([
+      "adopt",
+      "--project",
+      PROJECT,
+      "--deployment-id",
+      DEPLOYMENT,
+      ...COMPOSE_FILES.flatMap((composeFile) => ["--compose", composeFile]),
+      "--adoption-file",
+      ADOPTION_FILE,
+      "--service",
+      SERVICES[0],
+      "--service",
+      SERVICES[1],
+      "--image",
+      IMAGES[0],
+      "--image",
+      IMAGES[1],
+      "--confirm",
+    ]);
+
+    await expect(
+      lifecycle.run(input, {
+        docker,
+        fileSystem: {
+          isFile: () => true,
+          readText: () => "",
+          writeText: writes,
+        },
+      }),
+    ).rejects.toThrow(/expected services mismatch/i);
+    expect(writes).not.toHaveBeenCalled();
+  });
+
   it("persists nonempty profiles after adoption container verification", async () => {
     const voiceService = "voice";
     const voiceImage = `ghcr.io/cubecloud/voice@sha256:${"c".repeat(64)}`;

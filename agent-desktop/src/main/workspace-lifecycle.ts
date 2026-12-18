@@ -82,6 +82,7 @@ export interface WorkspaceComposeInspection {
   serviceImages: Record<string, string>;
   services: string[];
   images: string[];
+  optionalServices: string[];
 }
 
 export interface WorkspaceAdoptionCandidate {
@@ -529,10 +530,23 @@ function assertWorkspaceComposeInspection(
     !equalOrderedArrays(
       inspection.images,
       derivedExpectedImages(inspection.serviceImages),
+    ) ||
+    !isOptionalServiceArray(inspection.optionalServices) ||
+    !inspection.optionalServices.every((service) =>
+      Object.hasOwn(inspection.serviceImages, service),
     )
   ) {
     throw new Error("invalid Docker Compose config inspection");
   }
+}
+
+function isOptionalServiceArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item) => isSafeIdentifier(item)) &&
+    new Set(value).size === value.length &&
+    equalOrderedArrays(value, [...value].sort())
+  );
 }
 
 function assertManifestMatchesAdoption(
@@ -853,11 +867,16 @@ export function parseWorkspaceComposeConfig(
   const serviceImages = Object.fromEntries(
     services.map((service, index) => [service, images[index]]),
   );
+  const optionalServices = services.filter((service) => {
+    const descriptor = serviceMap[service];
+    return isRecord(descriptor) && descriptor.restart === "no";
+  });
   return {
     project: parsed.name,
     serviceImages,
     services,
     images: [...images].sort(),
+    optionalServices,
   };
 }
 
@@ -1254,6 +1273,7 @@ export async function adoptWorkspaceLifecycle(
     await inspectWorkspaceContainers(
       adoption,
       options.docker ?? defaultDocker,
+      inspection.optionalServices,
     );
     writeWorkspaceAdoption(adoption, options.homeDir);
     return finishLifecycleAudit(
@@ -1437,6 +1457,7 @@ function parseComposeContainers(stdout: string): unknown[] {
 async function inspectWorkspaceContainers(
   adoption: WorkspaceAdoption,
   runner: WorkspaceDockerRunner,
+  optionalServices: readonly string[] = [],
 ): Promise<unknown[]> {
   const records = parseComposeContainers(
     await dockerStdout(runner, planWorkspaceComposeAction("status", adoption)),
@@ -1463,16 +1484,23 @@ async function inspectWorkspaceContainers(
     }
     serviceImages[service] = image;
   }
+  const optional = new Set(optionalServices);
+  const missing = derivedExpectedServices(adoption.serviceImages).filter(
+    (service) => !Object.hasOwn(serviceImages, service),
+  );
+  const unexpected = Object.keys(serviceImages).filter(
+    (service) => !Object.hasOwn(adoption.serviceImages, service),
+  );
   if (
-    !equalArrays(
-      Object.keys(serviceImages),
-      derivedExpectedServices(adoption.serviceImages),
-    )
+    unexpected.length > 0 ||
+    missing.some((service) => !optional.has(service))
   ) {
     throw new Error("expected services mismatch");
   }
-  if (!equalServiceImages(serviceImages, adoption.serviceImages)) {
-    throw new Error("container image mismatch");
+  for (const [service, image] of Object.entries(serviceImages)) {
+    if (adoption.serviceImages[service] !== image) {
+      throw new Error("container image mismatch");
+    }
   }
   return records;
 }
@@ -1495,10 +1523,15 @@ export async function statusWorkspaceLifecycle(
         options,
       );
     }
-    await inspectWorkspaceAdoption(manifest, adoption, options);
+    const inspection = await inspectWorkspaceAdoption(
+      manifest,
+      adoption,
+      options,
+    );
     const records = await inspectWorkspaceContainers(
       adoption,
       options.docker ?? defaultDocker,
+      inspection.optionalServices,
     );
     return finishLifecycleAuthority(
       {
@@ -1645,8 +1678,16 @@ export async function runWorkspaceLifecycleAction(
         options,
       );
     }
-    await inspectWorkspaceAdoption(manifest, adoption, options);
-    await inspectWorkspaceContainers(adoption, options.docker ?? defaultDocker);
+    const inspection = await inspectWorkspaceAdoption(
+      manifest,
+      adoption,
+      options,
+    );
+    await inspectWorkspaceContainers(
+      adoption,
+      options.docker ?? defaultDocker,
+      inspection.optionalServices,
+    );
     await dockerStdout(
       options.docker ?? defaultDocker,
       planWorkspaceComposeAction(action, adoption),
