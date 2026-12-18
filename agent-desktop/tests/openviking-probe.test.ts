@@ -62,6 +62,22 @@ describe("openviking probe (R5)", () => {
     expect(result.error).toBeNull();
   });
 
+  it("reads the session list from the live result envelope", async () => {
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith("/health")) return jsonResponse({ status: "ok" });
+      if (url.includes("/api/v1/sessions")) {
+        // OpenViking v0.5.x answers {status, result: [...], error, ...}.
+        return jsonResponse({ status: "ok", result: [{}, {}], error: null });
+      }
+      return jsonResponse({ status: "ok", result: [] });
+    });
+    const { probeOpenViking } = await import("../src/main/openviking-probe");
+    const result = await probeOpenViking();
+    expect(result.reachable).toBe(true);
+    expect(result.sessionCount).toBe(2);
+  });
+
   it("normalizes custom base URLs but defaults to loopback :1933", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ status: "ok" }));
     const { probeOpenViking, normalizeOpenVikingBaseUrl, OPENVIKING_DEFAULT_URL } =
