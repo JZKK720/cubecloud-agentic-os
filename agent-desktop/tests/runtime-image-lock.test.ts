@@ -8,11 +8,11 @@ const read = (relativePath: string): string =>
   readFileSync(join(repoRoot, relativePath), "utf8");
 
 const consoleTagAndDigest =
-  "sha-62c1f51@sha256:09107dc993d38a53c7367844edd53064b946984ac876d4a652ff0a446d1e5bee";
+  "sha-c8fa099@sha256:433b145a72293da667c186ed0d80563e3607b860794ec272e2e5bee5c8fa7720";
 
 const exactPins = {
   console:
-    "ghcr.io/jzkk720/cubecloud-console-backend:sha-62c1f51@sha256:09107dc993d38a53c7367844edd53064b946984ac876d4a652ff0a446d1e5bee",
+    "ghcr.io/jzkk720/cubecloud-console-backend:sha-c8fa099@sha256:433b145a72293da667c186ed0d80563e3607b860794ec272e2e5bee5c8fa7720",
   site:
     "ghcr.io/helixdb/foundry-site:0.1.10@sha256:a8867f5963d608fcfb54fdba9cf9ffe1437fe2923d08863d0dd8bf069aca3dea",
   foundry:
