@@ -31,6 +31,8 @@ const exactPins = {
     "grafana/loki:3.2.0@sha256:882e30c20683a48a8b7ca123e6c19988980b4bd13d2ff221dfcbef0fdc631694",
   vector:
     "timberio/vector:0.43.1-alpine@sha256:3677b6007e24e88a6b2a42f51c25fda27b6579e7c3b704fb63c770e5be06cd1a",
+  kiosk:
+    "ghcr.io/jzkk720/cubecloud-console-kiosk:sha-0be2ce6@sha256:2806c2a851317aafcc511773d80116a288875a1d295df8bdffc02a58b553988e",
 } as const;
 
 describe("runtime image lock", () => {
@@ -68,6 +70,16 @@ describe("runtime image lock", () => {
     const text = read("compose.observability.yaml");
     expect(text).toContain(exactPins.loki);
     expect(text).toContain(exactPins.vector);
+  });
+
+  it("pins the edgeless kiosk image", () => {
+    const text = read("compose.kiosk.yaml");
+    const tagAndDigest = exactPins.kiosk.replace(
+      "ghcr.io/jzkk720/cubecloud-console-kiosk:",
+      "",
+    );
+    expect(text).toContain(`KIOSK_IMAGE_TAG:-${tagAndDigest}`);
+    expect(text).not.toContain("KIOSK_IMAGE_TAG:-edge");
   });
 
   it("makes the desktop discovery identity match the site pin", () => {

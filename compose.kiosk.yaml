@@ -44,7 +44,7 @@ services:
     build:
       context: ./
       dockerfile: agent-desktop/console-kiosk/Dockerfile
-    image: ${KIOSK_IMAGE:-ghcr.io/jzkk720/cubecloud-console-kiosk}:${KIOSK_IMAGE_TAG:-edge}
+    image: ${KIOSK_IMAGE:-ghcr.io/jzkk720/cubecloud-console-kiosk}:${KIOSK_IMAGE_TAG:-sha-0be2ce6@sha256:2806c2a851317aafcc511773d80116a288875a1d295df8bdffc02a58b553988e}
     pull_policy: ${KIOSK_PULL:-missing}
     restart: unless-stopped
     environment:

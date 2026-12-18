@@ -540,6 +540,14 @@ jobs:
       # the console page is useless, so boot it against the console started
       # above and assert the page, the noVNC endpoint, and the health marker.
       - name: Smoke the edgeless console kiosk image
+        env:
+          # compose.kiosk.yaml pins its release image by digest, which cannot
+          # be a build tag ("build tag cannot contain a digest"). Like the
+          # console step, this job builds the commit under review under a
+          # CI-only image name/tag instead of validating the pinned artifact.
+          KIOSK_PULL: build
+          KIOSK_IMAGE: cubecloud-console-kiosk-ci
+          KIOSK_IMAGE_TAG: smoke
         run: |
           set -euo pipefail
           docker compose -p ci-kiosk -f compose.kiosk.yaml build
