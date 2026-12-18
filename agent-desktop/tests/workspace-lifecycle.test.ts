@@ -106,6 +106,7 @@ const COMPOSE_INSPECTION = {
   serviceImages: ADOPTION.serviceImages,
   services: ADOPTION.expectedServices,
   images: ADOPTION.expectedImages,
+  optionalServices: [],
 };
 
 const TEST_HOME = join(process.cwd(), ".workspace-lifecycle-state-test");
@@ -583,6 +584,102 @@ describe("Workspace adoption", () => {
       error: expect.stringMatching(/container image mismatch/i),
     });
     expect(readWorkspaceAdoption(TEST_HOME)).toBeNull();
+  });
+
+  it("adopts when a completed one-shot service has no container record", async () => {
+    const oneShot = "qwen3-asr-download";
+    const oneShotImage = ADOPTION.expectedImages[0];
+    const docker = vi.fn(async (argv: string[]) => {
+      if (argv.includes("config")) {
+        return JSON.stringify({
+          name: ADOPTION.composeProject,
+          services: {
+            "cubecloud-agent": {
+              image: ADOPTION.serviceImages["cubecloud-agent"],
+              depends_on: {
+                [oneShot]: {
+                  condition: "service_completed_successfully",
+                  required: false,
+                },
+              },
+            },
+            hermes: { image: ADOPTION.serviceImages.hermes },
+            [oneShot]: { image: oneShotImage, restart: "no" },
+          },
+        });
+      }
+      if (argv.includes("ps")) {
+        return JSON.stringify(
+          ADOPTION.expectedServices.map((service, index) => ({
+            Project: ADOPTION.composeProject,
+            Service: service,
+            Image: ADOPTION.expectedImages[index],
+            State: "running",
+          })),
+        );
+      }
+      throw new Error(`unexpected Docker argv: ${JSON.stringify(argv)}`);
+    });
+
+    const result = await adoptWorkspaceLifecycle(
+      EXTERNAL_ATTACH_MANIFEST,
+      {
+        composeFiles: ADOPTION.composeFiles,
+        composeProfiles: ADOPTION.composeProfiles,
+        serviceImages: {
+          ...ADOPTION.serviceImages,
+          [oneShot]: oneShotImage,
+        },
+        expectedServices: [...ADOPTION.expectedServices, oneShot].sort(),
+        expectedImages: [...ADOPTION.expectedImages, oneShotImage].sort(),
+      },
+      { docker, composeFileExists: () => true, homeDir: TEST_HOME },
+    );
+
+    expect(result).toMatchObject({ ok: true, action: "adopt" });
+  });
+
+  it("still rejects a missing required service that is not one-shot", async () => {
+    const docker = vi.fn(async (argv: string[]) => {
+      if (argv.includes("config")) {
+        return JSON.stringify({
+          name: ADOPTION.composeProject,
+          services: Object.fromEntries(
+            Object.entries(ADOPTION.serviceImages).map(([service, image]) => [
+              service,
+              { image },
+            ]),
+          ),
+        });
+      }
+      if (argv.includes("ps")) {
+        return JSON.stringify([
+          {
+            Project: ADOPTION.composeProject,
+            Service: ADOPTION.expectedServices[0],
+            Image: ADOPTION.expectedImages[0],
+            State: "running",
+          },
+        ]);
+      }
+      throw new Error(`unexpected Docker argv: ${JSON.stringify(argv)}`);
+    });
+
+    const result = await adoptWorkspaceLifecycle(
+      EXTERNAL_ATTACH_MANIFEST,
+      {
+        composeFiles: ADOPTION.composeFiles,
+        serviceImages: ADOPTION.serviceImages,
+        expectedServices: ADOPTION.expectedServices,
+        expectedImages: ADOPTION.expectedImages,
+      },
+      { docker, composeFileExists: () => true, homeDir: TEST_HOME },
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/expected services mismatch/i),
+    });
   });
 
   it("rejects a live project mismatch before adoption", () => {

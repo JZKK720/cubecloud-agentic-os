@@ -427,11 +427,18 @@ function parseComposeConfig(stdout) {
   const serviceImages = Object.fromEntries(
     services.map((service, index) => [service, images[index]]),
   );
+  const optionalServices = services
+    .filter((service) => {
+      const descriptor = config.services[service];
+      return isRecord(descriptor) && descriptor.restart === "no";
+    })
+    .sort();
   return {
     project: safeIdentifier(config.name, "Compose project"),
     serviceImages,
     services,
     images: images.slice().sort(),
+    optionalServices,
   };
 }
 
@@ -704,7 +711,7 @@ function isDisplaySafeImage(value) {
   );
 }
 
-function inspectComposeContainers(stdout, adoption) {
+function inspectComposeContainers(stdout, adoption, optionalServices = []) {
   const records = parseComposeRecords(stdout);
   const serviceImages = {};
   for (const record of records) {
@@ -731,16 +738,23 @@ function inspectComposeContainers(stdout, adoption) {
     }
     serviceImages[service] = image;
   }
+  const optional = new Set(optionalServices);
+  const missing = expectedServicesFor(adoption.serviceImages).filter(
+    (service) => !Object.hasOwn(serviceImages, service),
+  );
+  const unexpected = Object.keys(serviceImages).filter(
+    (service) => !Object.hasOwn(adoption.serviceImages, service),
+  );
   if (
-    !equalArrays(
-      expectedServicesFor(serviceImages),
-      expectedServicesFor(adoption.serviceImages),
-    )
+    unexpected.length > 0 ||
+    missing.some((service) => !optional.has(service))
   ) {
     throw new Error("expected services mismatch");
   }
-  if (!equalServiceImages(serviceImages, adoption.serviceImages)) {
-    throw new Error("container image mismatch");
+  for (const [service, image] of Object.entries(serviceImages)) {
+    if (adoption.serviceImages[service] !== image) {
+      throw new Error("container image mismatch");
+    }
   }
   return records;
 }
@@ -785,6 +799,7 @@ async function run(input, dependencies = {}) {
       serviceImages: inspected.serviceImages,
       services: inspected.services,
       images: inspected.images,
+      optionalServices: inspected.optionalServices,
     };
   }
 
@@ -807,7 +822,7 @@ async function run(input, dependencies = {}) {
         adoption.composeProfiles,
       ),
     );
-    inspectComposeContainers(statusOutput, adoption);
+    inspectComposeContainers(statusOutput, adoption, inspected.optionalServices);
     fileSystem.writeText(
       parsed.adoptionFile,
       `${JSON.stringify(adoption, null, 2)}\n`,
@@ -848,7 +863,11 @@ async function run(input, dependencies = {}) {
     adoption.composeProfiles ?? [],
   );
   const statusOutput = await dockerChecked(docker, statusArgv);
-  const containers = inspectComposeContainers(statusOutput, adoption);
+  const containers = inspectComposeContainers(
+    statusOutput,
+    adoption,
+    inspection.optionalServices,
+  );
   if (parsed.action === "status") {
     return {
       ok: true,
