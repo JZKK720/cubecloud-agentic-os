@@ -12794,7 +12794,7 @@ select:focus-visible {
 }
 
 .workspace-integrations-promote-success {
-  color: var(--success, #1a7f37);
+  color: var(--success);
 }
 
 .workspace-integrations-error-detail {

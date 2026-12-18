@@ -755,7 +755,7 @@ export default function IntegrationsPanel({
                 <p className="workspace-integrations-promote-success" role="status">
                   {t("workspaceConsole.integrationsPromoteSuccess", {
                     defaultValue:
-                      "Editable agent created — session {{sessionId}}. Choose it in Sessions and agents, then register Helix Foundry.",
+                      "Editable agent created (session {{sessionId}}). Choose it in Sessions and agents, then register Helix Foundry.",
                     sessionId: promoteResult.sessionId,
                   })}
                 </p>

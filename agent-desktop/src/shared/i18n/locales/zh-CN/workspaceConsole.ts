@@ -81,7 +81,7 @@ export default {
   integrationsPromoteAction: "创建可编辑智能体",
   integrationsPromoting: "正在创建可编辑智能体…",
   integrationsPromoteSuccess:
-    "可编辑智能体已创建 — 会话 {{sessionId}}。请在「会话与智能体」中选择它，然后注册 Helix Foundry。",
+    "可编辑智能体已创建（会话 {{sessionId}}）。请在「会话与智能体」中选择它，然后注册 Helix Foundry。",
   integrationsPromoteUnsupported:
     "此工作区不提供委托式 bundle 提升授权。",
   openvikingMcpTitle: "OpenViking 上下文数据库集成",

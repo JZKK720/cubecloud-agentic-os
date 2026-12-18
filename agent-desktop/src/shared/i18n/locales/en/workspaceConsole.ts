@@ -93,7 +93,7 @@ export default {
   integrationsPromoteAction: "Create editable agent",
   integrationsPromoting: "Creating editable agent…",
   integrationsPromoteSuccess:
-    "Editable agent created — session {{sessionId}}. Choose it in Sessions and agents, then register Helix Foundry.",
+    "Editable agent created (session {{sessionId}}). Choose it in Sessions and agents, then register Helix Foundry.",
   integrationsPromoteUnsupported:
     "This workspace does not offer delegated bundle-promotion authorization.",
   openvikingMcpTitle: "OpenViking context database integration",
