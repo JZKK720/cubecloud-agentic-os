@@ -106,3 +106,20 @@
 ## Final disposition
 
 The release is complete for source, CI, immutable image publication, Compose pinning, local stack recreation, and live browser verification. The live stack now runs the published immutable digests above rather than local overlay images.
+## Addendum — 2026-12-18: lifecycle adoption gap sealed
+
+**Gap found by the cross-stack audit:** Compose lifecycle adoption and status always failed against the shipped quickstart stack with `expected services mismatch`.
+
+**Root cause:** the quickstart declares one-shot init services with `restart: "no"` (e.g. `qwen3-asr-download`, `security-guard`). After a one-shot container exits, Compose leaves no container record, so `docker compose ps --all` returns fewer services than `docker compose config`. Verification required exact set equality, so adoption could never succeed on a real deployment.
+
+**Fix:** services whose Compose config declares `restart: "no"` are treated as optional at container-verification time. A missing one-shot service is tolerated; a missing required service, an unknown extra service, or any image mismatch still fails closed. Mirrored in `agent-desktop/src/main/workspace-lifecycle.ts` and `scripts/workspace-lifecycle.cjs`.
+
+**Release provenance:**
+
+- Fix PR: https://github.com/JZKK720/cubecloud-agentic-os/pull/35 (commit `36c6afdd592ad8c323e3d750f313f8d4b7a3f2e8`)
+- Digest-pin PR: https://github.com/JZKK720/cubecloud-agentic-os/pull/36 (commit `fdb7fe8c4d545d648fc25c0337192dafffb8dfa1`)
+- Published console image: `ghcr.io/jzkk720/cubecloud-console-backend:sha-36c6afd@sha256:7ef6873092c02dfbe2730dff7aaf669d954b467fc137e6040970d35ae590fb04`
+- Live container `cubecloud-stack-console-backend-1` now runs that digest, health `healthy`; the deployed source contains the fix.
+- CI for both merges: success (container smoke, desktop-shell-checks, dev-boot, doc/i18n checks).
+- TDD: the new one-shot adoption tests failed before the fix and pass after; full Foundry suite 3125 passed / 9 skipped; typecheck clean.
+- Live verification: operator CLI `adopt` + `status` succeed against `cubecloud-agent-full`; desktop path auto-discovers the `voice-asr` profile and adopts. Browser smoke on the new image: 0 console errors, 0 cookies, no embedded token, 0 overflow at 320px, 0 lifecycle buttons in browser mode.
