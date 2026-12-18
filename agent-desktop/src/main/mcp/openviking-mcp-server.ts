@@ -24,6 +24,7 @@ import {
 } from "http";
 import { join } from "path";
 import { HERMES_HOME } from "../homer";
+import { hostGatewayCandidates } from "../managed-apps/endpoint-candidates";
 import {
   loadOpenVikingAppConfig,
   probeOpenVikingConfigured,
@@ -251,38 +252,48 @@ async function callOpenVikingMcpTool(
       text: "OpenViking API key is not configured (set it in the Tools panel).",
     };
   }
-  const base = config.baseUrl.replace(/\/+$/, "");
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-  try {
-    const response = await fetch(`${base}/mcp`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        accept: "application/json, text/event-stream",
-        "content-type": "application/json",
-        "X-API-Key": apiKey,
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name, arguments: args },
-      }),
-    });
-    if (!response.ok) {
-      return {
-        ok: false,
-        text: `OpenViking MCP ${name} failed with HTTP ${response.status}`,
-      };
+  // The saved URL is what the operator typed (often loopback). Inside the
+  // console container that loopback is the container's own, so a host-started
+  // OpenViking only answers through host.docker.internal — the same candidate
+  // rule the probe/managed-app adapters apply.
+  const candidates = hostGatewayCandidates(
+    config.baseUrl.replace(/\/+$/, ""),
+  );
+  let lastError = `OpenViking MCP ${name} request failed`;
+  for (const candidate of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${candidate}/mcp`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          "X-API-Key": apiKey,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      });
+      if (!response.ok) {
+        lastError = `OpenViking MCP ${name} failed with HTTP ${response.status}`;
+        // An HTTP answer means the endpoint exists; do not fall through to
+        // the alias for the same request.
+        return { ok: false, text: lastError };
+      }
+      const raw = await response.text();
+      return parseUpstreamToolReply(raw, name);
+    } catch {
+      lastError = `OpenViking MCP ${name} request failed`;
+    } finally {
+      clearTimeout(timer);
     }
-    const raw = await response.text();
-    return parseUpstreamToolReply(raw, name);
-  } catch {
-    return { ok: false, text: `OpenViking MCP ${name} request failed` };
-  } finally {
-    clearTimeout(timer);
   }
+  return { ok: false, text: lastError };
 }
 
 function parseUpstreamToolReply(
