@@ -180,3 +180,24 @@ The release is complete for source, CI, immutable image publication, Compose pin
 - i18n keys added for all 8 locales; coverage no drift; mojibake clean; typecheck clean; UI + a11y + audit-gate tests green (37 + 37).
 
 **Published console image:** `ghcr.io/jzkk720/cubecloud-console-backend:sha-335a3c4@sha256:cc2491d5b9603e60c500d1584d54682b6a46e9c222617453ef0ab8996db7907c`. Live container recreated on that digest (healthy); browser smoke: 0 pageErrors, 0 consoleErrors, settings rendered.
+
+## Addendum — 2026-12-18 (edgeless Chromium console kiosk)
+
+**Scope:** Foundry PR https://github.com/JZKK720/cubecloud-agentic-os/pull/49 (merge `0be2ce66206e9876d9f9f22…`) and pin PR #50 (merge `12c60996…`).
+
+The previously researched "Chromium app in Docker, no browser chrome" option is now shipped as a supported operator lane:
+
+- `agent-desktop/console-kiosk/` — Debian-based image (`node:24-bookworm-slim@sha256:115c0283…`) running `chromium --app=http://127.0.0.1:6770 --kiosk` under Xvfb, with `x11vnc` + noVNC on loopback and a `socat` forwarder that maps in-container `127.0.0.1:6770` to the console service on the stack network. Non-root (`USER 1000:1000`); healthcheck turns healthy only once Chromium has a page target at `127.0.0.1:6770`.
+- `compose.kiosk.yaml` — separate `cc-kiosk` Compose project that joins `cc_default` (core) / `cubecloud-stack_default` (full) as an **external** network. No service is added to `compose.stack.yaml`, so the stack orchestrator's exact service-set readiness check is unaffected. No credentials enter the kiosk; the operator signs in on the page.
+- `scripts/console-kiosk.cjs` + `npm run kiosk:up|status|down` — preflight refuses a stopped stack; refuses destructive volume flags; maps core → `console-backend`, full → `pod`; only noVNC (`6080`) is published on `127.0.0.1`.
+- CI: kiosk smoke step added to `console-container-smoke` (boots the image and asserts noVNC 200 + CDP page target); `publish-kiosk` job added to `container-publish` with a stub-console boot verify before pushing to GHCR.
+- Docs: matching H2 section in `docs/handbook/OPERATIONS.md` and `OPERATIONS.zh-CN.md`.
+
+**Published kiosk image (pinned in `compose.kiosk.yaml`):** `ghcr.io/jzkk720/cubecloud-console-kiosk:sha-0be2ce6@sha256:2806c2a851317aafcc511773d80116a288875a1d295df8bdffc02a58b553988e`.
+
+**Verification**
+
+- Local: `tests/console-kiosk.test.ts` 13 tests; `runtime-image-lock.test.ts` 5 tests (kiosk pin); full suite **3195 passed / 9 skipped**; typecheck clean; doc-pair, mojibake, i18n coverage, parity and audits clean.
+- CI: PR #49 all checks pass, including the kiosk smoke in `console-container-smoke` (healthy after 2 attempts, noVNC 200, Chromium loaded the console). PR #50 all checks pass after the kiosk smoke was switched to a CI-only build tag (`docker compose build` rejects a digest-bearing tag).
+- Container Publish: run for `0be2ce6` and `12c6099` both succeeded (both jobs), including the kiosk stub-console boot verify.
+- Live: `node scripts/console-kiosk.cjs up full` on the running full stack → container on the pinned digest, `healthy`; CDP sign-in through the forwarded origin succeeded (`bootstrap ok`) and rendered the app shell (`Cubecloud Foundry`, nav + 25 buttons, `hasShim: true`); screenshot showed a fullscreen edgeless window (no tabs/address bar/toolbar); `stack` orchestrator status remains `cubecloud-stack`.
