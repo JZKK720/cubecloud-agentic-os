@@ -168,3 +168,15 @@ The release is complete for source, CI, immutable image publication, Compose pin
 - Live OpenViking: config saved (`apiKeyConfigured: true`), probe `reachable: true` at `host.docker.internal:1933`; OpenViking MCP broker available at `host.docker.internal:6787/mcp` with four tools; live `tools/call` for `openviking_health`/`list`/`search` returned non-error results from the upstream `/mcp`.
 - Live Helix broker token persisted 0600 at `HERMES_HOME/desktop/helix-foundry-mcp-registration.json` and reused across the recreate.
 - Note: the live OpenViking user key belongs to operator-hosted OpenViking (project `pacgate-ai-bundle`); the root key is refused for tenant data APIs (403) by OpenViking's own auth model, so a dedicated `cubecloud-foundry` admin user in account `default` is used and stored only in the local desktop config.
+
+## Addendum — 2026-12-18 (UI polish): OpenViking registration gate + post-promote target
+
+**Scope:** Foundry PR https://github.com/JZKK720/cubecloud-agentic-os/pull/46 (merge `335a3c44efdba89b9e7d9ef59c9da28a06202f05`) and pin PR #47 (merge `7bbb48a0fd229c2118e32ecbc7cca710ac417a59`).
+
+- OpenViking MCP registration now uses the same review-then-confirm gate as Helix (target session + exact four-tool list shown before any write); cancel restores focus.
+- After a successful editable-agent promotion, a `Use this session for integrations` button sets the target session in the panel (`WorkspaceConsole` wires `onUseSession`).
+- OpenViking status block is an announced group with an `aria-label`; the panel keeps one `role="status"` region.
+- The OpenViking URL field accepts a trailing slash, matching `saveOpenVikingPublicConfig`.
+- i18n keys added for all 8 locales; coverage no drift; mojibake clean; typecheck clean; UI + a11y + audit-gate tests green (37 + 37).
+
+**Published console image:** `ghcr.io/jzkk720/cubecloud-console-backend:sha-335a3c4@sha256:cc2491d5b9603e60c500d1584d54682b6a46e9c222617453ef0ab8996db7907c`. Live container recreated on that digest (healthy); browser smoke: 0 pageErrors, 0 consoleErrors, settings rendered.
