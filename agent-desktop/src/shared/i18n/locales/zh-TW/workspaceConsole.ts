@@ -205,6 +205,12 @@ export default {
     "所選工作階段繫結至內建唯讀代理，請先在上方建立可編輯代理。",
   openvikingMcpToolsLabel:
     "唯讀 OpenViking 工具",
+  integrationsPromoteUseSession: "將此工作階段用於整合",
+  openvikingMcpReview: "檢視 OpenViking 註冊",
+  openvikingMcpConfirmTitle: "確認 OpenViking MCP 註冊",
+  openvikingMcpConfirmHint: "使用以下確切的唯讀工具註冊 OpenViking 代理：",
+  openvikingMcpConfirm: "確認 OpenViking 註冊",
+  openvikingMcpStatusLabel: "OpenViking 代理狀態",
   integrationsReadOnlyTools: "唯讀工具",
   integrationsTokenHint: "代理程式權杖會保留在桌面端，絕不會在此顯示或輸入。",
   integrationsMcpRequired: "需要 MCP 存取權",

@@ -98,6 +98,12 @@ export default {
   openvikingMcpReadOnly:
     "所选会话绑定了内置只读智能体，请先在上方创建可编辑智能体。",
   openvikingMcpToolsLabel: "只读 OpenViking 工具",
+  integrationsPromoteUseSession: "将此会话用于集成",
+  openvikingMcpReview: "检查 OpenViking 注册",
+  openvikingMcpConfirmTitle: "确认 OpenViking MCP 注册",
+  openvikingMcpConfirmHint: "使用以下精确的只读工具注册 OpenViking 代理：",
+  openvikingMcpConfirm: "确认 OpenViking 注册",
+  openvikingMcpStatusLabel: "OpenViking 代理状态",
   integrationsReadOnlyTools: "只读工具",
   integrationsTokenHint: "代理令牌保存在桌面端，不会在此处显示或输入。",
   integrationsMcpRequired: "需要 MCP 访问权限",

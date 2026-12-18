@@ -472,7 +472,9 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
 
   const saveOpenviking = async (): Promise<void> => {
     const trimmed = ovUrl.trim();
-    if (!/^https?:\/\/[^\s/]+$/.test(trimmed)) {
+    // Accept an http(s) origin with an optional trailing slash (the server
+    // normalizes it), matching saveOpenVikingPublicConfig's own validation.
+    if (!/^https?:\/\/[^\s/]+\/?$/.test(trimmed)) {
       setOvError(
         t("tools.panels.openviking.configInvalidUrl", {
           defaultValue: "Enter a valid http(s) URL (origin only).",

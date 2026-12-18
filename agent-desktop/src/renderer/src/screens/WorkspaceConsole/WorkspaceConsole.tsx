@@ -241,6 +241,7 @@ export default function WorkspaceConsole(): React.JSX.Element {
               }
               grantedScopes={data.identity?.scopes ?? []}
               onReload={data.reload}
+              onUseSession={(nextSessionId) => setSessionId(nextSessionId)}
             />
           )}
           {tab === "audit" && (

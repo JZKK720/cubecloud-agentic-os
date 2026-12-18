@@ -110,6 +110,12 @@ export default {
   openvikingMcpReadOnly:
     "The selected session is bound to a built-in read-only agent. Create an editable agent above first.",
   openvikingMcpToolsLabel: "Read-only OpenViking tools",
+  integrationsPromoteUseSession: "Use this session for integrations",
+  openvikingMcpReview: "Review OpenViking registration",
+  openvikingMcpConfirmTitle: "Confirm OpenViking MCP registration",
+  openvikingMcpConfirmHint: "Register the read-only OpenViking broker with exactly these tools:",
+  openvikingMcpConfirm: "Confirm OpenViking registration",
+  openvikingMcpStatusLabel: "OpenViking broker status",
   integrationsReadOnlyTools: "Read-only tools",
   integrationsTokenHint:
     "The broker token remains in the desktop and is never shown or entered here.",

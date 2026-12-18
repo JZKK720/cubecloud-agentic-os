@@ -207,6 +207,12 @@ export default {
     "A sessão selecionada está vinculada a um agente integrado somente leitura. Crie primeiro um agente editável acima.",
   openvikingMcpToolsLabel:
     "Ferramentas OpenViking somente leitura",
+  integrationsPromoteUseSession: "Usar esta sessão para integrações",
+  openvikingMcpReview: "Revisar registro do OpenViking",
+  openvikingMcpConfirmTitle: "Confirmar registro MCP do OpenViking",
+  openvikingMcpConfirmHint: "Registrar o broker OpenViking somente leitura com exatamente estas ferramentas:",
+  openvikingMcpConfirm: "Confirmar registro do OpenViking",
+  openvikingMcpStatusLabel: "Status do broker OpenViking",
   integrationsReadOnlyTools: "Ferramentas somente leitura",
   integrationsTokenHint: "O token do broker permanece no desktop e nunca é exibido nem inserido aqui.",
   integrationsMcpRequired: "Acesso MCP obrigatório",

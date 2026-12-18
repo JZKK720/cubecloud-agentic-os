@@ -819,7 +819,7 @@ describe("workspace Helix integration UI", () => {
     expect(promote).not.toHaveBeenCalled();
   });
 
-  it("registers the read-only OpenViking MCP broker on the selected session", async () => {
+  it("reviews and confirms the OpenViking MCP registration before writing", async () => {
     const { register } = installHelixApi();
     const openvikingRegister = vi.fn().mockResolvedValue(registerResult());
     Object.assign(window.hermesAPI, {
@@ -835,12 +835,33 @@ describe("workspace Helix integration UI", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Register OpenViking MCP" }),
+        screen.getByRole("button", { name: "Review OpenViking registration" }),
       ).toBeEnabled(),
     );
     expect(screen.getByText("OpenViking broker ready")).toBeTruthy();
+
+    // One click must NOT write: the operator reviews the target + tools first.
     fireEvent.click(
-      screen.getByRole("button", { name: "Register OpenViking MCP" }),
+      screen.getByRole("button", { name: "Review OpenViking registration" }),
+    );
+    expect(openvikingRegister).not.toHaveBeenCalled();
+    const review = screen.getByRole("group", {
+      name: "Confirm OpenViking MCP registration",
+    });
+    expect(within(review).getByText(SESSION_ID)).toBeTruthy();
+    expect(
+      within(review)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "openviking_search",
+      "openviking_list",
+      "openviking_read",
+      "openviking_health",
+    ]);
+
+    fireEvent.click(
+      within(review).getByRole("button", { name: "Confirm OpenViking registration" }),
     );
     await waitFor(() =>
       expect(openvikingRegister).toHaveBeenCalledWith(BASE_URL, SESSION_ID),
@@ -854,6 +875,79 @@ describe("workspace Helix integration UI", () => {
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
   });
 
+  it("cancels the OpenViking confirmation without writing", async () => {
+    installHelixApi();
+    const openvikingRegister = vi.fn().mockResolvedValue(registerResult());
+    Object.assign(window.hermesAPI, {
+      workspaceOpenvikingMcpRegister: openvikingRegister,
+    });
+    render(
+      <IntegrationsPanel
+        baseUrl={BASE_URL}
+        sessionId={SESSION_ID}
+        sessionMcpEditable
+      />,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Review OpenViking registration" }),
+      ).toBeEnabled(),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review OpenViking registration" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByRole("group", {
+        name: "Confirm OpenViking MCP registration",
+      }),
+    ).toBeNull();
+    expect(openvikingRegister).not.toHaveBeenCalled();
+  });
+
+  it("offers to use the promoted session for integrations", async () => {
+    const { register, promote } = installHelixApi();
+    const reload = vi.fn().mockResolvedValue(undefined);
+    const onUseSession = vi.fn();
+    render(
+      <IntegrationsPanel
+        baseUrl={BASE_URL}
+        sessionId={SESSION_ID}
+        sessionMcpEditable={false}
+        manifest={MANIFEST}
+        grantedScopes={[...MCP_SCOPES, WORKSPACE_BUNDLE_PROMOTE_SCOPE]}
+        onReload={reload}
+        onUseSession={onUseSession}
+      />,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Create editable agent" }),
+      ).toBeTruthy(),
+    );
+    fireEvent.change(screen.getByLabelText("Agent name"), {
+      target: { value: "helix-editor" },
+    });
+    fireEvent.change(screen.getByLabelText("Model"), {
+      target: { value: "hermes-agent" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create editable agent" }));
+    await waitFor(() =>
+      expect(promote).toHaveBeenCalledWith(BASE_URL, expect.any(Object)),
+    );
+    expect(register).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(/Editable agent created/i),
+    ).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Use this session for integrations",
+      }),
+    );
+    expect(onUseSession).toHaveBeenCalledWith("session-editable-1");
+    expect(register).not.toHaveBeenCalled();
+  });
+
   it("disables OpenViking registration for a read-only built-in session", async () => {
     installHelixApi();
     render(
@@ -864,10 +958,11 @@ describe("workspace Helix integration UI", () => {
       />,
     );
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Register OpenViking MCP" }),
-      ).toBeDisabled(),
+      expect(screen.getByText("OpenViking broker ready")).toBeTruthy(),
     );
+    expect(
+      screen.queryByRole("button", { name: "Review OpenViking registration" }),
+    ).toBeNull();
     expect(
       screen.getByText(
         "The selected session is bound to a built-in read-only agent. Create an editable agent above first.",

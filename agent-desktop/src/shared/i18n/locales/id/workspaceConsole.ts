@@ -207,6 +207,12 @@ export default {
     "Sesi yang dipilih terikat ke agen bawaan hanya-baca. Buat agen yang dapat diedit di atas terlebih dahulu.",
   openvikingMcpToolsLabel:
     "Alat OpenViking hanya-baca",
+  integrationsPromoteUseSession: "Gunakan sesi ini untuk integrasi",
+  openvikingMcpReview: "Tinjau pendaftaran OpenViking",
+  openvikingMcpConfirmTitle: "Konfirmasi pendaftaran MCP OpenViking",
+  openvikingMcpConfirmHint: "Daftarkan broker OpenViking hanya-baca dengan alat berikut saja:",
+  openvikingMcpConfirm: "Konfirmasi pendaftaran OpenViking",
+  openvikingMcpStatusLabel: "Status broker OpenViking",
   integrationsReadOnlyTools: "Alat hanya-baca",
   integrationsTokenHint: "Token broker tetap berada di desktop dan tidak pernah ditampilkan atau dimasukkan di sini.",
   integrationsMcpRequired: "Akses MCP diperlukan",
