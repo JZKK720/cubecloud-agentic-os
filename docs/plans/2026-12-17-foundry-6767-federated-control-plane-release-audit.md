@@ -144,3 +144,27 @@ The release is complete for source, CI, immutable image publication, Compose pin
 - Both PR CI runs (desktop-shell-checks, container smoke, dev-boot, 6767 E2E/Pytest shards) validate the exact commits.
 
 **Note:** The publish + digest pin + stack recreate for the console image are performed after merge (see the follow-up pin PR), because the console image must be rebuilt from the merged main commit.
+
+## Final disposition — 2026-12-18: OpenViking + Helix + elicitation round merged and live
+
+**Merged commits**
+
+- Foundry: PR #41 → merge `62c1f51918a5df775598f97e9357cfeca414bf5b`; pin PR #42 → merge `aeb26961cefacb72b296440f2bfacce0455635fa`.
+- 6767: PR #25 → merge `95d6dae01e7aead4448291606e3e7be700cbab5f`; pin PR #26 → merge `dadc89986f54dbf7e2ec530f47de483ab66f300c`.
+
+**Published immutable images (live stack uses these)**
+
+- Console: `ghcr.io/jzkk720/cubecloud-console-backend:sha-62c1f51@sha256:09107dc993d38a53c7367844edd53064b946984ac876d4a652ff0a446d1e5bee`
+- 6767 (`v0.18.17@sha256:…`): server `f35843e29787e62e369c47e8ac7da316858b16461dcb678341044c2d15cf5554`, host `30b5df25aeff6ca8dd30f8c7fd9fb388fe6ce6307c1a63002c45277104f3ecf8`, openshell `d5cf596941d8254a1ea8960b598efdfb29cdfbcc98d30f10d2164c964115e10f`, kubernetes `a72bf38a2954f52d426f24a311e83ab3f95746d3caf1cadab5b68ac2ddf5ba02`, qwen3-tts `922abe45cc21fac6a42e1fa35cbb49a85c7674ee049e480cad98536c4d7cccc4`, qwen3-asr `14f08ebf0d2fca13852da478c7d815e069fc5ce8fcd46be9739d0b0f6ea22918`.
+
+**CI (exact commits):** Foundry #41 all checks pass (incl. container smoke, desktop-shell-checks, dev-boot, i18n coverage); Foundry #42 pass; 6767 #25 all 54 passing checks pass (2 unrelated REPL/E2E timing flakes rerun; server-integration green after the response-shape test update); 6767 #26 pass (one REPL approval timing flake rerun).
+
+**Live verification (recreated stacks on the digests above)**
+
+- 6767 manifest: `build_commit = 95d6dae01e7aead4448291606e3e7be700cbab5f`, contract `sha256:49163937a591101eff02b922e776e6a5b00f9ad347c0bb24b10f8bd23fe3dda7` (unchanged), deployment `cubecloud-agent-full`.
+- Console `workspaceProbe` → `contractDrift: none`.
+- Live 6767 resolve with an unknown id returns `{"queued":false,"matched":false,"match_reason":"tombstoned"}`.
+- Console image is `sha-62c1f51` (container image ID `sha256:09107dc9…e5bee`), healthy; browser smoke: 0 pageErrors, 0 consoleErrors, settings rendered.
+- Live OpenViking: config saved (`apiKeyConfigured: true`), probe `reachable: true` at `host.docker.internal:1933`; OpenViking MCP broker available at `host.docker.internal:6787/mcp` with four tools; live `tools/call` for `openviking_health`/`list`/`search` returned non-error results from the upstream `/mcp`.
+- Live Helix broker token persisted 0600 at `HERMES_HOME/desktop/helix-foundry-mcp-registration.json` and reused across the recreate.
+- Note: the live OpenViking user key belongs to operator-hosted OpenViking (project `pacgate-ai-bundle`); the root key is refused for tenant data APIs (403) by OpenViking's own auth model, so a dedicated `cubecloud-foundry` admin user in account `default` is used and stored only in the local desktop config.
