@@ -104,6 +104,28 @@ describe("openviking probe (R5)", () => {
     expect(result.authNote).toMatch(/credentials|api key|auth/i);
   });
 
+  it("falls back to the Docker host gateway when loopback is unreachable", async () => {
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes("127.0.0.1") || url.includes("localhost")) {
+        throw new TypeError("fetch failed");
+      }
+      if (url.includes("host.docker.internal") && url.endsWith("/health")) {
+        return jsonResponse({ status: "ok" });
+      }
+      if (url.includes("host.docker.internal")) {
+        return jsonResponse({ data: { sessions: [{}, {}] } });
+      }
+      throw new TypeError(`unexpected url ${url}`);
+    });
+    const { probeOpenViking } = await import("../src/main/openviking-probe");
+    const result = await probeOpenViking();
+    expect(result.reachable).toBe(true);
+    expect(result.baseUrl).toBe("http://host.docker.internal:1933");
+    expect(result.sessionCount).toBe(2);
+    expect(result.error).toBeNull();
+  });
+
   it("hanging server response resolves bounded", async () => {
     fetchMock.mockImplementation(() => new Promise(() => undefined));
     const { probeOpenViking, OPENVIKING_PROBE_TIMEOUT_MS } = await import(

@@ -17,6 +17,8 @@
 // Cubecloud original work (2026). Distributed under the repo's dual license
 // per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
+import { hostGatewayCandidates } from "./managed-apps/endpoint-candidates";
+
 const OPENVIKING_PROBE_TIMEOUT_MS_CONST = 6_000;
 
 export const OPENVIKING_PROBE_TIMEOUT_MS = OPENVIKING_PROBE_TIMEOUT_MS_CONST;
@@ -130,15 +132,38 @@ export async function probeOpenViking(
   if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`;
 
   // 1) Availability (bounded; any HTTP answer counts).
-  const health = await fetchBounded(
-    `${baseUrl}/health`,
+  // The browser kernel runs inside a container whose loopback is its own, so
+  // an operator-started server on the host is unreachable at 127.0.0.1. When
+  // the configured URL is loopback, retry once via the Docker host gateway
+  // (host.docker.internal) before declaring it unreachable — the same
+  // candidate rule the managed-app adapter applies.
+  const candidates = hostGatewayCandidates(baseUrl);
+  let answeredUrl = baseUrl;
+  let health = await fetchBounded(
+    `${answeredUrl}/health`,
     OPENVIKING_PROBE_TIMEOUT_MS,
     headers,
   );
+  // Only a connection failure justifies the alias retry: a server that
+  // answered slowly is reachable, and paying the timeout twice would double
+  // the probe's worst case for nothing.
+  for (const candidate of candidates.slice(1)) {
+    if (health.status !== null) break;
+    if (/timeout|abort/i.test(health.error ?? "")) break;
+    const retry = await fetchBounded(
+      `${candidate}/health`,
+      OPENVIKING_PROBE_TIMEOUT_MS,
+      headers,
+    );
+    if (retry.status !== null) {
+      health = retry;
+      answeredUrl = candidate;
+    }
+  }
   if (health.status === null) {
     return {
       reachable: false,
-      baseUrl,
+      baseUrl: answeredUrl,
       sessionCount: null,
       authNote: null,
       error: health.error ?? "OpenViking server unreachable",
@@ -148,7 +173,7 @@ export async function probeOpenViking(
 
   // 2) Inventory (best-effort; 401/403 degrade to a hint).
   const inventory = await fetchBounded(
-    `${baseUrl}/api/v1/sessions`,
+    `${answeredUrl}/api/v1/sessions`,
     OPENVIKING_PROBE_TIMEOUT_MS,
     headers,
   );
@@ -169,7 +194,7 @@ export async function probeOpenViking(
 
   return {
     reachable: true,
-    baseUrl,
+    baseUrl: answeredUrl,
     sessionCount,
     authNote,
     error: null,
