@@ -246,6 +246,37 @@ The binding doc is `SECURITY.md`. The headlines:
 
 This is a deliberate V2.5 decision: the desktop's threat model is local-user-first, and shipping remote telemetry would expand the trust surface. Operators who want observability can tail the in-app Console, the runtime's log dir, or the auto-update channel's CDN logs.
 
+## Console kiosk lane (edgeless browser)
+
+For a kiosk monitor or a browser tab that shows the console shell without any
+browser chrome (no tabs, no address bar, no toolbar), run the Chromium kiosk
+lane alongside either console mode:
+
+```powershell
+npm.cmd run stack:core      # or stack:full — the console must be running
+npm.cmd run kiosk:up core   # or: npm.cmd run kiosk:up full
+```
+
+Then open `http://127.0.0.1:6080` for noVNC (loopback only), or point a
+browser at that URL. The kiosk renders the console at
+`http://127.0.0.1:6770` with `chromium --app --kiosk`, so there is no tab
+strip or toolbar at all.
+
+- **It is its own Compose project (`cc-kiosk`).** It adds no service to
+  `compose.stack.yaml`, so the stack orchestrator's exact service-set
+  readiness check is unaffected. It joins the stack network as an external
+  network and forwards `127.0.0.1:6770` inside the container to the console
+  service (`console-backend` for core, `pod` for full) — the exact origin the
+  kernel's origin gate already accepts.
+- **No credentials in the kiosk.** The operator signs in on the page itself
+  (over the kiosk display or noVNC). The operator token is never placed in
+  the kiosk's environment or files.
+- **Ports:** only noVNC (`6080`) is published, on `127.0.0.1`. The VNC port
+  and the Chromium DevTools port stay inside the container.
+- **Stop it** with `npm.cmd run kiosk:down`; `npm.cmd run kiosk:status` shows
+  the project state. The kiosk refuses destructive volume arguments. Stop the
+  kiosk before `stack:down` if you want Docker to remove the stack network.
+
 ## Compliance & governance
 
 - **License** —`LICENSE` (dual-license: AGPL-3.0-or-later primary + Apache-2.0 + MIT compatibility). Inherited framework code is hard-MIT.

@@ -16,7 +16,10 @@
     "stack:core": "node scripts/agentic-os-stack.cjs up core",
     "stack:full": "node scripts/agentic-os-stack.cjs up full",
     "stack:status": "node scripts/agentic-os-stack.cjs status",
-    "stack:down": "node scripts/agentic-os-stack.cjs down"
+    "stack:down": "node scripts/agentic-os-stack.cjs down",
+    "kiosk:up": "node scripts/console-kiosk.cjs up",
+    "kiosk:status": "node scripts/console-kiosk.cjs status",
+    "kiosk:down": "node scripts/console-kiosk.cjs down"
   },
   "devDependencies": {
     "electron": "^42.4.1"

@@ -534,6 +534,42 @@ jobs:
                  echo "::error::the kernel is not probing the configured endpoint (stale dispatch-table.json)"; exit 1; }
           echo "ok: gatewayStatus is bridged, follows the configured endpoint, and reports a reachable gateway as up"
 
+      # The edgeless kiosk lane is a second image (compose.kiosk.yaml) that
+      # renders the console in Chromium --app --kiosk under Xvfb and serves
+      # the framebuffer over noVNC. A Dockerfile that builds but cannot load
+      # the console page is useless, so boot it against the console started
+      # above and assert the page, the noVNC endpoint, and the health marker.
+      - name: Smoke the edgeless console kiosk image
+        run: |
+          set -euo pipefail
+          docker compose -p ci-kiosk -f compose.kiosk.yaml build
+          KIOSK_NETWORK=ci-smoke_default KIOSK_UPSTREAM_HOST=console-backend \
+            docker compose -p ci-kiosk -f compose.kiosk.yaml up -d
+          status="missing"
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' ci-kiosk-kiosk-1 2>/dev/null || echo "missing")
+            echo "kiosk attempt $i: $status"
+            [ "$status" = "healthy" ] && break
+            sleep 5
+          done
+          if [ "$status" != "healthy" ]; then
+            echo "::error::kiosk never became healthy (last: $status)"
+            docker compose -p ci-kiosk -f compose.kiosk.yaml logs --tail=80 || true
+            exit 1
+          fi
+          # noVNC must be served on the loopback-published port.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6080/vnc.html)
+          test "$code" = "200" || { echo "::error::noVNC returned $code"; exit 1; }
+          # Chromium must have loaded the console from the forwarded loopback
+          # origin (the exact origin the kernel's origin gate accepts).
+          docker exec ci-kiosk-kiosk-1 sh -c \
+            'curl -fsS http://127.0.0.1:9222/json/list' | grep -q '127.0.0.1:6770' \
+            || { echo "::error::kiosk did not load the console at 127.0.0.1:6770"; \
+                 docker exec ci-kiosk-kiosk-1 sh -c 'curl -s http://127.0.0.1:9222/json/list' || true; exit 1; }
+          echo "ok: kiosk is healthy, noVNC serves, Chromium loaded the console"
+      - name: Stop the kiosk
+        if: always()
+        run: KIOSK_NETWORK=ci-smoke_default docker compose -p ci-kiosk -f compose.kiosk.yaml down 2>/dev/null || true
       - name: Tear down
         if: always()
         run: docker compose -p ci-smoke -f compose.console.yaml down -v

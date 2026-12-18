@@ -190,6 +190,34 @@ Linux 上 `sudo dnf remove agent-desktop && rm -rf ~/.config/agent-desktop
 
 这是 V2.5 的一个刻意决定：桌面端的威胁模型是本地用户优先，接入远程遥测会扩大信任表面。需要可观测性的操作员可以直接 tail 应用内 Console、运行时日志目录，或者 auto-update 通道的 CDN 日志。
 
+## 控制台 kiosk 车道（无边框浏览器）
+
+如果需要在 kiosk 显示器或浏览器标签页中显示控制台外壳，且不带任何浏览器
+chrome（无标签栏、无地址栏、无工具栏），可在任一控制台模式下运行 Chromium
+kiosk 车道：
+
+```powershell
+npm.cmd run stack:core      # 或 stack:full —— 控制台必须已运行
+npm.cmd run kiosk:up core   # 或：npm.cmd run kiosk:up full
+```
+
+然后打开 `http://127.0.0.1:6080` 使用 noVNC（仅回环），或用浏览器访问该地址。
+kiosk 使用 `chromium --app --kiosk` 渲染 `http://127.0.0.1:6770` 的控制台，
+因此完全没有标签栏或工具栏。
+
+- **它是独立的 Compose 项目（`cc-kiosk`）。** 它不向 `compose.stack.yaml`
+  添加服务，因此栈编排器的精确服务集就绪检查不受影响。它以外部网络方式
+  加入栈网络，并在容器内把 `127.0.0.1:6770` 转发到控制台服务
+  （core 为 `console-backend`，full 为 `pod`）—— 正是内核 origin gate
+  已接受的来源。
+- **kiosk 中不含凭证。** 操作员在页面上自行登录（通过 kiosk 显示器或 noVNC）。
+  operator token 从不进入 kiosk 的环境变量或文件。
+- **端口：** 仅发布 noVNC（`6080`），且仅绑定 `127.0.0.1`。VNC 端口与
+  Chromium DevTools 端口保留在容器内部。
+- **停止：** `npm.cmd run kiosk:down`；`npm.cmd run kiosk:status` 显示项目状态。
+  kiosk 拒绝破坏性的卷参数。若希望 Docker 移除栈网络，请先停止 kiosk 再执行
+  `stack:down`。
+
 ## 合规与治理
 
 - **许可** —— `LICENSE`（双许可：AGPL-3.0-or-later 为主 + Apache-2.0 + MIT 兼容）。继承框架代码是硬 MIT。
