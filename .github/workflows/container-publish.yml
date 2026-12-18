@@ -44,6 +44,7 @@ concurrency:
 
 env:
   IMAGE_NAME: cubecloud-console-backend
+  KIOSK_IMAGE_NAME: cubecloud-console-kiosk
   REGISTRY: ghcr.io
 
 jobs:
@@ -182,3 +183,108 @@ jobs:
       - name: Clean up smoke container
         if: always()
         run: docker rm -f publish-smoke 2>/dev/null || true
+
+  publish-kiosk:
+    name: Build, push, and boot-verify the edgeless kiosk image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Derive lowercase image owner
+        id: owner
+        run: echo "value=${OWNER,,}" >> "$GITHUB_OUTPUT"
+        env:
+          OWNER: ${{ github.repository_owner }}
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Derive image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/${{ env.KIOSK_IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=edge,branch=main
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+          labels: |
+            org.opencontainers.image.title=Cubecloud Console Kiosk
+            org.opencontainers.image.description=Edgeless Chromium kiosk shell for the Cubecloud console
+            org.opencontainers.image.licenses=AGPL-3.0-or-later OR Apache-2.0 OR MIT
+
+      - name: Log in to GHCR
+        if: github.event_name != 'workflow_dispatch' || inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build first without pushing so a broken build never leaves a tag behind.
+      - name: Build kiosk image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: agent-desktop/console-kiosk/Dockerfile
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=kiosk
+          cache-to: type=gha,scope=kiosk,mode=max
+
+      # Prove the image actually loads the console page before publishing:
+      # boot it against a stub console (the kiosk image itself carries node)
+      # and assert health + noVNC + the CDP page target at 127.0.0.1:6770.
+      - name: Boot-verify the kiosk image
+        run: |
+          set -euo pipefail
+          IMAGE=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
+          docker network create kiosk-smoke-net
+          printf '%s\n' 'const http=require("http");http.createServer((q,r)=>{if(q.url==="/health"){r.writeHead(200,{"content-type":"application/json"});r.end("{\"status\":\"ok\"}");return}r.writeHead(200,{"content-type":"text/html"});r.end("<!doctype html><title>stub console</title><p>stub</p>")}).listen(6770,"0.0.0.0")' > /tmp/kiosk-stub.cjs
+          docker run -d --name kiosk-smoke-console --network kiosk-smoke-net \
+            --network-alias console-backend --entrypoint node -v /tmp/kiosk-stub.cjs:/tmp/kiosk-stub.cjs:ro "$IMAGE" /tmp/kiosk-stub.cjs >/dev/null
+          docker run -d --name kiosk-smoke --network kiosk-smoke-net \
+            -e KIOSK_UPSTREAM_HOST=console-backend \
+            -p 127.0.0.1:6080:6080 "$IMAGE"
+          status="missing"
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' kiosk-smoke 2>/dev/null || echo "missing")
+            echo "kiosk attempt $i: $status"
+            [ "$status" = "healthy" ] && break
+            sleep 5
+          done
+          if [ "$status" != "healthy" ]; then
+            echo "::error::kiosk image never became healthy (last: $status)"
+            docker logs --tail=80 kiosk-smoke || true
+            exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6080/vnc.html)
+          test "$code" = "200" || { echo "::error::noVNC returned $code"; exit 1; }
+          docker exec kiosk-smoke sh -c 'curl -fsS http://127.0.0.1:9222/json/list' | grep -q '127.0.0.1:6770' \
+            || { echo "::error::kiosk did not load the console at 127.0.0.1:6770"; exit 1; }
+          echo "ok: kiosk image healthy, noVNC serves, Chromium loaded the console"
+          docker rm -f kiosk-smoke kiosk-smoke-console >/dev/null 2>&1 || true
+          docker network rm kiosk-smoke-net >/dev/null 2>&1 || true
+
+      - name: Push to GHCR
+        if: github.event_name != 'workflow_dispatch' || inputs.push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: agent-desktop/console-kiosk/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=kiosk
+          cache-to: type=gha,scope=kiosk,mode=max
+
+      - name: Clean up kiosk smoke
+        if: always()
+        run: |
+          docker rm -f kiosk-smoke kiosk-smoke-console >/dev/null 2>&1 || true
+          docker network rm kiosk-smoke-net >/dev/null 2>&1 || true

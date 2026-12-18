@@ -1,0 +1,77 @@
+# Edgeless console kiosk: the browser shell on :6770 rendered by Chromium
+# in --app --kiosk mode, viewable on a kiosk display or through noVNC at
+# http://127.0.0.1:6080.
+#
+# This is deliberately a SEPARATE Compose project (`cc-kiosk`) from the
+# console stack (`cc` / `cubecloud-stack`):
+#
+#   * The stack orchestrator (`npm run stack:core|full`) asserts an exact
+#     service set from `docker compose ps --all`, so an extra service in
+#     the stack project would fail its readiness gate even when profile-gated
+#     and not started.
+#
+# The kiosk joins the running stack's network as an EXTERNAL network and
+# forwards 127.0.0.1:6770 inside the container to the console service. That
+# is portable across Docker Desktop (Windows/macOS) and Linux: a host-gateway
+# hop cannot reach the stack's loopback-only published port on Linux.
+#
+# Because the page loads from the exact http://127.0.0.1:6770 origin the
+# kernel already allows for its listening port, the kernel's
+# transport-security gate is unchanged.
+#
+# Operator commands (the script sets the network + upstream per console mode):
+#
+#   npm run kiosk:up core      # kiosk against the core console (cc)
+#   npm run kiosk:up full      # kiosk against the full stack (cubecloud-stack)
+#   npm run kiosk:status
+#   npm run kiosk:down
+#
+# Bring the console stack up first (`npm run stack:core|full`); the kiosk
+# refuses to start when the stack network does not exist. The kiosk holds no
+# credentials: the operator signs in on the page itself (over the kiosk
+# display or noVNC). The operator token is never placed in this project's
+# environment.
+#
+# Trust boundary: joining the stack network puts the kiosk browser on the same
+# internal network as the console stack's services. Stop the kiosk
+# (`npm run kiosk:down`) before `stack:down` if you want Docker to remove the
+# stack network.
+
+name: cc-kiosk
+
+services:
+  kiosk:
+    build:
+      context: ./
+      dockerfile: agent-desktop/console-kiosk/Dockerfile
+    image: ${KIOSK_IMAGE:-ghcr.io/jzkk720/cubecloud-console-kiosk}:${KIOSK_IMAGE_TAG:-edge}
+    pull_policy: ${KIOSK_PULL:-missing}
+    restart: unless-stopped
+    environment:
+      # Port the console listens on inside the stack network, and the exact
+      # port the in-container forwarder binds on 127.0.0.1.
+      KIOSK_CONSOLE_PORT: "6770"
+      # Console service inside the stack network. The operator script sets
+      # this per mode: `console-backend` for core, `pod` for full (the console
+      # shares the pod's network namespace there).
+      KIOSK_UPSTREAM_HOST: "${KIOSK_UPSTREAM_HOST:-console-backend}"
+      KIOSK_UPSTREAM_PORT: "6770"
+      KIOSK_NOVNC_PORT: "6080"
+      KIOSK_SCREEN: "${KIOSK_SCREEN:-1440x900x24}"
+      KIOSK_HEALTH_FILE: "/tmp/kiosk-ready"
+    networks:
+      - stack
+    ports:
+      # noVNC only; the VNC port and the CDP port stay inside the container.
+      - "127.0.0.1:${KIOSK_NOVNC_PORT:-6080}:6080"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/kiosk-ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  stack:
+    external: true
+    name: ${KIOSK_NETWORK:-cubecloud-stack_default}
