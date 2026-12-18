@@ -79,6 +79,23 @@ export default {
   integrationsSessionReadOnlyHint:
     "The selected session is bound to a built-in read-only agent. Use a session-scoped editable agent before registering.",
   integrationsSession: "Target session",
+  integrationsPromoteTitle: "Create an editable session agent",
+  integrationsPromoteHint:
+    "The selected session is bound to a built-in read-only agent. Promote a new session-scoped agent from a small bundle; the new session becomes the target for Helix registration.",
+  integrationsPromoteNeedBundleScope:
+    "Create an editable agent needs the workspace.bundle.promote scope on the current credential.",
+  integrationsAuthorizeBundle: "Authorize bundle access",
+  integrationsAuthorizeBundleError:
+    "Bundle access authorization failed. Check the workspace connection and try again.",
+  integrationsPromoteName: "Agent name",
+  integrationsPromoteHarness: "Harness",
+  integrationsPromoteModel: "Model",
+  integrationsPromoteAction: "Create editable agent",
+  integrationsPromoting: "Creating editable agent…",
+  integrationsPromoteSuccess:
+    "Editable agent created — session {{sessionId}}. Choose it in Sessions and agents, then register Helix Foundry.",
+  integrationsPromoteUnsupported:
+    "This workspace does not offer delegated bundle-promotion authorization.",
   integrationsReadOnlyTools: "Read-only tools",
   integrationsTokenHint:
     "The broker token remains in the desktop and is never shown or entered here.",

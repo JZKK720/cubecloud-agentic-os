@@ -117,11 +117,20 @@ function installHelixApi(
   registration = vi
     .fn<Window["hermesAPI"]["workspaceHelixMcpRegister"]>()
     .mockResolvedValue(registerResult()),
+  promotion = vi.fn().mockResolvedValue({
+    success: true,
+    agentId: "agent-editable-1",
+    agentName: "helix-editor",
+    sessionId: "session-editable-1",
+    conflict: false,
+    error: null,
+  }),
 ): {
   status: ReturnType<typeof vi.fn<() => Promise<HelixStatus>>>;
   register: ReturnType<
     typeof vi.fn<Window["hermesAPI"]["workspaceHelixMcpRegister"]>
   >;
+  promote: ReturnType<typeof vi.fn>;
 } {
   const statusMock =
     typeof status === "function" ? status : vi.fn().mockResolvedValue(status);
@@ -130,9 +139,10 @@ function installHelixApi(
     value: {
       workspaceHelixMcpStatus: statusMock,
       workspaceHelixMcpRegister: registration,
+      agentBundlePromote: promotion,
     },
   });
-  return { status: statusMock, register: registration };
+  return { status: statusMock, register: registration, promote: promotion };
 }
 
 function installMcpAuthorizationApi(): {
@@ -144,6 +154,7 @@ function installMcpAuthorizationApi(): {
   register: ReturnType<
     typeof vi.fn<Window["hermesAPI"]["workspaceHelixMcpRegister"]>
   >;
+  promote: ReturnType<typeof vi.fn>;
 } {
   const authorize = vi
     .fn<Window["hermesAPI"]["workspaceDeviceAuthorize"]>()
@@ -165,14 +176,14 @@ function installMcpAuthorizationApi(): {
       expiresAt: Date.UTC(2026, 11, 14),
     });
   const openExternal = vi.fn();
-  const { register } = installHelixApi();
+  const { register, promote } = installHelixApi();
   Object.assign(window.hermesAPI, {
     workspaceDeviceAuthorize: authorize,
     workspaceDevicePoll: poll,
     workspaceDevicePollCancel: vi.fn().mockResolvedValue(false),
     openExternal,
   });
-  return { authorize, poll, openExternal, register };
+  return { authorize, poll, openExternal, register, promote };
 }
 
 function consoleState(
@@ -703,6 +714,96 @@ describe("workspace Helix integration UI", () => {
       screen.getByRole("button", { name: "Review registration" }),
     );
     expect(register).not.toHaveBeenCalled();
+  });
+
+  it("promotes an editable session-scoped agent when the bound agent is read-only", async () => {
+    const { register, promote } = installHelixApi();
+    const reload = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(
+      <IntegrationsPanel
+        baseUrl={BASE_URL}
+        sessionId={SESSION_ID}
+        sessionMcpEditable={false}
+        manifest={MANIFEST}
+        grantedScopes={[
+          ...MCP_SCOPES,
+          WORKSPACE_BUNDLE_PROMOTE_SCOPE,
+        ]}
+        onReload={reload}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelector("[data-integration-state]"),
+      ).toHaveAttribute("data-integration-state", "session-read-only"),
+    );
+
+    // The promote form collects the agent name, harness and model explicitly —
+    // the desktop never invents a persona or model on the operator's behalf.
+    const promoteButton = screen.getByRole("button", {
+      name: "Create editable agent",
+    });
+    expect(promoteButton).toBeDisabled();
+
+    const nameInput = screen.getByLabelText("Agent name");
+    const modelInput = screen.getByLabelText("Model");
+    const harnessSelect = screen.getByLabelText("Harness");
+
+    fireEvent.change(nameInput, { target: { value: "helix-editor" } });
+    fireEvent.change(modelInput, { target: { value: "hermes-agent" } });
+    fireEvent.change(harnessSelect, { target: { value: "claude-sdk" } });
+
+    expect(promoteButton).toBeEnabled();
+    fireEvent.click(promoteButton);
+
+    await waitFor(() =>
+      expect(promote).toHaveBeenCalledWith(BASE_URL, {
+        name: "helix-editor",
+        prompt: expect.any(String),
+        harness: "claude-sdk",
+        model: "hermes-agent",
+      }),
+    );
+    expect(register).not.toHaveBeenCalled();
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(
+      screen.getByText(/Editable agent created/i),
+    ).toBeTruthy();
+  });
+
+  it("offers the promote flow without bundle scope by authorizing it first", async () => {
+    const { authorize, poll, openExternal, promote } =
+      installMcpAuthorizationApi();
+    const { container } = render(
+      <IntegrationsPanel
+        baseUrl={BASE_URL}
+        sessionId={SESSION_ID}
+        sessionMcpEditable={false}
+        manifest={MANIFEST}
+        grantedScopes={[...MCP_SCOPES]}
+        onReload={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelector("[data-integration-state]"),
+      ).toHaveAttribute("data-integration-state", "session-read-only"),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Authorize bundle access" }),
+    );
+    await waitFor(() =>
+      expect(authorize).toHaveBeenCalledWith(BASE_URL, {
+        includeMcpScope: true,
+        includeBundleScope: true,
+      }),
+    );
+    await waitFor(() => expect(openExternal).toHaveBeenCalled());
+    await waitFor(() => expect(poll).toHaveBeenCalled());
+    expect(promote).not.toHaveBeenCalled();
   });
 
   it("keeps unknown eligibility ready behind explicit confirmation", async () => {

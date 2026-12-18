@@ -416,6 +416,8 @@ interface AgentPromotionResult {
   success: boolean;
   agentId: string | null;
   agentName: string | null;
+  /** Session created alongside the promoted agent, when reported. */
+  sessionId?: string | null;
   conflict: boolean;
   error: string | null;
   auditError?: string;

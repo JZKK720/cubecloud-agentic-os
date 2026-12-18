@@ -282,9 +282,58 @@ describe("agent bundle compiler (P4/R2+R3)", () => {
       success: true,
       agentId: "ag_multipart",
       agentName: "cubecloud-researcher",
+      sessionId: "conv_multipart",
       conflict: false,
       error: null,
     });
+  });
+
+  it("reports the created session id from the multipart session form", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(CONTROL_MANIFEST))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            session_id: "conv_created_1",
+            agent_id: "ag_created_1",
+            agent_name: "editable-agent",
+          },
+          201,
+        ),
+      );
+
+    const result = await promoteAgentBundle(
+      "http://127.0.0.1:6767",
+      { ...minimalInput, name: "editable-agent" },
+      null,
+      AUDIT_OPTIONS,
+    );
+
+    expect(result).toMatchObject({
+      success: true,
+      agentId: "ag_created_1",
+      agentName: "editable-agent",
+      sessionId: "conv_created_1",
+      conflict: false,
+      error: null,
+    });
+  });
+
+  it("keeps an opaque promotion usable when the session id is absent", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(CONTROL_MANIFEST))
+      .mockResolvedValueOnce(jsonResponse({ agent_id: "ag_only" }, 200));
+
+    const result = await promoteAgentBundle(
+      "http://127.0.0.1:6767",
+      minimalInput,
+      null,
+      AUDIT_OPTIONS,
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.agentId).toBe("ag_only");
+    expect(result.sessionId).toBeNull();
   });
 
   it("keeps a completed promotion successful when the audit write fails", async () => {
