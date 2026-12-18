@@ -207,6 +207,12 @@ export default {
     "選択したセッションは組み込みの読み取り専用エージェントにバインドされています。先に上で編集可能エージェントを作成してください。",
   openvikingMcpToolsLabel:
     "読み取り専用 OpenViking ツール",
+  integrationsPromoteUseSession: "このセッションを統合に使用",
+  openvikingMcpReview: "OpenViking 登録を確認",
+  openvikingMcpConfirmTitle: "OpenViking MCP 登録を確認",
+  openvikingMcpConfirmHint: "読み取り専用の OpenViking ブローカーを次のツールのみで登録します:",
+  openvikingMcpConfirm: "OpenViking 登録を確定",
+  openvikingMcpStatusLabel: "OpenViking ブローカーの状態",
   integrationsReadOnlyTools: "読み取り専用ツール",
   integrationsTokenHint: "ブローカーのトークンはデスクトップ内に保持され、ここに表示または入力されることはありません。",
   integrationsMcpRequired: "MCP アクセスが必要です",

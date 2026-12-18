@@ -52,6 +52,7 @@ export default function IntegrationsPanel({
   manifest = null,
   grantedScopes = [],
   onReload,
+  onUseSession,
 }: {
   baseUrl: string | null;
   sessionId: string | null;
@@ -59,6 +60,9 @@ export default function IntegrationsPanel({
   manifest?: WorkspaceControlManifest | null;
   grantedScopes?: readonly string[];
   onReload?: () => Promise<void>;
+  /** Operator-selected target session (e.g. right after promoting one).
+   *  Never called automatically. */
+  onUseSession?: (sessionId: string) => void;
 }): React.JSX.Element {
   const { t } = useI18n();
   const [status, setStatus] = useState<HelixMcpStatus | null>(null);
@@ -89,9 +93,13 @@ export default function IntegrationsPanel({
   const [ovLoadingStatus, setOvLoadingStatus] = useState(true);
   const [ovStatusFailed, setOvStatusFailed] = useState(false);
   const [ovRegistering, setOvRegistering] = useState(false);
+  const [ovConfirming, setOvConfirming] = useState(false);
   const [ovResult, setOvResult] = useState<HelixMcpRegisterResult | null>(null);
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const ovReviewButtonRef = useRef<HTMLButtonElement>(null);
+  const ovConfirmButtonRef = useRef<HTMLButtonElement>(null);
+  const ovRestoreReviewFocus = useRef(false);
   const restoreReviewFocus = useRef(false);
   const registrationAttempt = useRef(0);
   const authorizationAttempt = useRef(0);
@@ -198,10 +206,12 @@ export default function IntegrationsPanel({
       !targetSessionId ||
       ovStatus?.available !== true ||
       sessionMcpEditable === false ||
+      !ovConfirming ||
       ovRegistering
     ) {
       return;
     }
+    setOvConfirming(false);
     setOvRegistering(true);
     setOvResult(null);
     try {
@@ -235,6 +245,11 @@ export default function IntegrationsPanel({
     }
   }
 
+  function usePromotedSession(): void {
+    if (!promoteResult?.sessionId || !onUseSession) return;
+    onUseSession(promoteResult.sessionId);
+  }
+
   useEffect(() => {
     authorizationAttempt.current += 1;
     setAuthorizing(false);
@@ -251,6 +266,23 @@ export default function IntegrationsPanel({
       }
     };
   }, [baseUrl]);
+
+  useEffect(() => {
+    setOvConfirming(false);
+    setOvRegistering(false);
+    setOvResult(null);
+  }, [baseUrl, targetSessionId, sessionMcpEditable]);
+
+  useEffect(() => {
+    if (ovConfirming) {
+      ovConfirmButtonRef.current?.focus();
+      return;
+    }
+    if (ovRestoreReviewFocus.current) {
+      ovRestoreReviewFocus.current = false;
+      ovReviewButtonRef.current?.focus();
+    }
+  }, [ovConfirming]);
 
   useEffect(() => {
     if (confirming) {
@@ -330,6 +362,24 @@ export default function IntegrationsPanel({
   function cancelConfirmation(): void {
     restoreReviewFocus.current = true;
     setConfirming(false);
+  }
+
+  const canReviewOpenViking =
+    baseUrl !== null &&
+    targetSessionId !== null &&
+    ovStatus?.available === true &&
+    sessionMcpEditable !== false &&
+    !ovRegistering;
+
+  function openOpenVikingConfirmation(): void {
+    if (!canReviewOpenViking) return;
+    setOvResult(null);
+    setOvConfirming(true);
+  }
+
+  function cancelOpenVikingConfirmation(): void {
+    ovRestoreReviewFocus.current = true;
+    setOvConfirming(false);
   }
 
   async function confirmRegistration(): Promise<void> {
@@ -760,6 +810,19 @@ export default function IntegrationsPanel({
                   })}
                 </p>
               )}
+              {promoteResult?.sessionId && !promoteResult.error && onUseSession && (
+                <div className="workspace-integrations-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={usePromotedSession}
+                  >
+                    {t("workspaceConsole.integrationsPromoteUseSession", {
+                      defaultValue: "Use this session for integrations",
+                    })}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </section>
@@ -945,7 +1008,9 @@ export default function IntegrationsPanel({
       <div
         className="workspace-integrations-state"
         role="group"
-        aria-live="polite"
+        aria-label={t("workspaceConsole.openvikingMcpStatusLabel", {
+          defaultValue: "OpenViking broker status",
+        })}
       >
         <h3>
           {ovLoadingStatus
@@ -1010,28 +1075,6 @@ export default function IntegrationsPanel({
         </p>
       )}
 
-      <div className="workspace-integrations-actions">
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={
-            !baseUrl ||
-            !targetSessionId ||
-            ovStatus?.available !== true ||
-            sessionMcpEditable === false ||
-            ovRegistering
-          }
-          onClick={() => void registerOpenViking()}
-        >
-          {ovRegistering
-            ? t("workspaceConsole.openvikingMcpRegistering", {
-                defaultValue: "Registering OpenViking MCP…",
-              })
-            : t("workspaceConsole.openvikingMcpRegister", {
-                defaultValue: "Register OpenViking MCP",
-              })}
-        </button>
-      </div>
       {sessionMcpEditable === false && (
         <p className="workspace-integrations-error-detail">
           {t("workspaceConsole.openvikingMcpReadOnly", {
@@ -1039,6 +1082,89 @@ export default function IntegrationsPanel({
               "The selected session is bound to a built-in read-only agent. Create an editable agent above first.",
           })}
         </p>
+      )}
+
+      {!ovConfirming && sessionMcpEditable !== false && (
+        <div className="workspace-integrations-actions">
+          <button
+            ref={ovReviewButtonRef}
+            type="button"
+            className="btn btn-secondary"
+            disabled={!canReviewOpenViking}
+            onClick={openOpenVikingConfirmation}
+          >
+            {ovRegistering
+              ? t("workspaceConsole.openvikingMcpRegistering", {
+                  defaultValue: "Registering OpenViking MCP…",
+                })
+              : t("workspaceConsole.openvikingMcpReview", {
+                  defaultValue: "Review OpenViking registration",
+                })}
+          </button>
+        </div>
+      )}
+
+      {ovConfirming && targetSessionId && (
+        <div
+          className="workspace-integrations-confirmation"
+          role="group"
+          aria-labelledby="workspace-openviking-mcp-confirm-title"
+        >
+          <h3 id="workspace-openviking-mcp-confirm-title">
+            {t("workspaceConsole.openvikingMcpConfirmTitle", {
+              defaultValue: "Confirm OpenViking MCP registration",
+            })}
+          </h3>
+          <p>
+            {t("workspaceConsole.integrationsConfirmTarget", {
+              defaultValue: "Target workspace session:",
+            })}{" "}
+            <code>{targetSessionId}</code>
+          </p>
+          <p>
+            {t("workspaceConsole.openvikingMcpConfirmHint", {
+              defaultValue:
+                "Register the read-only OpenViking broker with exactly these tools:",
+            })}
+          </p>
+          <ul
+            className="workspace-integrations-tools"
+            aria-label={t("workspaceConsole.openvikingMcpToolsLabel", {
+              defaultValue: "Read-only OpenViking tools",
+            })}
+          >
+            {OPENVIKING_READ_ONLY_TOOL_NAMES.map((toolName) => (
+              <li key={toolName}>
+                <code>{toolName}</code>
+              </li>
+            ))}
+          </ul>
+          <div className="workspace-integrations-actions">
+            <button
+              ref={ovConfirmButtonRef}
+              type="button"
+              className="btn btn-primary"
+              disabled={ovRegistering}
+              onClick={() => void registerOpenViking()}
+            >
+              {ovRegistering
+                ? t("workspaceConsole.openvikingMcpRegistering", {
+                    defaultValue: "Registering OpenViking MCP…",
+                  })
+                : t("workspaceConsole.openvikingMcpConfirm", {
+                    defaultValue: "Confirm OpenViking registration",
+                  })}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={ovRegistering}
+              onClick={cancelOpenVikingConfirmation}
+            >
+              {t("workspaceConsole.cancel", { defaultValue: "Cancel" })}
+            </button>
+          </div>
+        </div>
       )}
     </section>
     </>
