@@ -305,6 +305,94 @@ describe("cubecloud-agent governance relay (P6, row G)", () => {
       });
     });
 
+    it("records matched true when 6767 reports the verdict reached a request", async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(CONTROL_MANIFEST))
+        .mockResolvedValueOnce(
+          jsonResponse(
+            { queued: false, matched: true, match_reason: "harness_future" },
+            202,
+          ),
+        );
+      const { resolveElicitation } = await import(
+        "../src/main/cubecloud-agent-governance"
+      );
+      const result = await resolveElicitation(
+        "http://127.0.0.1:6767",
+        "conv_1",
+        "elicit_matched",
+        { action: "accept" },
+        null,
+        AUDIT_OPTIONS,
+      );
+      expect(result.success).toBe(true);
+      expect(result.matched).toBe(true);
+      expect(result.matchReason).toBe("harness_future");
+      const [row] = await readWorkspaceAudit(1, AUDIT_OPTIONS);
+      expect(row).toMatchObject({
+        action: "governance.resolve",
+        result: "success",
+        matched: true,
+        matchReason: "harness_future",
+      });
+    });
+
+    it("does not audit an unmatched elicitation id as success", async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(CONTROL_MANIFEST))
+        .mockResolvedValueOnce(
+          jsonResponse(
+            { queued: false, matched: false, match_reason: "tombstoned" },
+            202,
+          ),
+        );
+      const { resolveElicitation } = await import(
+        "../src/main/cubecloud-agent-governance"
+      );
+      const result = await resolveElicitation(
+        "http://127.0.0.1:6767",
+        "conv_1",
+        "elicit_unknown",
+        { action: "accept" },
+        null,
+        AUDIT_OPTIONS,
+      );
+      expect(result.success).toBe(false);
+      expect(result.matched).toBe(false);
+      expect(result.matchReason).toBe("tombstoned");
+      expect(result.error).toMatch(/match/i);
+      const [row] = await readWorkspaceAudit(1, AUDIT_OPTIONS);
+      expect(row).toMatchObject({
+        action: "governance.resolve",
+        result: "failure",
+        matched: false,
+        matchReason: "tombstoned",
+      });
+      expect(row.error).toMatch(/match/i);
+    });
+
+    it("treats an older 6767 without matched as unknown, not unmatched", async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(CONTROL_MANIFEST))
+        .mockResolvedValueOnce(jsonResponse({ queued: false }, 202));
+      const { resolveElicitation } = await import(
+        "../src/main/cubecloud-agent-governance"
+      );
+      const result = await resolveElicitation(
+        "http://127.0.0.1:6767",
+        "conv_1",
+        "elicit_legacy",
+        { action: "accept" },
+        null,
+        AUDIT_OPTIONS,
+      );
+      expect(result.success).toBe(true);
+      expect(result.matched).toBeNull();
+      expect(result.matchReason).toBeNull();
+      const [row] = await readWorkspaceAudit(1, AUDIT_OPTIONS);
+      expect(row).toMatchObject({ action: "governance.resolve", result: "success" });
+    });
+
     it("rejects an empty elicitation id before any network call", async () => {
       const { resolveElicitation } = await import(
         "../src/main/cubecloud-agent-governance"
