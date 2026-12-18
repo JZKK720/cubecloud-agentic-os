@@ -10118,6 +10118,39 @@ select:focus-visible {
   flex-direction: column;
   gap: 8px;
 }
+.tools-agent-reach-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 8px;
+  background: var(--bg-secondary, #f6f8fa);
+}
+.tools-agent-reach-config-title {
+  font-size: 0.9em;
+  font-weight: 600;
+  margin: 0;
+}
+.tools-agent-reach-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82em;
+  color: var(--text-muted, #888);
+}
+.tools-agent-reach-config-hint {
+  font-size: 0.8em;
+  color: var(--text-muted, #888);
+  margin: 0;
+  line-height: 1.4;
+}
+.tools-agent-reach-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .tools-agent-reach-installed {
   color: var(--success, #1a7f37);
   display: flex;

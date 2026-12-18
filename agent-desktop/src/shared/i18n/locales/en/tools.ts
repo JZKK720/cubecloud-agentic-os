@@ -120,6 +120,22 @@ export default {
         "Optional agent context database — resources, memories, and skills in one browsable viking:// filesystem (interop-only; AGPL core).",
       reachable: "Reachable",
       unreachable: "Not reachable",
+      configTitle: "OpenViking connection",
+      configUrl: "OpenViking URL",
+      configKey: "User API key",
+      configKeySet: "API key saved — leave blank to keep it",
+      configKeyHint:
+        "Saved in the local desktop config. The key is never shown again.",
+      configSave: "Save",
+      configProbe: "Test connection",
+      configClearKey: "Clear key",
+      configSaved: "OpenViking connection saved.",
+      configSaveError: "Could not save the OpenViking connection.",
+      configProbeError: "Could not probe OpenViking.",
+      configCleared: "OpenViking API key cleared.",
+      configInvalidUrl: "Enter a valid http(s) URL (origin only).",
+      configBrokerHint:
+        "Register the read-only OpenViking MCP broker on a session from Integrations.",
     },
     gbrain: {
       title: "GBrain (Persistent Memory)",

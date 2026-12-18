@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-13T20:15:54.444Z",
+  "generatedAt": "2026-12-18T08:20:09.893Z",
   "totals": {
-    "methods": 339,
-    "withChannel": 338,
+    "methods": 342,
+    "withChannel": 341,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1125,6 +1125,21 @@
     {
       "name": "openvikingProbe",
       "channel": "openviking-probe",
+      "kind": "invoke"
+    },
+    {
+      "name": "openvikingConfigRead",
+      "channel": "openviking-config-read",
+      "kind": "invoke"
+    },
+    {
+      "name": "openvikingConfigSave",
+      "channel": "openviking-config-save",
+      "kind": "invoke"
+    },
+    {
+      "name": "openvikingConfigProbe",
+      "channel": "openviking-config-probe",
       "kind": "invoke"
     },
     {

@@ -105,6 +105,12 @@ describe("New APIs from v0.8/v0.9 features", () => {
     expect(preloadMethods).toContain("xerjConfigSave");
     expect(typeMethods).toContain("xerjConfigRead");
     expect(typeMethods).toContain("xerjConfigSave");
+    expect(preloadMethods).toContain("openvikingConfigRead");
+    expect(preloadMethods).toContain("openvikingConfigSave");
+    expect(preloadMethods).toContain("openvikingConfigProbe");
+    expect(typeMethods).toContain("openvikingConfigRead");
+    expect(typeMethods).toContain("openvikingConfigSave");
+    expect(typeMethods).toContain("openvikingConfigProbe");
   });
 
   it("has workspace device-poll cancellation", () => {

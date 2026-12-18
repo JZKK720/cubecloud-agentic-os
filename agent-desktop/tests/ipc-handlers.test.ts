@@ -94,6 +94,9 @@ describe("New IPC handlers from v0.8/v0.9 features", () => {
     "xerj-probe-configured",
     "xerj-config-read",
     "xerj-config-save",
+    "openviking-config-read",
+    "openviking-config-save",
+    "openviking-config-probe",
   ];
 
   for (const ch of newChannels) {
@@ -127,6 +130,19 @@ describe("XERJ config IPC boundary", () => {
     );
     expect(genericBridgeSrc).not.toMatch(
       /function\s+validateXerj(?:Config)?PatchInput/,
+    );
+  });
+
+  it("wires the OpenViking config IPC boundary through the shared validator", () => {
+    expect(indexSrc).toMatch(
+      /ipcMain\.handle\(\s*"openviking-config-read",\s*\(\)\s*=>\s*readOpenVikingPublicConfig\(\),?\s*\);?/,
+    );
+    expect(indexSrc).toMatch(
+      /ipcMain\.handle\(\s*"openviking-config-save",[\s\S]*?saveOpenVikingPublicConfig\(validateOpenVikingConfigPatchInput\(patch\)\),?\s*\);/,
+    );
+    expect(indexSrc).toContain("validateOpenVikingConfigPatchInput,");
+    expect(genericBridgeSrc).toContain(
+      "tools.validateOpenVikingConfigPatchInput as (v: unknown) => unknown",
     );
   });
 

@@ -327,6 +327,148 @@ describe("ManagedApp config-block isolation", () => {
   });
 });
 
+describe("OpenViking public config", () => {
+  it("returns only the default public fields", async () => {
+    const { readOpenVikingPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    expect(readOpenVikingPublicConfig()).toEqual({
+      baseUrl: "http://127.0.0.1:1933",
+      apiKeyConfigured: false,
+    });
+  });
+
+  it("validates an API key only when one is stored or supplied", async () => {
+    const { saveOpenVikingPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    expect(
+      saveOpenVikingPublicConfig({ baseUrl: "http://viking.example.test:1933" })
+        .ok,
+    ).toBe(true);
+    expect(saveOpenVikingPublicConfig({ clearApiKey: true }).ok).toBe(true);
+  });
+
+  it("saves a normalized origin and a write-only key without echoing it", async () => {
+    const {
+      loadOpenVikingAppConfig,
+      readOpenVikingPublicConfig,
+      saveOpenVikingPublicConfig,
+    } = await import("../src/main/managed-apps/tools");
+    const secret = "ov-user-key-boundary-secret";
+    const result = saveOpenVikingPublicConfig({
+      baseUrl: "https://viking.example.test:1933/",
+      apiKey: secret,
+    });
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        baseUrl: "https://viking.example.test:1933",
+        apiKeyConfigured: true,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain(secret);
+    expect(result.config).not.toHaveProperty("apiKey");
+    const publicConfig = readOpenVikingPublicConfig();
+    expect(publicConfig).toEqual(result.config);
+    expect(JSON.stringify(publicConfig)).not.toContain(secret);
+    expect(loadOpenVikingAppConfig().apiKey).toBe(secret);
+  });
+
+  it("keeps the saved key across an origin-preserving save", async () => {
+    const { loadOpenVikingAppConfig, saveOpenVikingPublicConfig } =
+      await import("../src/main/managed-apps/tools");
+    saveOpenVikingPublicConfig({
+      baseUrl: "http://127.0.0.1:1933",
+      apiKey: "ov-keep-secret",
+    });
+    const result = saveOpenVikingPublicConfig({
+      baseUrl: "http://127.0.0.1:1933/",
+    });
+    expect(result.ok).toBe(true);
+    expect(loadOpenVikingAppConfig().apiKey).toBe("ov-keep-secret");
+  });
+
+  it("rejects an origin change that would carry the old key silently", async () => {
+    const { loadOpenVikingAppConfig, saveOpenVikingPublicConfig } =
+      await import("../src/main/managed-apps/tools");
+    saveOpenVikingPublicConfig({
+      baseUrl: "http://127.0.0.1:1933",
+      apiKey: "ov-origin-bound-secret",
+    });
+    const before = readAppBlock<Record<string, unknown>>("openviking");
+    const changed = saveOpenVikingPublicConfig({
+      baseUrl: "http://127.0.0.1:1934",
+    });
+    expect(changed).toEqual({
+      ok: false,
+      error:
+        "OpenViking API key must be explicitly replaced or cleared when the base origin changes",
+    });
+    expect(readAppBlock("openviking")).toEqual(before);
+    expect(loadOpenVikingAppConfig().apiKey).toBe("ov-origin-bound-secret");
+  });
+
+  it("clears the saved key explicitly", async () => {
+    const { loadOpenVikingAppConfig, saveOpenVikingPublicConfig } =
+      await import("../src/main/managed-apps/tools");
+    saveOpenVikingPublicConfig({
+      baseUrl: "http://127.0.0.1:1933",
+      apiKey: "ov-clear-secret",
+    });
+    const cleared = saveOpenVikingPublicConfig({ clearApiKey: true });
+    expect(cleared).toEqual({
+      ok: true,
+      config: { baseUrl: "http://127.0.0.1:1933", apiKeyConfigured: false },
+    });
+    expect(loadOpenVikingAppConfig().apiKey).toBeNull();
+  });
+
+  it.each([
+    ["an invalid protocol", "ftp://viking.example.test:1933"],
+    ["a path", "http://127.0.0.1:1933/api/v1"],
+    ["a query", "http://127.0.0.1:1933?mode=test"],
+    ["a fragment", "http://127.0.0.1:1933#status"],
+  ])("rejects %s before writing", async (_label, baseUrl) => {
+    const { saveOpenVikingPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const before = readAppBlock<Record<string, unknown>>("openviking");
+    const result = saveOpenVikingPublicConfig({ baseUrl });
+    expect(result.ok).toBe(false);
+    expect(readAppBlock("openviking")).toEqual(before);
+  });
+
+  it("rejects an API key over plain HTTP to a non-loopback host", async () => {
+    const { saveOpenVikingPublicConfig } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    const before = readAppBlock<Record<string, unknown>>("openviking");
+    const result = saveOpenVikingPublicConfig({
+      baseUrl: "http://viking.example.test:1933",
+      apiKey: "ov-plaintext-secret",
+    });
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "OpenViking API keys require HTTPS or a loopback HTTP origin",
+    });
+    expect(readAppBlock("openviking")).toEqual(before);
+  });
+
+  it("rejects unsupported fields in a config patch", async () => {
+    const { validateOpenVikingConfigPatchInput } = await import(
+      "../src/main/managed-apps/tools"
+    );
+    expect(() =>
+      validateOpenVikingConfigPatchInput({ baseUrl: "http://127.0.0.1:1933", token: "x" }),
+    ).toThrow(/unsupported fields/);
+    expect(() => validateOpenVikingConfigPatchInput(null)).toThrow(
+      /must be an object/,
+    );
+  });
+});
+
 describe("Xerj public config", () => {
   it("returns only the default public fields", async () => {
     const { readXerjPublicConfig } = await import(

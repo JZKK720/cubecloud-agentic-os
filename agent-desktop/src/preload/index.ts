@@ -27,6 +27,10 @@ import type {
   XerjConfigPatch,
   XerjPublicConfig,
 } from "../main/managed-apps/tools";
+import type {
+  OpenVikingConfigPatch,
+  OpenVikingPublicConfig,
+} from "../main/managed-apps/tools";
 import type { XerjProbeResult } from "../main/xerj-probe";
 import type { ProvisionResult } from "../main/cubecloud-agent-config";
 import type {
@@ -1982,6 +1986,20 @@ const hermesAPI = {
     options?: { apiKey?: string | null },
   ): Promise<OpenVikingProbeResult> =>
     ipcRenderer.invoke("openviking-probe", rawUrl, options),
+  openvikingConfigRead: (): Promise<OpenVikingPublicConfig> =>
+    ipcRenderer.invoke("openviking-config-read"),
+  openvikingConfigSave: (
+    patch: OpenVikingConfigPatch,
+  ): Promise<{
+    ok: boolean;
+    config?: OpenVikingPublicConfig;
+    error?: string;
+  }> => ipcRenderer.invoke("openviking-config-save", patch),
+  openvikingConfigProbe: (
+    rawUrl?: string | null,
+    options?: { apiKey?: string | null },
+  ): Promise<OpenVikingProbeResult> =>
+    ipcRenderer.invoke("openviking-config-probe", rawUrl, options),
 
   // Agent bundle promotion — P4/R2+R3 (operator-triggered upload).
   agentBundlePromote: (

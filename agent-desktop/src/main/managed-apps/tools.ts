@@ -11,6 +11,8 @@
 // license per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import {
+  allowsOpenVikingApiKey,
+  normalizeOpenVikingBaseUrl,
   probeOpenViking,
   OPENVIKING_DEFAULT_URL,
   type OpenVikingProbeResult,
@@ -72,6 +74,17 @@ import {
 export interface OpenVikingAppConfig extends Record<string, unknown> {
   baseUrl: string;
   apiKey: string | null;
+}
+
+export interface OpenVikingPublicConfig {
+  baseUrl: string;
+  apiKeyConfigured: boolean;
+}
+
+export interface OpenVikingConfigPatch {
+  baseUrl?: string;
+  apiKey?: string;
+  clearApiKey?: boolean;
 }
 
 export interface WeknoraAppConfig extends Record<string, unknown> {
@@ -189,6 +202,164 @@ export function saveOpenVikingAppConfig(
   patch: Partial<OpenVikingAppConfig>,
 ): OpenVikingAppConfig | null {
   return writeAppBlock<OpenVikingAppConfig>("openviking", patch);
+}
+
+export function validateOpenVikingConfigPatchInput(
+  input: unknown,
+): OpenVikingConfigPatch {
+  if (
+    input === null ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    (Object.getPrototypeOf(input) !== Object.prototype &&
+      Object.getPrototypeOf(input) !== null)
+  ) {
+    throw new TypeError("OpenViking config patch must be an object");
+  }
+  const patch = input as Record<string, unknown>;
+  const allowedFields = new Set(["baseUrl", "apiKey", "clearApiKey"]);
+  if (
+    Reflect.ownKeys(patch).some(
+      (key) => typeof key !== "string" || !allowedFields.has(key),
+    )
+  ) {
+    throw new TypeError("OpenViking config patch contains unsupported fields");
+  }
+  const validated: OpenVikingConfigPatch = {};
+  if (Object.prototype.hasOwnProperty.call(patch, "baseUrl")) {
+    if (typeof patch.baseUrl !== "string") {
+      throw new TypeError("OpenViking base URL must be a string");
+    }
+    validated.baseUrl = patch.baseUrl;
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "apiKey")) {
+    if (typeof patch.apiKey !== "string") {
+      throw new TypeError("OpenViking API key must be a string");
+    }
+    validated.apiKey = patch.apiKey;
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "clearApiKey")) {
+    if (typeof patch.clearApiKey !== "boolean") {
+      throw new TypeError("OpenViking clearApiKey must be a boolean");
+    }
+    validated.clearApiKey = patch.clearApiKey;
+  }
+  return validated;
+}
+
+function toOpenVikingPublicConfig(
+  config: OpenVikingAppConfig,
+): OpenVikingPublicConfig {
+  return {
+    baseUrl:
+      normalizeOpenVikingBaseUrl(config.baseUrl) ?? OPENVIKING_DEFAULT_URL,
+    apiKeyConfigured: Boolean(config.apiKey?.trim()),
+  };
+}
+
+export function readOpenVikingPublicConfig(): OpenVikingPublicConfig {
+  return toOpenVikingPublicConfig(loadOpenVikingAppConfig());
+}
+
+export function saveOpenVikingPublicConfig(
+  patch: OpenVikingConfigPatch,
+): { ok: boolean; config?: OpenVikingPublicConfig; error?: string } {
+  const current = loadOpenVikingAppConfig();
+  const currentBaseUrl =
+    normalizeOpenVikingBaseUrl(current.baseUrl) ?? OPENVIKING_DEFAULT_URL;
+  let baseUrl = currentBaseUrl;
+
+  if (patch.baseUrl !== undefined) {
+    const raw = patch.baseUrl.trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      return { ok: false, error: "OpenViking base URL must be a valid http(s) origin" };
+    }
+    if (
+      parsed.pathname !== "/" ||
+      parsed.search !== "" ||
+      parsed.hash !== "" ||
+      raw.includes("?") ||
+      raw.includes("#") ||
+      parsed.username !== "" ||
+      parsed.password !== ""
+    ) {
+      return {
+        ok: false,
+        error:
+          "OpenViking base URL must be an origin without credentials, path, query, or fragment",
+      };
+    }
+    const normalized = normalizeOpenVikingBaseUrl(raw);
+    if (!normalized) {
+      return { ok: false, error: "OpenViking base URL must be a valid http(s) origin" };
+    }
+    baseUrl = normalized;
+  }
+
+  const hasKeyReplacement = Object.prototype.hasOwnProperty.call(
+    patch,
+    "apiKey",
+  );
+  const replacingKey = hasKeyReplacement && Boolean(patch.apiKey?.trim());
+  if (
+    baseUrl !== currentBaseUrl &&
+    Boolean(current.apiKey?.trim()) &&
+    !replacingKey &&
+    patch.clearApiKey !== true
+  ) {
+    return {
+      ok: false,
+      error:
+        "OpenViking API key must be explicitly replaced or cleared when the base origin changes",
+    };
+  }
+
+  let apiKey = current.apiKey?.trim() ? current.apiKey : null;
+  if (patch.clearApiKey === true) {
+    apiKey = null;
+  } else if (hasKeyReplacement && patch.apiKey?.trim()) {
+    apiKey = patch.apiKey.trim();
+  }
+  if (apiKey && !allowsOpenVikingApiKey(baseUrl)) {
+    return {
+      ok: false,
+      error: "OpenViking API keys require HTTPS or a loopback HTTP origin",
+    };
+  }
+
+  const saved = writeAppBlock<OpenVikingAppConfig>("openviking", {
+    baseUrl,
+    apiKey,
+  });
+  if (!saved) {
+    return { ok: false, error: "Unable to save OpenViking config" };
+  }
+  return { ok: true, config: toOpenVikingPublicConfig(saved) };
+}
+
+/** Probe the saved endpoint (or one the operator just typed) with the saved
+ *  key, or a replacement key that has not been persisted yet. The key is
+ *  never echoed back. */
+export async function probeOpenVikingConfigured(
+  rawBaseUrl: string | null | undefined = null,
+  options: { apiKey?: string | null } = {},
+): Promise<OpenVikingProbeResult> {
+  const config = loadOpenVikingAppConfig();
+  const baseUrl =
+    normalizeOpenVikingBaseUrl(rawBaseUrl ?? config.baseUrl) ??
+    OPENVIKING_DEFAULT_URL;
+  const replacement =
+    typeof options.apiKey === "string" ? options.apiKey.trim() : "";
+  const configuredBaseUrl = normalizeOpenVikingBaseUrl(config.baseUrl);
+  const apiKey =
+    replacement ||
+    (configuredBaseUrl !== null && baseUrl === configuredBaseUrl
+      ? config.apiKey
+      : null);
+  return probeOpenViking(baseUrl, { apiKey });
 }
 
 export function loadWeknoraAppConfig(): WeknoraAppConfig {

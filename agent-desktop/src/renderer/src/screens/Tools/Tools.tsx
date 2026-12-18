@@ -438,6 +438,154 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
     authNote: string | null;
     error: string | null;
   } | null>(null);
+  const [ovConfig, setOvConfig] = useState<{
+    baseUrl: string;
+    apiKeyConfigured: boolean;
+  } | null>(null);
+  const [ovUrl, setOvUrl] = useState("");
+  const [ovKey, setOvKey] = useState("");
+  const [ovBusy, setOvBusy] = useState<"save" | "probe" | "clear" | null>(null);
+  const [ovMessage, setOvMessage] = useState<string | null>(null);
+  const [ovError, setOvError] = useState<string | null>(null);
+
+  const loadOpenviking = useCallback(async () => {
+    try {
+      const config = await window.hermesAPI.openvikingConfigRead();
+      setOvConfig(config);
+      setOvUrl(config.baseUrl);
+    } catch {
+      setOvConfig(null);
+    }
+    try {
+      const probe = await window.hermesAPI.openvikingConfigProbe();
+      setOpenviking({
+        reachable: probe.reachable,
+        baseUrl: probe.baseUrl,
+        sessionCount: probe.sessionCount,
+        authNote: probe.authNote,
+        error: probe.error,
+      });
+    } catch {
+      setOpenviking(null);
+    }
+  }, []);
+
+  const saveOpenviking = async (): Promise<void> => {
+    const trimmed = ovUrl.trim();
+    if (!/^https?:\/\/[^\s/]+$/.test(trimmed)) {
+      setOvError(
+        t("tools.panels.openviking.configInvalidUrl", {
+          defaultValue: "Enter a valid http(s) URL (origin only).",
+        }),
+      );
+      return;
+    }
+    setOvBusy("save");
+    setOvMessage(null);
+    setOvError(null);
+    try {
+      const patch: { baseUrl: string; apiKey?: string } = { baseUrl: trimmed };
+      if (ovKey.trim()) patch.apiKey = ovKey.trim();
+      const result = await window.hermesAPI.openvikingConfigSave(patch);
+      if (!result.ok) {
+        setOvError(
+          result.error ??
+            t("tools.panels.openviking.configSaveError", {
+              defaultValue: "Could not save the OpenViking connection.",
+            }),
+        );
+        return;
+      }
+      if (result.config) {
+        setOvConfig(result.config);
+        setOvUrl(result.config.baseUrl);
+      }
+      setOvKey("");
+      setOvMessage(
+        t("tools.panels.openviking.configSaved", {
+          defaultValue: "OpenViking connection saved.",
+        }),
+      );
+      const probe = await window.hermesAPI.openvikingConfigProbe();
+      setOpenviking({
+        reachable: probe.reachable,
+        baseUrl: probe.baseUrl,
+        sessionCount: probe.sessionCount,
+        authNote: probe.authNote,
+        error: probe.error,
+      });
+    } catch (err) {
+      setOvError(
+        t("tools.panels.openviking.configSaveError", {
+          defaultValue: "Could not save the OpenViking connection.",
+        }) + ` (${String(err)})`,
+      );
+    } finally {
+      setOvBusy(null);
+    }
+  };
+
+  const probeOpenvikingConfigured = async (): Promise<void> => {
+    setOvBusy("probe");
+    setOvMessage(null);
+    setOvError(null);
+    try {
+      const probe = await window.hermesAPI.openvikingConfigProbe(
+        ovUrl.trim() || null,
+        ovKey.trim() ? { apiKey: ovKey.trim() } : {},
+      );
+      setOpenviking({
+        reachable: probe.reachable,
+        baseUrl: probe.baseUrl,
+        sessionCount: probe.sessionCount,
+        authNote: probe.authNote,
+        error: probe.error,
+      });
+    } catch (err) {
+      setOvError(
+        t("tools.panels.openviking.configProbeError", {
+          defaultValue: "Could not probe OpenViking.",
+        }) + ` (${String(err)})`,
+      );
+    } finally {
+      setOvBusy(null);
+    }
+  };
+
+  const clearOpenvikingKey = async (): Promise<void> => {
+    setOvBusy("clear");
+    setOvMessage(null);
+    setOvError(null);
+    try {
+      const result = await window.hermesAPI.openvikingConfigSave({
+        clearApiKey: true,
+      });
+      if (!result.ok) {
+        setOvError(
+          result.error ??
+            t("tools.panels.openviking.configSaveError", {
+              defaultValue: "Could not save the OpenViking connection.",
+            }),
+        );
+        return;
+      }
+      if (result.config) setOvConfig(result.config);
+      setOvKey("");
+      setOvMessage(
+        t("tools.panels.openviking.configCleared", {
+          defaultValue: "OpenViking API key cleared.",
+        }),
+      );
+    } catch (err) {
+      setOvError(
+        t("tools.panels.openviking.configSaveError", {
+          defaultValue: "Could not save the OpenViking connection.",
+        }) + ` (${String(err)})`,
+      );
+    } finally {
+      setOvBusy(null);
+    }
+  };
   const [governance, setGovernance] = useState<{
     policies: Array<{ name: string; mode: string | null }>;
     scheduledTasks: Array<{ id: string | null; name: string }>;
@@ -543,6 +691,7 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
     loadToolsets();
     loadAgentReach();
     void loadWorkspace();
+    void loadOpenviking();
     void window.hermesAPI
       .discoverLast30Days()
       .then((s) => setLast30days(s))
@@ -1158,6 +1307,88 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
                 {openviking.error ? ` — ${openviking.error}` : ""}
               </span>
             )
+          ) : null}
+        </div>
+        <div className="tools-agent-reach-config">
+          <h4 className="tools-agent-reach-config-title">
+            {t("tools.panels.openviking.configTitle", {
+              defaultValue: "OpenViking connection",
+            })}
+          </h4>
+          <TextInput
+            label={t("tools.panels.openviking.configUrl", {
+              defaultValue: "OpenViking URL",
+            })}
+            value={ovUrl}
+            onChange={(value) => setOvUrl(value)}
+            placeholder="http://127.0.0.1:1933"
+            isDisabled={ovBusy !== null}
+          />
+          <TextInput
+            label={t("tools.panels.openviking.configKey", {
+              defaultValue: "User API key",
+            })}
+            type="password"
+            autoComplete="off"
+            value={ovKey}
+            onChange={(value) => setOvKey(value)}
+            placeholder={
+              ovConfig?.apiKeyConfigured
+                ? t("tools.panels.openviking.configKeySet", {
+                    defaultValue: "API key saved — leave blank to keep it",
+                  })
+                : ""
+            }
+            description={t("tools.panels.openviking.configKeyHint", {
+              defaultValue:
+                "Saved in the local desktop config. The key is never shown again.",
+            })}
+            isDisabled={ovBusy !== null}
+          />
+          <div className="tools-agent-reach-config-actions">
+            <Button
+              variant="primary"
+              size="sm"
+              label={
+                ovBusy === "save"
+                  ? t("common.saving", { defaultValue: "Saving…" })
+                  : t("tools.panels.openviking.configSave", {
+                      defaultValue: "Save",
+                    })
+              }
+              isDisabled={ovBusy !== null}
+              onClick={() => void saveOpenviking()}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("tools.panels.openviking.configProbe", {
+                defaultValue: "Test connection",
+              })}
+              isDisabled={ovBusy !== null}
+              onClick={() => void probeOpenvikingConfigured()}
+            />
+            {ovConfig?.apiKeyConfigured ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("tools.panels.openviking.configClearKey", {
+                  defaultValue: "Clear key",
+                })}
+                isDisabled={ovBusy !== null}
+                onClick={() => void clearOpenvikingKey()}
+              />
+            ) : null}
+          </div>
+          {ovMessage ? (
+            <p className="tools-agent-reach-config-hint" role="status">
+              {ovMessage}
+            </p>
+          ) : null}
+          {ovError ? (
+            <p className="tools-agent-reach-error" role="alert">
+              {ovError}
+            </p>
           ) : null}
         </div>
       </div>

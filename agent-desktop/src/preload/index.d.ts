@@ -400,6 +400,17 @@ interface OpenVikingProbeResult {
   scannedAt: string;
 }
 
+interface OpenVikingPublicConfig {
+  baseUrl: string;
+  apiKeyConfigured: boolean;
+}
+
+interface OpenVikingConfigPatch {
+  baseUrl?: string;
+  apiKey?: string;
+  clearApiKey?: boolean;
+}
+
 // Agent bundle promotion — P4/R2+R3 (operator-triggered upload).
 interface AgentPromotionResult {
   success: boolean;
@@ -1953,6 +1964,18 @@ interface HermesAPI {
   ) => Promise<WeknoraProbeResult>;
   // OpenViking (agent context database) probe — row R5.
   openvikingProbe: (
+    rawUrl?: string | null,
+    options?: { apiKey?: string | null },
+  ) => Promise<OpenVikingProbeResult>;
+  openvikingConfigRead: () => Promise<OpenVikingPublicConfig>;
+  openvikingConfigSave: (
+    patch: OpenVikingConfigPatch,
+  ) => Promise<{
+    ok: boolean;
+    config?: OpenVikingPublicConfig;
+    error?: string;
+  }>;
+  openvikingConfigProbe: (
     rawUrl?: string | null,
     options?: { apiKey?: string | null },
   ) => Promise<OpenVikingProbeResult>;

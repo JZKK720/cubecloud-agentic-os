@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-14T20:13:39.315Z",
+  "generatedAt": "2026-12-18T08:20:09.822Z",
   "totals": {
-    "handlers": 324,
-    "delegate": 218,
+    "handlers": 327,
+    "delegate": 220,
     "desktopOnly": 11,
-    "manual": 95
+    "manual": 96
   },
   "entries": [
     {
@@ -1696,6 +1696,28 @@
       "kind": "delegate",
       "fn": "probeOpenViking",
       "module": "./openviking-probe",
+      "sshDegrade": false
+    },
+    {
+      "channel": "openviking-config-read",
+      "kind": "delegate",
+      "fn": "readOpenVikingPublicConfig",
+      "module": "./managed-apps/tools",
+      "sshDegrade": false
+    },
+    {
+      "channel": "openviking-config-save",
+      "kind": "manual",
+      "calledFns": [
+        "saveOpenVikingPublicConfig",
+        "validateOpenVikingConfigPatchInput"
+      ]
+    },
+    {
+      "channel": "openviking-config-probe",
+      "kind": "delegate",
+      "fn": "probeOpenVikingConfigured",
+      "module": "./managed-apps/tools",
       "sshDegrade": false
     },
     {

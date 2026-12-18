@@ -56,6 +56,36 @@ export function normalizeOpenVikingBaseUrl(
   }
 }
 
+/** An API key may ride plain HTTP only to loopback (the operator's own
+ *  machine) or over HTTPS everywhere else — the same rule the XERJ config
+ *  applies to its authorization header. */
+export function allowsOpenVikingApiKey(baseUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === "https:") return true;
+  if (parsed.protocol !== "http:") return false;
+  const hostname = parsed.hostname.toLowerCase();
+  if (hostname === "localhost" || hostname === "::1" || hostname === "[::1]") {
+    return true;
+  }
+  const octets = hostname.split(".");
+  if (octets.length !== 4 || octets[0] !== "127") return false;
+  return octets.slice(1).every((part) => {
+    if (
+      part.length === 0 ||
+      ![...part].every((character) => character >= "0" && character <= "9")
+    ) {
+      return false;
+    }
+    const octet = Number(part);
+    return octet >= 0 && octet <= 255;
+  });
+}
+
 /** A never-settling response must not block the probe (same pattern as
  *  `cubecloud-agent-probe.ts` / `weknora-probe.ts`). */
 function withTimeoutRace<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {

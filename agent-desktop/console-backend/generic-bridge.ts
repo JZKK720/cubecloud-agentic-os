@@ -404,6 +404,9 @@ export async function seedGenericBridge(
   const EXPLICIT_BRIDGE_CHANNELS = [
     "xerj-config-read",
     "xerj-config-save",
+    "openviking-config-read",
+    "openviking-config-save",
+    "openviking-config-probe",
     "helix-foundry-start",
     "helix-foundry-stop",
     "foundry-workspaces",
@@ -1330,6 +1333,38 @@ function manualHandler(
       return async () => {
         const tools = await importMain("./managed-apps/tools");
         return (tools.readXerjPublicConfig as () => XerjPublicConfig)();
+      };
+    case "openviking-config-read":
+      return async () => {
+        const tools = await importMain("./managed-apps/tools");
+        return (tools.readOpenVikingPublicConfig as () => unknown)();
+      };
+    case "openviking-config-save":
+      return async (args: unknown[]) => {
+        const tools = await importMain("./managed-apps/tools");
+        const patch = (
+          tools.validateOpenVikingConfigPatchInput as (v: unknown) => unknown
+        )(args[0]);
+        return (
+          tools.saveOpenVikingPublicConfig as (v: unknown) => unknown
+        )(patch);
+      };
+    case "openviking-config-probe":
+      return async (args: unknown[]) => {
+        const tools = await importMain("./managed-apps/tools");
+        const rawUrl = typeof args[0] === "string" ? args[0] : null;
+        const options =
+          args[1] && typeof args[1] === "object" && !Array.isArray(args[1])
+            ? (args[1] as { apiKey?: unknown })
+            : {};
+        const apiKey =
+          typeof options.apiKey === "string" ? options.apiKey : null;
+        return (
+          tools.probeOpenVikingConfigured as (
+            raw: string | null,
+            opts: { apiKey?: string | null },
+          ) => Promise<unknown>
+        )(rawUrl, { apiKey });
       };
     case "xerj-probe-configured":
       return async (args: unknown[]) => {
