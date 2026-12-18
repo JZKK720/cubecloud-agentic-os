@@ -138,11 +138,17 @@ function extractArrayCount(
   keys: string[],
 ): number | null {
   if (typeof body !== "object" || body === null) return null;
-  const data = (body as Record<string, unknown>).data;
-  if (typeof data !== "object" || data === null) return null;
-  for (const key of keys) {
-    const value = (data as Record<string, unknown>)[key];
-    if (Array.isArray(value)) return value.length;
+  const record = body as Record<string, unknown>;
+  // Live OpenViking v0.5.x wraps payloads in {status, result, error}; older
+  // builds/adapters use {data}. Tolerate both, including a direct array.
+  for (const envelopeKey of ["result", "data"]) {
+    const envelope = record[envelopeKey];
+    if (Array.isArray(envelope)) return envelope.length;
+    if (typeof envelope !== "object" || envelope === null) continue;
+    for (const key of keys) {
+      const value = (envelope as Record<string, unknown>)[key];
+      if (Array.isArray(value)) return value.length;
+    }
   }
   return null;
 }
