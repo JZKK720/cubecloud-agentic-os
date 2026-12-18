@@ -159,6 +159,54 @@ export default {
   integrationsSessionReadOnly: "接続済みエージェントは読み取り専用です",
   integrationsSessionReadOnlyHint: "選択したセッションは組み込みの読み取り専用エージェントに接続されています。登録前に、セッション単位で編集可能なエージェントを使用してください。",
   integrationsSession: "対象セッション",
+  integrationsPromoteTitle:
+    "編集可能なセッションエージェントを作成",
+  integrationsPromoteHint:
+    "選択したセッションは組み込みの読み取り専用エージェントにバインドされています。小さなバンドルから新しいセッションスコープのエージェントをプロモートします。新しいセッションが Helix 登録の対象になります。",
+  integrationsPromoteNeedBundleScope:
+    "編集可能なエージェントを作成するには、現在の認証情報に workspace.bundle.promote スコープが必要です。",
+  integrationsAuthorizeBundle:
+    "バンドルアクセスを承認",
+  integrationsAuthorizeBundleError:
+    "バンドルアクセスの承認に失敗しました。ワークスペース接続を確認して再試行してください。",
+  integrationsPromoteName:
+    "エージェント名",
+  integrationsPromoteHarness:
+    "ハーネス",
+  integrationsPromoteModel:
+    "モデル",
+  integrationsPromoteAction:
+    "編集可能エージェントを作成",
+  integrationsPromoting:
+    "編集可能エージェントを作成中…",
+  integrationsPromoteSuccess:
+    "編集可能エージェントを作成しました（セッション {{sessionId}}）。「セッションとエージェント」で選択し、Helix Foundry を登録してください。",
+  integrationsPromoteUnsupported:
+    "このワークスペースは委任されたバンドルプロモーション承認を提供していません。",
+  openvikingMcpTitle:
+    "OpenViking コンテキストデータベース統合",
+  openvikingMcpHint:
+    "1 つのワークスペースセッションに 4 つの読み取り専用 OpenViking ツールを公開します。API キーはデスクトップ設定に残ります。",
+  openvikingMcpChecking:
+    "OpenViking ブローカーを確認中",
+  openvikingMcpStatusFailed:
+    "OpenViking ブローカーのステータスを取得できません",
+  openvikingMcpUnavailable:
+    "OpenViking ブローカーは利用できません",
+  openvikingMcpReady:
+    "OpenViking ブローカーの準備完了",
+  openvikingMcpRegistered:
+    "選択したセッションに OpenViking MCP を登録しました。",
+  openvikingMcpRegisterFailed:
+    "OpenViking MCP の登録に失敗しました。",
+  openvikingMcpRegistering:
+    "OpenViking MCP を登録中…",
+  openvikingMcpRegister:
+    "OpenViking MCP を登録",
+  openvikingMcpReadOnly:
+    "選択したセッションは組み込みの読み取り専用エージェントにバインドされています。先に上で編集可能エージェントを作成してください。",
+  openvikingMcpToolsLabel:
+    "読み取り専用 OpenViking ツール",
   integrationsReadOnlyTools: "読み取り専用ツール",
   integrationsTokenHint: "ブローカーのトークンはデスクトップ内に保持され、ここに表示または入力されることはありません。",
   integrationsMcpRequired: "MCP アクセスが必要です",
