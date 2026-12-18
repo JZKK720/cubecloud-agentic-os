@@ -10118,6 +10118,39 @@ select:focus-visible {
   flex-direction: column;
   gap: 8px;
 }
+.tools-agent-reach-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 8px;
+  background: var(--bg-secondary, #f6f8fa);
+}
+.tools-agent-reach-config-title {
+  font-size: 0.9em;
+  font-weight: 600;
+  margin: 0;
+}
+.tools-agent-reach-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82em;
+  color: var(--text-muted, #888);
+}
+.tools-agent-reach-config-hint {
+  font-size: 0.8em;
+  color: var(--text-muted, #888);
+  margin: 0;
+  line-height: 1.4;
+}
+.tools-agent-reach-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .tools-agent-reach-installed {
   color: var(--success, #1a7f37);
   display: flex;
@@ -12642,7 +12675,8 @@ select:focus-visible {
 .workspace-integrations-authorization,
 .workspace-integrations-authorization-error,
 .workspace-integrations-error-detail,
-.workspace-integrations-confirmation {
+.workspace-integrations-confirmation,
+.workspace-integrations-promote {
   min-width: 0;
   padding: var(--space-3) var(--space-4);
 }
@@ -12710,6 +12744,57 @@ select:focus-visible {
 
 .workspace-integrations-state.is-read-only h3 {
   color: var(--warning);
+}
+
+.workspace-integrations-promote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.workspace-integrations-promote h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.workspace-integrations-promote p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.workspace-integrations-promote-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-2);
+}
+
+.workspace-integrations-promote-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.workspace-integrations-promote-field input,
+.workspace-integrations-promote-field select {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.workspace-integrations-promote-success {
+  color: var(--success);
 }
 
 .workspace-integrations-error-detail {

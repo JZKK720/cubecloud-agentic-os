@@ -52,6 +52,10 @@ export interface AgentPromotionResult {
   success: boolean;
   agentId: string | null;
   agentName: string | null;
+  /** Session id of the session created together with the promoted agent.
+   *  This is the session-scoped editable agent a follow-up integration
+   *  registration can target; null when the server did not echo one. */
+  sessionId?: string | null;
   /** True when the server rejected the name as already existing (409). */
   conflict: boolean;
   error: string | null;
@@ -356,9 +360,10 @@ export async function promoteAgentBundle(
       const created = (await response.json().catch(() => ({}))) as {
         id?: string;
         name?: string;
+        session_id?: string;
         agent_id?: string;
         agent_name?: string;
-        // Session-create responses also echo the conversation id under
+        // Session-create responses also echo the session id under
         // `session` in some builds — tolerate that shape too.
         session?: { id?: string; agent_id?: string };
       };
@@ -367,11 +372,14 @@ export async function promoteAgentBundle(
       // return the conversation id.
       const agentId =
         created.agent_id ?? created.session?.agent_id ?? created.id ?? null;
+      const sessionId =
+        created.session_id ?? created.id ?? created.session?.id ?? null;
       return finishPromotionAudit(
         {
           success: true,
           agentId,
           agentName,
+          sessionId,
           conflict: false,
           error: null,
         },

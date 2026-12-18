@@ -110,6 +110,13 @@ services:
       FOUNDRY_MCP_PORT: "6785"
       FOUNDRY_MCP_HOST_PORT: "${FOUNDRY_MCP_HOST_PORT:-6786}"
       FOUNDRY_MCP_ADVERTISED_HOST: ${FOUNDRY_MCP_ADVERTISED_HOST:-host.docker.internal}
+      # Read-only OpenViking MCP broker (port 6787; set OPENVIKING_MCP_PORT=0
+      # to disable on a lane with no OpenViking). Advertised through the
+      # host gateway so a 6767 session can reach it.
+      OPENVIKING_MCP_HOST: ${OPENVIKING_MCP_HOST:-0.0.0.0}
+      OPENVIKING_MCP_PORT: "${OPENVIKING_MCP_PORT:-6787}"
+      OPENVIKING_MCP_HOST_PORT: "${OPENVIKING_MCP_HOST_PORT:-6787}"
+      OPENVIKING_MCP_ADVERTISED_HOST: ${OPENVIKING_MCP_ADVERTISED_HOST:-host.docker.internal}
       # Exact external browser origin. Default to the published loopback port;
       # override when TLS or a reverse proxy fronts the kernel.
       CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}
@@ -147,6 +154,7 @@ services:
       # and an explicit CONSOLE_PUBLIC_ORIGIN instead.
       - "127.0.0.1:${CONSOLE_PORT:-6770}:6770"
       - "127.0.0.1:${FOUNDRY_MCP_HOST_PORT:-6786}:6785"
+      - "127.0.0.1:${OPENVIKING_MCP_HOST_PORT:-6787}:6787"
     healthcheck:
       test:
         [

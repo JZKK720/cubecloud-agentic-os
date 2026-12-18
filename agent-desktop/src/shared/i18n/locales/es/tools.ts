@@ -137,6 +137,34 @@ export default {
         "Base de datos opcional de contexto del agente — recursos, memorias y habilidades en un sistema de archivos viking:// navegable (solo interoperabilidad; núcleo AGPL).",
       reachable: "Accesible",
       unreachable: "No accesible",
+      configTitle:
+        "Conexión OpenViking",
+      configUrl:
+        "URL de OpenViking",
+      configKey:
+        "Clave API de usuario",
+      configKeySet:
+        "Clave API guardada - déjala vacía para mantenerla",
+      configKeyHint:
+        "Se guarda en la configuración local del escritorio. La clave nunca se vuelve a mostrar.",
+      configSave:
+        "Guardar",
+      configProbe:
+        "Probar conexión",
+      configClearKey:
+        "Borrar clave",
+      configSaved:
+        "Conexión OpenViking guardada.",
+      configSaveError:
+        "No se pudo guardar la conexión OpenViking.",
+      configProbeError:
+        "No se pudo sondear OpenViking.",
+      configCleared:
+        "Clave API de OpenViking borrada.",
+      configInvalidUrl:
+        "Introduce una URL http(s) válida (solo origen).",
+      configBrokerHint:
+        "Registra el broker MCP de solo lectura de OpenViking en una sesión desde Integraciones.",
     },
     gbrain: {
       title: "GBrain (Memoria Persistente)",

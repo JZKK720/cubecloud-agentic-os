@@ -187,6 +187,9 @@ officecli-view
 open-data-folder
 open-external
 open-file-in-editor
+openviking-config-probe
+openviking-config-read
+openviking-config-save
 openviking-probe
 pause-cron-job
 plans-delete
@@ -305,6 +308,8 @@ workspace-lifecycle-restart
 workspace-lifecycle-start
 workspace-lifecycle-status
 workspace-lifecycle-stop
+workspace-openviking-mcp-register
+workspace-openviking-mcp-status
 workspace-probe
 workspace-probe-url
 workspace-provision-env

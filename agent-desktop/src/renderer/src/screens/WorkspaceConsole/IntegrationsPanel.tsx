@@ -12,6 +12,18 @@ const READ_ONLY_TOOL_NAMES = [
   "foundry_list_connector_kinds",
 ] as const;
 
+const OPENVIKING_READ_ONLY_TOOL_NAMES = [
+  "openviking_search",
+  "openviking_list",
+  "openviking_read",
+  "openviking_health",
+] as const;
+
+const DEFAULT_PROMOTE_HARNESS = "claude-sdk";
+const PROMOTE_HARNESSES = ["claude-sdk", "codex", "cursor", "pi"] as const;
+const DEFAULT_PROMOTE_PROMPT =
+  "You are a session-scoped editable agent created from Cubecloud Foundry so integration tools can be registered against this session.";
+
 type HelixMcpStatus = Awaited<
   ReturnType<Window["hermesAPI"]["workspaceHelixMcpStatus"]>
 >;
@@ -64,6 +76,20 @@ export default function IntegrationsPanel({
   const [authorizationError, setAuthorizationError] = useState<string | null>(
     null,
   );
+  const [promoting, setPromoting] = useState(false);
+  const [promoteName, setPromoteName] = useState("");
+  const [promoteHarness, setPromoteHarness] = useState(DEFAULT_PROMOTE_HARNESS);
+  const [promoteModel, setPromoteModel] = useState("");
+  const [promoteResult, setPromoteResult] = useState<{
+    sessionId: string | null;
+    agentId: string | null;
+    error: string | null;
+  } | null>(null);
+  const [ovStatus, setOvStatus] = useState<HelixMcpStatus | null>(null);
+  const [ovLoadingStatus, setOvLoadingStatus] = useState(true);
+  const [ovStatusFailed, setOvStatusFailed] = useState(false);
+  const [ovRegistering, setOvRegistering] = useState(false);
+  const [ovResult, setOvResult] = useState<HelixMcpRegisterResult | null>(null);
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const restoreReviewFocus = useRef(false);
@@ -76,6 +102,9 @@ export default function IntegrationsPanel({
 
   const targetSessionId = sessionId?.trim() || null;
   const missingMcpScope = !grantedScopes.includes(WORKSPACE_MCP_MANAGE_SCOPE);
+  const missingBundleScope = !grantedScopes.includes(
+    WORKSPACE_BUNDLE_PROMOTE_SCOPE,
+  );
   const requiresMcpAuthorization =
     manifest?.auth.enabled === true &&
     missingMcpScope &&
@@ -84,6 +113,22 @@ export default function IntegrationsPanel({
     manifest?.auth.enabled === true &&
     missingMcpScope &&
     manifest.auth.delegation === "unsupported";
+  const requiresBundleAuthorization =
+    manifest?.auth.enabled === true &&
+    missingBundleScope &&
+    manifest.auth.delegation === "device";
+  const bundleAuthorizationUnsupported =
+    manifest?.auth.enabled === true &&
+    missingBundleScope &&
+    manifest.auth.delegation === "unsupported";
+  const canPromote =
+    baseUrl !== null &&
+    sessionMcpEditable === false &&
+    !requiresBundleAuthorization &&
+    !bundleAuthorizationUnsupported &&
+    promoteName.trim().length > 0 &&
+    promoteModel.trim().length > 0 &&
+    !promoting;
 
   useEffect(() => {
     let active = true;
@@ -116,6 +161,79 @@ export default function IntegrationsPanel({
     setResult(null);
     setRequestFailed(false);
   }, [baseUrl, targetSessionId, sessionMcpEditable]);
+
+  useEffect(() => {
+    let active = true;
+    setOvLoadingStatus(true);
+    setOvStatusFailed(false);
+    setOvStatus(null);
+    setOvResult(null);
+    const statusApi = window.hermesAPI.workspaceOpenvikingMcpStatus;
+    if (typeof statusApi !== "function") {
+      setOvStatusFailed(true);
+      setOvLoadingStatus(false);
+      return () => {
+        active = false;
+      };
+    }
+    void Promise.resolve(statusApi())
+      .then((nextStatus) => {
+        if (!active) return;
+        setOvStatus(nextStatus);
+        setOvLoadingStatus(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setOvStatusFailed(true);
+        setOvLoadingStatus(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [baseUrl, targetSessionId, sessionMcpEditable]);
+
+  async function registerOpenViking(): Promise<void> {
+    if (
+      !baseUrl ||
+      !targetSessionId ||
+      ovStatus?.available !== true ||
+      sessionMcpEditable === false ||
+      ovRegistering
+    ) {
+      return;
+    }
+    setOvRegistering(true);
+    setOvResult(null);
+    try {
+      const registerApi = window.hermesAPI.workspaceOpenvikingMcpRegister;
+      if (typeof registerApi !== "function") {
+        setOvResult({
+          ok: false,
+          registered: false,
+          updated: false,
+          alreadyPresent: false,
+          status: null,
+          reason: "server_error",
+          error: "OpenViking MCP registration is not available in this build",
+        });
+        return;
+      }
+      const nextResult = await registerApi(baseUrl, targetSessionId);
+      setOvResult(nextResult);
+    } catch {
+      setOvResult({
+        ok: false,
+        registered: false,
+        updated: false,
+        alreadyPresent: false,
+        status: null,
+        reason: "server_error",
+        error: "OpenViking MCP registration request failed",
+      });
+    } finally {
+      setOvRegistering(false);
+    }
+  }
 
   useEffect(() => {
     authorizationAttempt.current += 1;
@@ -318,7 +436,122 @@ export default function IntegrationsPanel({
     }
   }
 
+  async function authorizeBundleAccess(): Promise<void> {
+    if (!baseUrl || !requiresBundleAuthorization || authorizing) return;
+    const attempt = ++authorizationAttempt.current;
+    setAuthorizing(true);
+    setAuthorization(null);
+    setAuthorizationError(null);
+    try {
+      const next = await window.hermesAPI.workspaceDeviceAuthorize(baseUrl, {
+        includeMcpScope: true,
+        includeBundleScope: true,
+      });
+      if (authorizationAttempt.current !== attempt) return;
+      if (!next.success || !next.deviceCode || !next.userCode) {
+        setAuthorizationError(
+          t("workspaceConsole.integrationsAuthorizeBundleError", {
+            defaultValue:
+              "Bundle access authorization failed. Check the workspace connection and try again.",
+          }),
+        );
+        return;
+      }
+      const verificationUri =
+        next.verificationUriComplete ?? next.verificationUri ?? baseUrl;
+      setAuthorization({
+        userCode: next.userCode,
+        verificationUriComplete: next.verificationUriComplete,
+      });
+      await window.hermesAPI.openExternal(verificationUri);
+      const activePoll = {
+        origin: baseUrl,
+        deviceCode: next.deviceCode,
+      };
+      activeDevicePoll.current = activePoll;
+      const polled = await window.hermesAPI.workspaceDevicePoll(baseUrl, {
+        deviceCode: next.deviceCode,
+        interval: next.interval,
+        expiresIn: next.expiresIn,
+        expectedScopes: next.scopes,
+      });
+      if (activeDevicePoll.current === activePoll) {
+        activeDevicePoll.current = null;
+      }
+      if (authorizationAttempt.current !== attempt) return;
+      if (!polled.success) {
+        setAuthorizationError(
+          authorizationErrorCopy(polled.reason, t),
+        );
+        setAuthorization(null);
+        return;
+      }
+      setAuthorization(null);
+      await onReload?.();
+    } catch {
+      if (authorizationAttempt.current === attempt) {
+        setAuthorizationError(
+          t("workspaceConsole.integrationsAuthorizeBundleError", {
+            defaultValue:
+              "Bundle access authorization failed. Check the workspace connection and try again.",
+          }),
+        );
+      }
+    } finally {
+      if (authorizationAttempt.current === attempt) {
+        setAuthorizing(false);
+      }
+    }
+  }
+
+  async function promoteEditableAgent(): Promise<void> {
+    if (
+      !baseUrl ||
+      !canPromote ||
+      sessionMcpEditable !== false ||
+      promoting
+    ) {
+      return;
+    }
+    const name = promoteName.trim();
+    const model = promoteModel.trim();
+    if (!name || !model) return;
+    setPromoting(true);
+    setPromoteResult(null);
+    try {
+      const result = await window.hermesAPI.agentBundlePromote(baseUrl, {
+        name,
+        prompt: DEFAULT_PROMOTE_PROMPT,
+        harness: promoteHarness,
+        model,
+      });
+      if (!result.success) {
+        setPromoteResult({
+          sessionId: null,
+          agentId: null,
+          error: result.error ?? "Agent promotion failed",
+        });
+        return;
+      }
+      setPromoteResult({
+        sessionId: result.sessionId ?? null,
+        agentId: result.agentId ?? null,
+        error: null,
+      });
+      await onReload?.();
+    } catch (error) {
+      setPromoteResult({
+        sessionId: null,
+        agentId: null,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setPromoting(false);
+    }
+  }
+
   return (
+    <>
     <section
       className="workspace-integrations"
       data-integration-state={state}
@@ -395,6 +628,141 @@ export default function IntegrationsPanel({
         <p className="workspace-integrations-error-detail">
           {controlledErrorDetail}
         </p>
+      )}
+
+      {state === "session-read-only" && baseUrl && sessionMcpEditable === false && (
+        <section
+          className="workspace-integrations-promote"
+          aria-labelledby="workspace-integrations-promote-title"
+        >
+          <h3 id="workspace-integrations-promote-title">
+            {t("workspaceConsole.integrationsPromoteTitle", {
+              defaultValue: "Create an editable session agent",
+            })}
+          </h3>
+          <p className="workspace-console-muted">
+            {t("workspaceConsole.integrationsPromoteHint", {
+              defaultValue:
+                "The selected session is bound to a built-in read-only agent. Promote a new session-scoped agent from a small bundle; the new session becomes the target for Helix registration.",
+            })}
+          </p>
+          {requiresBundleAuthorization ? (
+            <>
+              <p className="workspace-console-muted">
+                {t("workspaceConsole.integrationsPromoteNeedBundleScope", {
+                  defaultValue:
+                    "Create an editable agent needs the workspace.bundle.promote scope on the current credential.",
+                })}
+              </p>
+              <div className="workspace-integrations-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={authorizing}
+                  onClick={() => void authorizeBundleAccess()}
+                >
+                  {authorizing
+                    ? t("workspaceConsole.integrationsAuthorizingMcp", {
+                        defaultValue: "Authorizing MCP access",
+                      })
+                    : t("workspaceConsole.integrationsAuthorizeBundle", {
+                        defaultValue: "Authorize bundle access",
+                      })}
+                </button>
+              </div>
+            </>
+          ) : bundleAuthorizationUnsupported ? (
+            <p className="workspace-integrations-error-detail">
+              {t("workspaceConsole.integrationsPromoteUnsupported", {
+                defaultValue:
+                  "This workspace does not offer delegated bundle-promotion authorization.",
+              })}
+            </p>
+          ) : (
+            <>
+              <div className="workspace-integrations-promote-fields">
+                <label className="workspace-integrations-promote-field">
+                  <span>
+                    {t("workspaceConsole.integrationsPromoteName", {
+                      defaultValue: "Agent name",
+                    })}
+                  </span>
+                  <input
+                    type="text"
+                    value={promoteName}
+                    onChange={(event) => setPromoteName(event.target.value)}
+                    placeholder="helix-editor"
+                    disabled={promoting}
+                  />
+                </label>
+                <label className="workspace-integrations-promote-field">
+                  <span>
+                    {t("workspaceConsole.integrationsPromoteHarness", {
+                      defaultValue: "Harness",
+                    })}
+                  </span>
+                  <select
+                    value={promoteHarness}
+                    onChange={(event) =>
+                      setPromoteHarness(event.target.value)
+                    }
+                    disabled={promoting}
+                  >
+                    {PROMOTE_HARNESSES.map((harness) => (
+                      <option key={harness} value={harness}>
+                        {harness}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="workspace-integrations-promote-field">
+                  <span>
+                    {t("workspaceConsole.integrationsPromoteModel", {
+                      defaultValue: "Model",
+                    })}
+                  </span>
+                  <input
+                    type="text"
+                    value={promoteModel}
+                    onChange={(event) => setPromoteModel(event.target.value)}
+                    placeholder="hermes-agent"
+                    disabled={promoting}
+                  />
+                </label>
+              </div>
+              <div className="workspace-integrations-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!canPromote}
+                  onClick={() => void promoteEditableAgent()}
+                >
+                  {promoting
+                    ? t("workspaceConsole.integrationsPromoting", {
+                        defaultValue: "Creating editable agent…",
+                      })
+                    : t("workspaceConsole.integrationsPromoteAction", {
+                        defaultValue: "Create editable agent",
+                      })}
+                </button>
+              </div>
+              {promoteResult?.error && (
+                <p className="workspace-integrations-error-detail" role="alert">
+                  {promoteResult.error}
+                </p>
+              )}
+              {promoteResult?.sessionId && !promoteResult.error && (
+                <p className="workspace-integrations-promote-success" role="status">
+                  {t("workspaceConsole.integrationsPromoteSuccess", {
+                    defaultValue:
+                      "Editable agent created (session {{sessionId}}). Choose it in Sessions and agents, then register Helix Foundry.",
+                    sessionId: promoteResult.sessionId,
+                  })}
+                </p>
+              )}
+            </>
+          )}
+        </section>
       )}
 
       {result?.ok && result.auditError && (
@@ -553,6 +921,127 @@ export default function IntegrationsPanel({
         </div>
       )}
     </section>
+    <section
+      className="workspace-integrations workspace-openviking-mcp"
+      aria-labelledby="workspace-openviking-mcp-title"
+      aria-busy={ovLoadingStatus || ovRegistering}
+    >
+      <header className="workspace-integrations-header">
+        <div>
+          <h2 id="workspace-openviking-mcp-title">
+            {t("workspaceConsole.openvikingMcpTitle", {
+              defaultValue: "OpenViking context database integration",
+            })}
+          </h2>
+          <p className="workspace-console-muted">
+            {t("workspaceConsole.openvikingMcpHint", {
+              defaultValue:
+                "Expose four read-only OpenViking tools to one workspace session. The API key stays in the desktop config.",
+            })}
+          </p>
+        </div>
+      </header>
+
+      <div
+        className="workspace-integrations-state"
+        role="group"
+        aria-live="polite"
+      >
+        <h3>
+          {ovLoadingStatus
+            ? t("workspaceConsole.openvikingMcpChecking", {
+                defaultValue: "Checking OpenViking broker",
+              })
+            : ovStatusFailed || !ovStatus
+              ? t("workspaceConsole.openvikingMcpStatusFailed", {
+                  defaultValue: "OpenViking broker status unavailable",
+                })
+              : !ovStatus.available
+                ? t("workspaceConsole.openvikingMcpUnavailable", {
+                    defaultValue: "OpenViking broker unavailable",
+                  })
+                : t("workspaceConsole.openvikingMcpReady", {
+                    defaultValue: "OpenViking broker ready",
+                  })}
+        </h3>
+        {ovStatus?.url && (
+          <p className="workspace-console-muted">
+            <code>{ovStatus.url}</code>
+          </p>
+        )}
+        {ovStatus?.available && (
+          <ul
+            className="workspace-integrations-tools"
+            aria-label={t("workspaceConsole.openvikingMcpToolsLabel", {
+              defaultValue: "Read-only OpenViking tools",
+            })}
+          >
+            {OPENVIKING_READ_ONLY_TOOL_NAMES.map((toolName) => (
+              <li key={toolName}>
+                <code>{toolName}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {ovResult && (
+        <p
+          className="workspace-integrations-error-detail"
+          role={ovResult.ok ? "status" : "alert"}
+        >
+          {ovResult.ok
+            ? t("workspaceConsole.openvikingMcpRegistered", {
+                defaultValue: "OpenViking MCP registered on the selected session.",
+              })
+            : (ovResult.error ??
+              t("workspaceConsole.openvikingMcpRegisterFailed", {
+                defaultValue: "OpenViking MCP registration failed.",
+              }))}
+        </p>
+      )}
+
+      {ovResult?.ok && ovResult.auditError && (
+        <p className="workspace-console-warning" role="status">
+          {t("workspaceConsole.appliedNotAudited", {
+            defaultValue:
+              "This action was applied but not audited. The audit record could not be saved.",
+          })}
+        </p>
+      )}
+
+      <div className="workspace-integrations-actions">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={
+            !baseUrl ||
+            !targetSessionId ||
+            ovStatus?.available !== true ||
+            sessionMcpEditable === false ||
+            ovRegistering
+          }
+          onClick={() => void registerOpenViking()}
+        >
+          {ovRegistering
+            ? t("workspaceConsole.openvikingMcpRegistering", {
+                defaultValue: "Registering OpenViking MCP…",
+              })
+            : t("workspaceConsole.openvikingMcpRegister", {
+                defaultValue: "Register OpenViking MCP",
+              })}
+        </button>
+      </div>
+      {sessionMcpEditable === false && (
+        <p className="workspace-integrations-error-detail">
+          {t("workspaceConsole.openvikingMcpReadOnly", {
+            defaultValue:
+              "The selected session is bound to a built-in read-only agent. Create an editable agent above first.",
+          })}
+        </p>
+      )}
+    </section>
+    </>
   );
 }
 

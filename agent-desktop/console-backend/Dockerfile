@@ -146,8 +146,11 @@ ENV CONSOLE_KERNEL_HOST=0.0.0.0 \
     FOUNDRY_MCP_HOST=0.0.0.0 \
     FOUNDRY_MCP_PORT=6785 \
     FOUNDRY_MCP_HOST_PORT=6786 \
+    OPENVIKING_MCP_HOST=0.0.0.0 \
+    OPENVIKING_MCP_PORT=6787 \
+    OPENVIKING_MCP_HOST_PORT=6787 \
     NODE_ENV=production
-EXPOSE 6770 6785
+EXPOSE 6770 6785 6787
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD node -e "fetch('http://127.0.0.1:'+(process.env.CONSOLE_KERNEL_PORT||6770)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

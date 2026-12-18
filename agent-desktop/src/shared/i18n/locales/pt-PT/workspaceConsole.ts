@@ -159,6 +159,54 @@ export default {
   integrationsSessionReadOnly: "O agente vinculado é apenas de leitura",
   integrationsSessionReadOnlyHint: "A sessão selecionada está vinculada a um agente integrado apenas de leitura. Use um agente editável no âmbito da sessão antes de registar.",
   integrationsSession: "Sessão de destino",
+  integrationsPromoteTitle:
+    "Criar um agente de sessão editável",
+  integrationsPromoteHint:
+    "A sessão selecionada está ligada a um agente integrado só de leitura. Promova um novo agente com âmbito de sessão a partir de um pequeno bundle; a nova sessão torna-se o alvo do registo do Helix.",
+  integrationsPromoteNeedBundleScope:
+    "Criar um agente editável requer o âmbito workspace.bundle.promote na credencial atual.",
+  integrationsAuthorizeBundle:
+    "Autorizar acesso ao bundle",
+  integrationsAuthorizeBundleError:
+    "Falhou a autorização de acesso ao bundle. Verifique a ligação do espaço de trabalho e tente novamente.",
+  integrationsPromoteName:
+    "Nome do agente",
+  integrationsPromoteHarness:
+    "Harness",
+  integrationsPromoteModel:
+    "Modelo",
+  integrationsPromoteAction:
+    "Criar agente editável",
+  integrationsPromoting:
+    "A criar agente editável…",
+  integrationsPromoteSuccess:
+    "Agente editável criado (sessão {{sessionId}}). Selecione-o em Sessões e agentes e depois registe o Helix Foundry.",
+  integrationsPromoteUnsupported:
+    "Este espaço de trabalho não oferece autorização delegada de promoção de bundle.",
+  openvikingMcpTitle:
+    "Integração da base de contexto OpenViking",
+  openvikingMcpHint:
+    "Expõe quatro ferramentas OpenViking só de leitura a uma sessão do espaço de trabalho. A chave API permanece na configuração do ambiente de trabalho.",
+  openvikingMcpChecking:
+    "A verificar o broker OpenViking",
+  openvikingMcpStatusFailed:
+    "Estado do broker OpenViking indisponível",
+  openvikingMcpUnavailable:
+    "Broker OpenViking indisponível",
+  openvikingMcpReady:
+    "Broker OpenViking pronto",
+  openvikingMcpRegistered:
+    "MCP OpenViking registado na sessão selecionada.",
+  openvikingMcpRegisterFailed:
+    "Falhou o registo do MCP OpenViking.",
+  openvikingMcpRegistering:
+    "A registar MCP OpenViking…",
+  openvikingMcpRegister:
+    "Registar MCP OpenViking",
+  openvikingMcpReadOnly:
+    "A sessão selecionada está ligada a um agente integrado só de leitura. Crie primeiro um agente editável acima.",
+  openvikingMcpToolsLabel:
+    "Ferramentas OpenViking só de leitura",
   integrationsReadOnlyTools: "Ferramentas apenas de leitura",
   integrationsTokenHint: "O token do broker permanece no desktop e nunca é apresentado nem introduzido aqui.",
   integrationsMcpRequired: "É necessário acesso MCP",

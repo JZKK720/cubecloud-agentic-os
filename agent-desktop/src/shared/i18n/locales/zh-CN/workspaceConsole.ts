@@ -67,6 +67,37 @@ export default {
   integrationsSessionReadOnlyHint:
     "所选会话关联了只读的内置智能体。请改用可编辑的会话级智能体后再注册。",
   integrationsSession: "目标会话",
+  integrationsPromoteTitle: "创建可编辑的会话智能体",
+  integrationsPromoteHint:
+    "所选会话绑定了内置只读智能体。请通过小型 bundle 提升一个新的会话级智能体；新会话将作为 Helix 注册的目标。",
+  integrationsPromoteNeedBundleScope:
+    "创建可编辑智能体需要当前凭据具备 workspace.bundle.promote 权限。",
+  integrationsAuthorizeBundle: "授权 bundle 访问",
+  integrationsAuthorizeBundleError:
+    "bundle 访问授权失败，请检查工作区连接后重试。",
+  integrationsPromoteName: "智能体名称",
+  integrationsPromoteHarness: "运行框架",
+  integrationsPromoteModel: "模型",
+  integrationsPromoteAction: "创建可编辑智能体",
+  integrationsPromoting: "正在创建可编辑智能体…",
+  integrationsPromoteSuccess:
+    "可编辑智能体已创建（会话 {{sessionId}}）。请在「会话与智能体」中选择它，然后注册 Helix Foundry。",
+  integrationsPromoteUnsupported:
+    "此工作区不提供委托式 bundle 提升授权。",
+  openvikingMcpTitle: "OpenViking 上下文数据库集成",
+  openvikingMcpHint:
+    "为单个工作区会话暴露四个只读 OpenViking 工具；API 密钥仅保存在桌面端配置中。",
+  openvikingMcpChecking: "正在检查 OpenViking 代理",
+  openvikingMcpStatusFailed: "无法获取 OpenViking 代理状态",
+  openvikingMcpUnavailable: "OpenViking 代理不可用",
+  openvikingMcpReady: "OpenViking 代理已就绪",
+  openvikingMcpRegistered: "已在所选会话注册 OpenViking MCP。",
+  openvikingMcpRegisterFailed: "OpenViking MCP 注册失败。",
+  openvikingMcpRegistering: "正在注册 OpenViking MCP…",
+  openvikingMcpRegister: "注册 OpenViking MCP",
+  openvikingMcpReadOnly:
+    "所选会话绑定了内置只读智能体，请先在上方创建可编辑智能体。",
+  openvikingMcpToolsLabel: "只读 OpenViking 工具",
   integrationsReadOnlyTools: "只读工具",
   integrationsTokenHint: "代理令牌保存在桌面端，不会在此处显示或输入。",
   integrationsMcpRequired: "需要 MCP 访问权限",

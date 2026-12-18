@@ -159,6 +159,54 @@ export default {
   integrationsSessionReadOnly: "Agen terikat hanya-baca",
   integrationsSessionReadOnlyHint: "Sesi yang dipilih terikat ke agen bawaan hanya-baca. Gunakan agen yang dapat diedit dalam lingkup sesi sebelum mendaftar.",
   integrationsSession: "Sesi target",
+  integrationsPromoteTitle:
+    "Buat agen sesi yang dapat diedit",
+  integrationsPromoteHint:
+    "Sesi yang dipilih terikat ke agen bawaan hanya-baca. Promosikan agen baru pada lingkup sesi dari bundle kecil; sesi baru menjadi target pendaftaran Helix.",
+  integrationsPromoteNeedBundleScope:
+    "Membuat agen yang dapat diedit memerlukan cakupan workspace.bundle.promote pada kredensial saat ini.",
+  integrationsAuthorizeBundle:
+    "Otorisasi akses bundle",
+  integrationsAuthorizeBundleError:
+    "Otorisasi akses bundle gagal. Periksa koneksi ruang kerja dan coba lagi.",
+  integrationsPromoteName:
+    "Nama agen",
+  integrationsPromoteHarness:
+    "Harness",
+  integrationsPromoteModel:
+    "Model",
+  integrationsPromoteAction:
+    "Buat agen yang dapat diedit",
+  integrationsPromoting:
+    "Membuat agen yang dapat diedit…",
+  integrationsPromoteSuccess:
+    "Agen yang dapat diedit dibuat (sesi {{sessionId}}). Pilih di Sesi dan agen, lalu daftarkan Helix Foundry.",
+  integrationsPromoteUnsupported:
+    "Ruang kerja ini tidak menawarkan otorisasi promosi bundle yang didelegasikan.",
+  openvikingMcpTitle:
+    "Integrasi basis konteks OpenViking",
+  openvikingMcpHint:
+    "Ekspos empat alat OpenViking hanya-baca ke satu sesi ruang kerja. Kunci API tetap di konfigurasi desktop.",
+  openvikingMcpChecking:
+    "Memeriksa broker OpenViking",
+  openvikingMcpStatusFailed:
+    "Status broker OpenViking tidak tersedia",
+  openvikingMcpUnavailable:
+    "Broker OpenViking tidak tersedia",
+  openvikingMcpReady:
+    "Broker OpenViking siap",
+  openvikingMcpRegistered:
+    "MCP OpenViking terdaftar pada sesi yang dipilih.",
+  openvikingMcpRegisterFailed:
+    "Pendaftaran MCP OpenViking gagal.",
+  openvikingMcpRegistering:
+    "Mendaftarkan MCP OpenViking…",
+  openvikingMcpRegister:
+    "Daftarkan MCP OpenViking",
+  openvikingMcpReadOnly:
+    "Sesi yang dipilih terikat ke agen bawaan hanya-baca. Buat agen yang dapat diedit di atas terlebih dahulu.",
+  openvikingMcpToolsLabel:
+    "Alat OpenViking hanya-baca",
   integrationsReadOnlyTools: "Alat hanya-baca",
   integrationsTokenHint: "Token broker tetap berada di desktop dan tidak pernah ditampilkan atau dimasukkan di sini.",
   integrationsMcpRequired: "Akses MCP diperlukan",

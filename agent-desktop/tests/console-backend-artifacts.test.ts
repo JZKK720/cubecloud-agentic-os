@@ -114,6 +114,9 @@ describe("generated console-backend artifacts are not stale", () => {
     for (const [name, channel] of [
       ["xerjConfigRead", "xerj-config-read"],
       ["xerjConfigSave", "xerj-config-save"],
+      ["openvikingConfigRead", "openviking-config-read"],
+      ["openvikingConfigSave", "openviking-config-save"],
+      ["openvikingConfigProbe", "openviking-config-probe"],
       ["helixFoundryStart", "helix-foundry-start"],
       ["helixFoundryStop", "helix-foundry-stop"],
     ] as const) {

@@ -123,3 +123,24 @@ The release is complete for source, CI, immutable image publication, Compose pin
 - CI for both merges: success (container smoke, desktop-shell-checks, dev-boot, doc/i18n checks).
 - TDD: the new one-shot adoption tests failed before the fix and pass after; full Foundry suite 3125 passed / 9 skipped; typecheck clean.
 - Live verification: operator CLI `adopt` + `status` succeed against `cubecloud-agent-full`; desktop path auto-discovers the `voice-asr` profile and adopts. Browser smoke on the new image: 0 console errors, 0 cookies, no embedded token, 0 overflow at 320px, 0 lifecycle buttons in browser mode.
+
+## Addendum — 2026-12-18 (later): OpenViking integration, Helix promote + token persistence, elicitation audit truthfulness
+
+**Scope (Foundry PR https://github.com/JZKK720/cubecloud-agentic-os/pull/41, 6767 PR https://github.com/JZKK720/cubecloud-agent/pull/25):**
+
+1. **OpenViking fully integrated (read-only, key-isolated interop).**
+   - Console config capability: openvikingConfigRead / openvikingConfigSave / openvikingConfigProbe (IPC + preload + kernel bridge + Tools form). The user API key is write-only, validated, origin-change guarded, and allowed over plain HTTP only for loopback (https elsewhere).
+   - Read-only **OpenViking MCP broker** on port 6787 (OPENVIKING_MCP_PORT=0 disables): four allowlisted tools openviking_search, openviking_list, openviking_read, openviking_health, proxying to the configured OpenViking `/mcp` with the saved user key (host-gateway fallback when a loopback URL is used inside the container). Registration token persisted 0600 across restarts.
+   - Integrations panel shows the OpenViking broker status, its four tools, and a Register button (enabled only for an editable session).
+   - A dedicated OpenViking user (`cubecloud-foundry`, admin, account `default`) was created in the operator-hosted OpenViking v0.5.6; `/api/v1/sessions` and `/mcp` tool calls verified with that user key. (The root key is refused for tenant-scoped data APIs — 403 — by OpenViking's own auth model.)
+2. **Helix MCP editable session-scoped agent.** The Integrations panel can promote an editable session-scoped agent (`agentBundlePromote`; `AgentPromotionResult.sessionId`) and authorize `workspace.bundle.promote` via the device grant — the missing path that kept every built-in/read-only agent at `mcp_servers_editable: false`.
+3. **Helix MCP broker token persistence.** The registration token + URL are persisted to `HERMES_HOME/desktop/helix-foundry-mcp-registration.json` (0600) and reused across restarts; corrupt/short records rotate.
+4. **Elicitation resolve audit truthfulness.** 6767's resolve route now returns `{"queued": false, "matched": <bool>, "match_reason": <str>}`; Foundry treats `matched: false` as a failed resolve and records `matched` / `matchReason` on the audit row (older 6767 without `matched` stays unknown, null). `resources/workspace-openapi.json` and the generated contract were regenerated from 6767.
+
+**Verification gates run locally before merge:**
+
+- Foundry: `npm run typecheck` clean; `contract:workspace:check` up to date; `check-i18n-coverage --strict` no drift; `check-mojibake` clean; console `selftest.cjs` PASS (360 capabilities); full vitest **3179 passed / 9 skipped**.
+- 6767: Ruff clean; 47 focused server tests (control manifest, openapi drift, delegated scopes, resolve paths) pass, incl. 5 new elicitation-match tests.
+- Both PR CI runs (desktop-shell-checks, container smoke, dev-boot, 6767 E2E/Pytest shards) validate the exact commits.
+
+**Note:** The publish + digest pin + stack recreate for the console image are performed after merge (see the follow-up pin PR), because the console image must be rebuilt from the merged main commit.

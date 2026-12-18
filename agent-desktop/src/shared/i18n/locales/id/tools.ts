@@ -134,6 +134,34 @@ export default {
         "Basis data konteks agen opsional — resource, memori, dan skill dalam satu filesystem viking:// yang dapat dijelajahi (interop-only; inti AGPL).",
       reachable: "Dapat dijangkau",
       unreachable: "Tidak dapat dijangkau",
+      configTitle:
+        "Koneksi OpenViking",
+      configUrl:
+        "URL OpenViking",
+      configKey:
+        "Kunci API pengguna",
+      configKeySet:
+        "Kunci API tersimpan - biarkan kosong untuk mempertahankannya",
+      configKeyHint:
+        "Disimpan di konfigurasi desktop lokal. Kunci tidak pernah ditampilkan lagi.",
+      configSave:
+        "Simpan",
+      configProbe:
+        "Uji koneksi",
+      configClearKey:
+        "Hapus kunci",
+      configSaved:
+        "Koneksi OpenViking disimpan.",
+      configSaveError:
+        "Tidak dapat menyimpan koneksi OpenViking.",
+      configProbeError:
+        "Tidak dapat menyelidiki OpenViking.",
+      configCleared:
+        "Kunci API OpenViking dihapus.",
+      configInvalidUrl:
+        "Masukkan URL http(s) yang valid (hanya origin).",
+      configBrokerHint:
+        "Daftarkan broker MCP OpenViking hanya-baca pada sesi dari Integrasi.",
     },
     gbrain: {
       title: "GBrain (Memori Persisten)",

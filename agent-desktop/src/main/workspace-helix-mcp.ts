@@ -10,6 +10,10 @@ import {
   type HelixFoundryMcpRegistration,
 } from "./mcp/helix-foundry-mcp-server";
 import {
+  OPENVIKING_MCP_TOOL_NAMES,
+  getOpenVikingMcpRegistration,
+} from "./mcp/openviking-mcp-server";
+import {
   classifyWorkspaceResponse,
   type WorkspaceResponseClass,
 } from "./workspace-client";
@@ -46,6 +50,16 @@ export interface WorkspaceHelixMcpDependencies {
     authHeaders?: Record<string, string> | null,
   ) => Promise<WorkspaceControlContractVerification>;
   auditOptions?: WorkspaceAuditOptions;
+  /** The MCP server name written into the session agent bundle. Defaults to
+   *  the Helix Foundry server name; other read-only brokers (OpenViking) may
+   *  reuse the same registration path with their own name. */
+  serverName?: string;
+  /** Tool names advertised by the broker, surfaced in the status/audit. */
+  toolNames?: readonly string[];
+  /** Action prefix for the audit trail, e.g. "helix.mcp" | "openviking.mcp". */
+  auditPrefix?: string;
+  /** Human label used in error messages ("Helix Foundry MCP broker"). */
+  brokerLabel?: string;
 }
 
 export interface WorkspaceHelixMcpStatus {
@@ -76,7 +90,10 @@ export interface WorkspaceHelixMcpRegisterResult {
 }
 
 export function getWorkspaceHelixMcpStatus(
-  dependencies: Pick<WorkspaceHelixMcpDependencies, "getRegistration"> = {},
+  dependencies: Pick<
+    WorkspaceHelixMcpDependencies,
+    "getRegistration" | "toolNames"
+  > = {},
 ): WorkspaceHelixMcpStatus {
   const registration = (
     dependencies.getRegistration ?? getHelixFoundryMcpRegistration
@@ -87,7 +104,7 @@ export function getWorkspaceHelixMcpStatus(
   return {
     available: true,
     url: registration.url,
-    toolNames: [...HELIX_FOUNDRY_MCP_TOOL_NAMES],
+    toolNames: [...(dependencies.toolNames ?? HELIX_FOUNDRY_MCP_TOOL_NAMES)],
   };
 }
 
@@ -98,12 +115,15 @@ export async function registerHelixMcp(
   dependencies: WorkspaceHelixMcpDependencies = {},
 ): Promise<WorkspaceHelixMcpRegisterResult> {
   const actionId = createWorkspaceActionId();
+  const auditPrefix = dependencies.auditPrefix ?? "helix.mcp";
+  const brokerLabel = dependencies.brokerLabel ?? "Helix Foundry MCP broker";
+  const serverName = dependencies.serverName ?? SERVER_NAME;
   const targetSessionId = typeof sessionId === "string" ? sessionId.trim() : "";
   if (!targetSessionId) {
     return finishHelixAudit(
       failure("invalid_session", null, "sessionId is required"),
       actionId,
-      "helix.mcp.register",
+      `${auditPrefix}.register`,
       targetSessionId,
       null,
       dependencies,
@@ -118,10 +138,10 @@ export async function registerHelixMcp(
       failure(
         "broker_unavailable",
         null,
-        "Helix Foundry MCP broker is unavailable",
+        `${brokerLabel} is unavailable`,
       ),
       actionId,
-      "helix.mcp.register",
+      `${auditPrefix}.register`,
       targetSessionId,
       null,
       dependencies,
@@ -142,7 +162,7 @@ export async function registerHelixMcp(
         "Workspace control contract could not be verified",
       ),
       actionId,
-      "helix.mcp.register",
+      `${auditPrefix}.register`,
       targetSessionId,
       null,
       dependencies,
@@ -156,7 +176,7 @@ export async function registerHelixMcp(
         verification.error ?? "Workspace control contract could not be verified",
       ),
       actionId,
-      "helix.mcp.register",
+      `${auditPrefix}.register`,
       targetSessionId,
       null,
       dependencies,
@@ -182,10 +202,10 @@ export async function registerHelixMcp(
       failure(
         "unreachable",
         null,
-        "Workspace is unreachable while checking Helix Foundry MCP registration",
+        `Workspace is unreachable while checking ${brokerLabel} registration`,
       ),
       actionId,
-      "helix.mcp.list",
+      `${auditPrefix}.list`,
       targetSessionId,
       null,
       dependencies,
@@ -195,9 +215,9 @@ export async function registerHelixMcp(
 
   if (!listResponse.ok) {
     return finishHelixAudit(
-      classifyFailure(listResponse.status, "checking Helix Foundry MCP"),
+      classifyFailure(listResponse.status, `checking ${brokerLabel}`),
       actionId,
-      "helix.mcp.list",
+      `${auditPrefix}.list`,
       targetSessionId,
       listResponse.headers.get("X-Request-Id"),
       dependencies,
@@ -216,7 +236,7 @@ export async function registerHelixMcp(
       error: null,
     },
     actionId,
-    "helix.mcp.list",
+    `${auditPrefix}.list`,
     targetSessionId,
     listResponse.headers.get("X-Request-Id"),
     dependencies,
@@ -227,9 +247,10 @@ export async function registerHelixMcp(
   }
 
   return reconcileHelixMcpRegistration({
-    operation: serverNames(listedServers).includes(SERVER_NAME)
+    operation: serverNames(listedServers).includes(serverName)
       ? "update"
       : "create",
+    serverName,
     base,
     targetSessionId,
     authHeaders,
@@ -274,8 +295,7 @@ async function finishHelixAudit(
         alreadyPresent: false,
         status: result.status,
         reason: "audit_failure",
-        error:
-          "Helix Foundry MCP registration was not applied because the audit preflight failed",
+        error: `${dependencies.brokerLabel ?? "Helix Foundry MCP"} registration was not applied because the audit preflight failed`,
         auditError,
       };
     }
@@ -288,6 +308,37 @@ async function finishHelixAudit(
 
 export const getHelixMcpStatus = getWorkspaceHelixMcpStatus;
 export const registerWorkspaceHelixMcp = registerHelixMcp;
+
+const OPENVIKING_SERVER_NAME = "openviking";
+
+export function getWorkspaceOpenVikingMcpStatus(
+  dependencies: Pick<
+    WorkspaceHelixMcpDependencies,
+    "getRegistration" | "toolNames"
+  > = {},
+): WorkspaceHelixMcpStatus {
+  return getWorkspaceHelixMcpStatus({
+    getRegistration:
+      dependencies.getRegistration ?? getOpenVikingMcpRegistration,
+    toolNames: dependencies.toolNames ?? OPENVIKING_MCP_TOOL_NAMES,
+  });
+}
+
+export async function registerOpenVikingMcp(
+  baseUrl: string,
+  sessionId: string,
+  authHeaders?: Record<string, string> | null,
+  dependencies: WorkspaceHelixMcpDependencies = {},
+): Promise<WorkspaceHelixMcpRegisterResult> {
+  return registerHelixMcp(baseUrl, sessionId, authHeaders, {
+    ...dependencies,
+    getRegistration: dependencies.getRegistration ?? getOpenVikingMcpRegistration,
+    serverName: dependencies.serverName ?? OPENVIKING_SERVER_NAME,
+    toolNames: dependencies.toolNames ?? OPENVIKING_MCP_TOOL_NAMES,
+    auditPrefix: dependencies.auditPrefix ?? "openviking.mcp",
+    brokerLabel: dependencies.brokerLabel ?? "OpenViking MCP broker",
+  });
+}
 
 function isUsableRegistration(
   registration: HelixFoundryMcpRegistration | null,
@@ -320,6 +371,7 @@ type HelixMcpWriteOperation = "create" | "update";
 
 async function reconcileHelixMcpRegistration({
   operation: initialOperation,
+  serverName,
   base,
   targetSessionId,
   authHeaders,
@@ -329,6 +381,7 @@ async function reconcileHelixMcpRegistration({
   dependencies,
 }: {
   operation: HelixMcpWriteOperation;
+  serverName: string;
   base: string;
   targetSessionId: string;
   authHeaders?: Record<string, string> | null;
@@ -337,6 +390,8 @@ async function reconcileHelixMcpRegistration({
   fetchImpl: WorkspaceHelixMcpFetch;
   dependencies: WorkspaceHelixMcpDependencies;
 }): Promise<WorkspaceHelixMcpRegisterResult> {
+  const auditPrefix = dependencies.auditPrefix ?? "helix.mcp";
+  const brokerLabel = dependencies.brokerLabel ?? "Helix Foundry MCP";
   let operation = initialOperation;
   let response: Response;
   const send = (): Promise<Response> =>
@@ -348,6 +403,7 @@ async function reconcileHelixMcpRegistration({
       registration,
       actionId,
       operation,
+      serverName,
     );
   try {
     response = await send();
@@ -371,10 +427,10 @@ async function reconcileHelixMcpRegistration({
       failure(
         "unreachable",
         null,
-        `Workspace is unreachable while ${operation === "update" ? "updating" : "registering"} Helix Foundry MCP`,
+        `Workspace is unreachable while ${operation === "update" ? "updating" : "registering"} ${brokerLabel}`,
       ),
       actionId,
-      `helix.mcp.${operation}`,
+      `${auditPrefix}.${operation}`,
       targetSessionId,
       null,
       dependencies,
@@ -387,10 +443,10 @@ async function reconcileHelixMcpRegistration({
       safeFailure ??
         classifyFailure(
           response.status,
-          `${operation === "update" ? "updating" : "registering"} Helix Foundry MCP`,
+          `${operation === "update" ? "updating" : "registering"} ${brokerLabel}`,
         ),
       actionId,
-      `helix.mcp.${operation}`,
+      `${auditPrefix}.${operation}`,
       targetSessionId,
       response.headers.get("X-Request-Id"),
       dependencies,
@@ -408,7 +464,7 @@ async function reconcileHelixMcpRegistration({
       error: null,
     },
     actionId,
-    `helix.mcp.${operation}`,
+    `${auditPrefix}.${operation}`,
     targetSessionId,
     response.headers.get("X-Request-Id"),
     dependencies,
@@ -423,12 +479,13 @@ function writeHelixMcpRegistration(
   registration: HelixFoundryMcpRegistration,
   actionId: string,
   operation: HelixMcpWriteOperation,
+  serverName: string,
 ): Promise<Response> {
   const route =
     operation === "update"
       ? workspaceOperationPath("updateMcpServer", {
           session_id: sessionId,
-          server_name: SERVER_NAME,
+          server_name: serverName,
         })
       : workspaceOperationPath("createMcpServer", {
           session_id: sessionId,
@@ -442,7 +499,7 @@ function writeHelixMcpRegistration(
       "X-Cubecloud-Action-Id": actionId,
     },
     body: JSON.stringify({
-      name: SERVER_NAME,
+      name: serverName,
       transport: "http",
       url: registration.url,
       headers: {

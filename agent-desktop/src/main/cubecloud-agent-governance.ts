@@ -90,6 +90,13 @@ export interface GovernanceResolveResult {
   success: boolean;
   /** Server echo (202) — true when delivered async. */
   queued: boolean | null;
+  /** Whether 6767 reported the verdict reached a parked elicitation owned
+   *  by this session. `null` when an older 6767 omits the field (unknown,
+   *  never treated as unmatched). */
+  matched?: boolean | null;
+  /** Why 6767 did or did not match (`harness_future`, `parked_harness`,
+   *  `tombstoned`, `session_mismatch`, ...). `null` when unreported. */
+  matchReason?: string | null;
   error?: string;
   /** Original network error text, when the failure was a network one. */
   cause?: string | null;
@@ -376,8 +383,34 @@ export async function resolveElicitation(
       typeof body === "object" && body !== null
         ? (body as Record<string, unknown>).queued === true
         : null;
+    const bodyRecord =
+      typeof body === "object" && body !== null
+        ? (body as Record<string, unknown>)
+        : null;
+    const matched =
+      typeof bodyRecord?.matched === "boolean" ? bodyRecord.matched : null;
+    const matchReason =
+      typeof bodyRecord?.match_reason === "string" &&
+      bodyRecord.match_reason.trim() !== ""
+        ? bodyRecord.match_reason
+        : null;
+    if (matched === false) {
+      return finishGovernanceAudit(
+        {
+          success: false,
+          queued,
+          matched,
+          matchReason,
+          error: `Workspace reported no matching elicitation (${matchReason ?? "unmatched"})`,
+        },
+        actionId,
+        sessionId,
+        fetchResult.requestId,
+        auditOptions,
+      );
+    }
     return finishGovernanceAudit(
-      { success: true, queued },
+      { success: true, queued, matched, matchReason },
       actionId,
       sessionId,
       fetchResult.requestId,
@@ -411,6 +444,11 @@ async function finishGovernanceAudit(
         scope: "workspace.governance.resolve",
         target: `session:${sessionId}`,
         result: result.success ? "success" : "failure",
+        ...(result.matched !== undefined && result.matched !== null
+          ? { matched: result.matched }
+          : {}),
+        ...(result.matchReason ? { matchReason: result.matchReason } : {}),
+        ...(result.error ? { error: result.error } : {}),
       },
       auditOptions,
     );

@@ -498,6 +498,58 @@ describe("Tier-B operator writes are bridged and gated", () => {
   });
 });
 
+describe("OpenViking config bridge", () => {
+  it("registers read, save, and configured-probe capabilities", async () => {
+    const registry = await seededRegistry();
+    expect(registry.has("openvikingConfigRead")).toBe(true);
+    expect(registry.has("openvikingConfigSave")).toBe(true);
+    expect(registry.has("openvikingConfigProbe")).toBe(true);
+  });
+
+  it("read defaults to the loopback endpoint with no key", async () => {
+    const registry = await seededRegistry();
+    const before = (await registry.call("openvikingConfigRead", [])) as {
+      baseUrl: string;
+      apiKeyConfigured: boolean;
+    };
+    expect(before.baseUrl).toMatch(/^http:\/\/(127\.0\.0\.1|host\.docker\.internal):1933$/);
+    expect(typeof before.apiKeyConfigured).toBe("boolean");
+  });
+
+  it("save rejects unsupported fields before writing", async () => {
+    const registry = await seededRegistry();
+    await expect(
+      registry.call("openvikingConfigSave", [{ baseUrl: "http://127.0.0.1:1933", token: "x" }]),
+    ).rejects.toThrow(/unsupported fields/);
+  });
+
+  it("save stores a key without returning it and read reports only presence", async () => {
+    const registry = await seededRegistry();
+    const secret = "ov-console-kernel-secret";
+    const saved = (await registry.call("openvikingConfigSave", [
+      { baseUrl: "http://127.0.0.1:1933", apiKey: secret },
+    ])) as { ok: boolean; config?: { baseUrl: string; apiKeyConfigured: boolean } };
+    expect(saved.ok).toBe(true);
+    expect(saved.config?.apiKeyConfigured).toBe(true);
+    expect(JSON.stringify(saved)).not.toContain(secret);
+    const read = (await registry.call("openvikingConfigRead", [])) as { apiKeyConfigured: boolean };
+    expect(read.apiKeyConfigured).toBe(true);
+    expect(JSON.stringify(read)).not.toContain(secret);
+  });
+
+  it("save refuses to carry a stored key across an origin change", async () => {
+    const registry = await seededRegistry();
+    await registry.call("openvikingConfigSave", [
+      { baseUrl: "http://127.0.0.1:1933", apiKey: "ov-origin-change-secret" },
+    ]);
+    const changed = (await registry.call("openvikingConfigSave", [
+      { baseUrl: "http://127.0.0.1:1934" },
+    ])) as { ok: boolean; error?: string };
+    expect(changed.ok).toBe(false);
+    expect(changed.error).toMatch(/explicitly replaced or cleared/);
+  });
+});
+
 describe("workspace credential sign-out bridge", () => {
   it("preserves the credential when remote revocation returns 503", async () => {
     const origin = "http://127.0.0.1:6767";

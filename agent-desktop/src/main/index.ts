@@ -180,7 +180,9 @@ import {
 } from "./cubecloud-agent-sessions";
 import {
   getWorkspaceHelixMcpStatus,
+  getWorkspaceOpenVikingMcpStatus,
   registerHelixMcp,
+  registerOpenVikingMcp,
 } from "./workspace-helix-mcp";
 import { workspaceAuditList } from "./workspace-audit";
 import {
@@ -281,9 +283,13 @@ import {
 } from "./helix-foundry";
 import { createHelixFoundryApp } from "./managed-apps/helix-foundry";
 import {
+  probeOpenVikingConfigured,
   probeXerjConfigured,
+  readOpenVikingPublicConfig,
   readXerjPublicConfig,
+  saveOpenVikingPublicConfig,
   saveXerjPublicConfig,
+  validateOpenVikingConfigPatchInput,
   validateXerjConfiguredProbeOptionsInput,
   validateXerjConfigPatchInput,
 } from "./managed-apps/tools";
@@ -3393,6 +3399,25 @@ function setupIPC(): void {
       );
     },
   );
+  ipcMain.handle("workspace-openviking-mcp-status", () =>
+    getWorkspaceOpenVikingMcpStatus(),
+  );
+  ipcMain.handle(
+    "workspace-openviking-mcp-register",
+    async (_event, rawUrl: string | null, sessionId: string) => {
+      const target = resolveWorkspaceActionOrigin(
+        rawUrl,
+        resolveWorkspaceTarget().baseUrl,
+      );
+      if (!target.ok) throw new TypeError(target.error);
+      const base = target.baseUrl;
+      return registerOpenVikingMcp(
+        base,
+        typeof sessionId === "string" ? sessionId : "",
+        await authorizationHeader(base),
+      );
+    },
+  );
   ipcMain.handle(
     "workspace-audit-list",
     (_event, limit?: number) => workspaceAuditList(limit),
@@ -3483,6 +3508,23 @@ function setupIPC(): void {
       rawUrl?: string | null,
       options?: OpenVikingProbeOptions,
     ): Promise<OpenVikingProbeResult> => probeOpenViking(rawUrl ?? null, options ?? {}),
+  );
+  ipcMain.handle("openviking-config-read", () =>
+    readOpenVikingPublicConfig(),
+  );
+  ipcMain.handle(
+    "openviking-config-save",
+    async (_event, patch: unknown) =>
+      saveOpenVikingPublicConfig(validateOpenVikingConfigPatchInput(patch)),
+  );
+  ipcMain.handle(
+    "openviking-config-probe",
+    async (
+      _event,
+      rawUrl?: string | null,
+      options?: { apiKey?: string | null },
+    ): Promise<OpenVikingProbeResult> =>
+      probeOpenVikingConfigured(rawUrl ?? null, options ?? {}),
   );
 
   // Agent bundle promotion — P4/R2+R3. The operator-triggered upload to

@@ -400,11 +400,24 @@ interface OpenVikingProbeResult {
   scannedAt: string;
 }
 
+interface OpenVikingPublicConfig {
+  baseUrl: string;
+  apiKeyConfigured: boolean;
+}
+
+interface OpenVikingConfigPatch {
+  baseUrl?: string;
+  apiKey?: string;
+  clearApiKey?: boolean;
+}
+
 // Agent bundle promotion — P4/R2+R3 (operator-triggered upload).
 interface AgentPromotionResult {
   success: boolean;
   agentId: string | null;
   agentName: string | null;
+  /** Session created alongside the promoted agent, when reported. */
+  sessionId?: string | null;
   conflict: boolean;
   error: string | null;
   auditError?: string;
@@ -1875,6 +1888,11 @@ interface HermesAPI {
     rawUrl: string | null,
     sessionId: string,
   ) => Promise<WorkspaceHelixMcpRegisterResult>;
+  workspaceOpenvikingMcpStatus: () => Promise<WorkspaceHelixMcpStatus>;
+  workspaceOpenvikingMcpRegister: (
+    rawUrl: string | null,
+    sessionId: string,
+  ) => Promise<WorkspaceHelixMcpRegisterResult>;
   workspaceAuditList: (limit?: number) => Promise<WorkspaceAuditListResult>;
 
   // Workspace console embed — contract row C (P2).
@@ -1953,6 +1971,18 @@ interface HermesAPI {
   ) => Promise<WeknoraProbeResult>;
   // OpenViking (agent context database) probe — row R5.
   openvikingProbe: (
+    rawUrl?: string | null,
+    options?: { apiKey?: string | null },
+  ) => Promise<OpenVikingProbeResult>;
+  openvikingConfigRead: () => Promise<OpenVikingPublicConfig>;
+  openvikingConfigSave: (
+    patch: OpenVikingConfigPatch,
+  ) => Promise<{
+    ok: boolean;
+    config?: OpenVikingPublicConfig;
+    error?: string;
+  }>;
+  openvikingConfigProbe: (
     rawUrl?: string | null,
     options?: { apiKey?: string | null },
   ) => Promise<OpenVikingProbeResult>;

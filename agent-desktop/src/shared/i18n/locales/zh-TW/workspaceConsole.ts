@@ -157,6 +157,54 @@ export default {
   integrationsSessionReadOnly: "已綁定的智能體為唯讀",
   integrationsSessionReadOnlyHint: "所選工作階段綁定了內建唯讀智能體。註冊前請改用可編輯的工作階段範圍智能體。",
   integrationsSession: "目標工作階段",
+  integrationsPromoteTitle:
+    "建立可編輯的工作階段代理",
+  integrationsPromoteHint:
+    "所選工作階段繫結至內建唯讀代理。請透過小型 bundle 提升新的工作階段範圍代理；新工作階段將成為 Helix 註冊的目標。",
+  integrationsPromoteNeedBundleScope:
+    "建立可編輯代理需要目前憑證具備 workspace.bundle.promote 權限。",
+  integrationsAuthorizeBundle:
+    "授權 bundle 存取",
+  integrationsAuthorizeBundleError:
+    "bundle 存取授權失敗，請檢查工作區連線後重試。",
+  integrationsPromoteName:
+    "代理名稱",
+  integrationsPromoteHarness:
+    "執行框架",
+  integrationsPromoteModel:
+    "模型",
+  integrationsPromoteAction:
+    "建立可編輯代理",
+  integrationsPromoting:
+    "正在建立可編輯代理…",
+  integrationsPromoteSuccess:
+    "可編輯代理已建立（工作階段 {{sessionId}}）。請在「工作階段與代理」中選擇它，然後註冊 Helix Foundry。",
+  integrationsPromoteUnsupported:
+    "此工作區不提供委派式 bundle 提升授權。",
+  openvikingMcpTitle:
+    "OpenViking 內容資料庫整合",
+  openvikingMcpHint:
+    "為單一工作區工作階段公開四個唯讀 OpenViking 工具；API 金鑰僅保存在桌面端設定中。",
+  openvikingMcpChecking:
+    "正在檢查 OpenViking 代理",
+  openvikingMcpStatusFailed:
+    "無法取得 OpenViking 代理狀態",
+  openvikingMcpUnavailable:
+    "OpenViking 代理不可用",
+  openvikingMcpReady:
+    "OpenViking 代理已就緒",
+  openvikingMcpRegistered:
+    "已在所選工作階段註冊 OpenViking MCP。",
+  openvikingMcpRegisterFailed:
+    "OpenViking MCP 註冊失敗。",
+  openvikingMcpRegistering:
+    "正在註冊 OpenViking MCP…",
+  openvikingMcpRegister:
+    "註冊 OpenViking MCP",
+  openvikingMcpReadOnly:
+    "所選工作階段繫結至內建唯讀代理，請先在上方建立可編輯代理。",
+  openvikingMcpToolsLabel:
+    "唯讀 OpenViking 工具",
   integrationsReadOnlyTools: "唯讀工具",
   integrationsTokenHint: "代理程式權杖會保留在桌面端，絕不會在此顯示或輸入。",
   integrationsMcpRequired: "需要 MCP 存取權",

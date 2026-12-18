@@ -94,6 +94,34 @@ export default {
         "可選的代理上下文資料庫 — 資源、記憶與技能，統一於可瀏覽的 viking:// 檔案系統中（僅互通；AGPL 核心）。",
       reachable: "可連線",
       unreachable: "無法連線",
+      configTitle:
+        "OpenViking 連線",
+      configUrl:
+        "OpenViking 網址",
+      configKey:
+        "使用者 API 金鑰",
+      configKeySet:
+        "已儲存 API 金鑰 - 留空表示保持不變",
+      configKeyHint:
+        "儲存在本機桌面設定中，金鑰不會再次顯示。",
+      configSave:
+        "儲存",
+      configProbe:
+        "測試連線",
+      configClearKey:
+        "清除金鑰",
+      configSaved:
+        "OpenViking 連線已儲存。",
+      configSaveError:
+        "無法儲存 OpenViking 連線。",
+      configProbeError:
+        "無法探測 OpenViking。",
+      configCleared:
+        "OpenViking API 金鑰已清除。",
+      configInvalidUrl:
+        "請輸入有效的 http(s) 網址（僅來源站）。",
+      configBrokerHint:
+        "可在「整合」頁為工作階段註冊唯讀 OpenViking MCP 代理。",
     },
     gbrain: {
       title: "GBrain（持久記憶）",

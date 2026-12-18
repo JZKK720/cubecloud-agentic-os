@@ -67,6 +67,7 @@ const readOnly = [
   "laya-probe",
   "openviking-probe", "weknora-probe", "xerj-probe", "xerj-probe-configured",
   "xerj-config-read",
+  "openviking-config-read", "openviking-config-probe",
   "workspace-agents-list", "workspace-console-url",
   "workspace-audit-list",
   "workspace-governance-elicitations", "workspace-governance-surfaces",
@@ -80,6 +81,7 @@ const readOnly = [
   "workspace-supervisor-log-tail", "workspace-supervisor-status",
   "workspace-lifecycle-inspect", "workspace-lifecycle-status",
   "workspace-helix-mcp-status",
+  "workspace-openviking-mcp-status",
 ];
 
 const roundTrip = [
@@ -122,8 +124,9 @@ const inStaging = [
   "workspace-lifecycle-adopt", "workspace-lifecycle-start",
   "workspace-lifecycle-stop", "workspace-lifecycle-restart",
   "workspace-helix-mcp-register",
+  "workspace-openviking-mcp-register",
   // MCP config.yaml writes — side effects on the operator's profile.
-  "register-xerj-mcp", "xerj-config-save",
+  "register-xerj-mcp", "xerj-config-save", "openviking-config-save",
   // Device-grant credential lifecycle (RFC 8628). The token never crosses
   // the IPC boundary, but each verb does mutate the credential store.
   "workspace-device-authorize", "workspace-device-poll", "workspace-device-poll-cancel",

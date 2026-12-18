@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-13T20:15:54.444Z",
+  "generatedAt": "2026-12-18T08:47:29.420Z",
   "totals": {
-    "methods": 339,
-    "withChannel": 338,
+    "methods": 344,
+    "withChannel": 343,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1058,6 +1058,16 @@
       "kind": "invoke"
     },
     {
+      "name": "workspaceOpenvikingMcpStatus",
+      "channel": "workspace-openviking-mcp-status",
+      "kind": "invoke"
+    },
+    {
+      "name": "workspaceOpenvikingMcpRegister",
+      "channel": "workspace-openviking-mcp-register",
+      "kind": "invoke"
+    },
+    {
       "name": "workspaceAuditList",
       "channel": "workspace-audit-list",
       "kind": "invoke"
@@ -1125,6 +1135,21 @@
     {
       "name": "openvikingProbe",
       "channel": "openviking-probe",
+      "kind": "invoke"
+    },
+    {
+      "name": "openvikingConfigRead",
+      "channel": "openviking-config-read",
+      "kind": "invoke"
+    },
+    {
+      "name": "openvikingConfigSave",
+      "channel": "openviking-config-save",
+      "kind": "invoke"
+    },
+    {
+      "name": "openvikingConfigProbe",
+      "channel": "openviking-config-probe",
       "kind": "invoke"
     },
     {

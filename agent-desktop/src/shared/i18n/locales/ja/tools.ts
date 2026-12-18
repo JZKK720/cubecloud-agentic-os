@@ -149,6 +149,34 @@ export default {
         "オプションのエージェントコンテキストデータベース — リソース、メモリ、スキルを 1 つの viking:// ファイルシステムで参照できます（相互運用のみ、AGPL コア）。",
       reachable: "到達可能",
       unreachable: "到達不能",
+      configTitle:
+        "OpenViking 接続",
+      configUrl:
+        "OpenViking URL",
+      configKey:
+        "ユーザー API キー",
+      configKeySet:
+        "API キーは保存済み - 空欄のままにすると保持されます",
+      configKeyHint:
+        "ローカルのデスクトップ設定に保存されます。キーは二度と表示されません。",
+      configSave:
+        "保存",
+      configProbe:
+        "接続テスト",
+      configClearKey:
+        "キーを消去",
+      configSaved:
+        "OpenViking 接続を保存しました。",
+      configSaveError:
+        "OpenViking 接続を保存できませんでした。",
+      configProbeError:
+        "OpenViking をプローブできませんでした。",
+      configCleared:
+        "OpenViking API キーを消去しました。",
+      configInvalidUrl:
+        "有効な http(s) URL（オリジンのみ）を入力してください。",
+      configBrokerHint:
+        "Integrations からセッションに読み取り専用の OpenViking MCP ブローカーを登録します。",
     },
     gbrain: {
       title: "GBrain（永続メモリ）",

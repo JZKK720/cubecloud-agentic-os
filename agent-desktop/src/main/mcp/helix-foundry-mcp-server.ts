@@ -1,16 +1,25 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "fs";
+import {
   createServer,
   type IncomingMessage,
   type Server,
   type ServerResponse,
 } from "http";
+import { join } from "path";
 import {
   foundryConnectorKinds,
   foundryListOntologies,
   foundryWhoami,
   resolveFoundryReadConnection,
 } from "../helix-foundry";
+import { HERMES_HOME } from "../homer";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 6785;
@@ -44,6 +53,8 @@ export interface HelixFoundryMcpStartOptions {
   advertisedPort?: number;
   operations?: HelixFoundryMcpReadDispatcher;
   dispatcher?: HelixFoundryMcpReadDispatcher;
+  /** Override for the HERMES_HOME the registration token is persisted under. */
+  homeDir?: string;
 }
 
 export interface HelixFoundryMcpRegistration {
@@ -103,6 +114,78 @@ const TOOL_DEFINITIONS = [
 let activeServer: Server | null = null;
 let activeRegistration: HelixFoundryMcpRegistration | null = null;
 let starting: Promise<HelixFoundryMcpRegistration> | null = null;
+
+const REGISTRATION_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Where the broker's registration token is persisted so a Foundry restart
+ *  does not rotate the bearer the workspace registered against. */
+export function helixFoundryMcpRegistrationPath(homeDir = HERMES_HOME): string {
+  return join(homeDir, "desktop", "helix-foundry-mcp-registration.json");
+}
+
+/** Read the persisted registration, or null when absent/corrupt. Never throws. */
+export function readHelixFoundryMcpRegistration(
+  homeDir = HERMES_HOME,
+): HelixFoundryMcpRegistration | null {
+  let raw: string;
+  try {
+    raw = readFileSync(helixFoundryMcpRegistrationPath(homeDir), "utf8");
+  } catch {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return null;
+  }
+  const record = parsed as Record<string, unknown>;
+  const url = record.url;
+  const registrationToken = record.registrationToken;
+  if (
+    typeof url !== "string" ||
+    (!url.startsWith("http://") && !url.startsWith("https://")) ||
+    typeof registrationToken !== "string" ||
+    !REGISTRATION_TOKEN_PATTERN.test(registrationToken)
+  ) {
+    return null;
+  }
+  return { url, registrationToken };
+}
+
+function persistHelixFoundryMcpRegistration(
+  registration: HelixFoundryMcpRegistration,
+  homeDir: string,
+): void {
+  const file = helixFoundryMcpRegistrationPath(homeDir);
+  const dir = join(homeDir, "desktop");
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(file, JSON.stringify(registration, null, 2), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    if (process.platform !== "win32") chmodSync(file, 0o600);
+  } catch {
+    // Persistence is best-effort: the broker still serves the in-memory
+    // token, and the workspace registration can be reconciled by re-running
+    // registerHelixMcp.
+  }
+}
+
+/** Remove the persisted registration (operator "reset broker" / tests). */
+export function clearHelixFoundryMcpRegistration(
+  homeDir = HERMES_HOME,
+): void {
+  try {
+    unlinkSync(helixFoundryMcpRegistrationPath(homeDir));
+  } catch {
+    // Already absent.
+  }
+}
 
 export function createHelixFoundryMcpHandler(
   options: HelixFoundryMcpHandlerOptions,
@@ -189,7 +272,10 @@ export async function startHelixFoundryMcpServer(
       throw new Error("invalid Helix Foundry MCP port");
     }
 
-    const registrationToken = randomBytes(32).toString("hex");
+    const homeDir = options.homeDir ?? HERMES_HOME;
+    const persisted = readHelixFoundryMcpRegistration(homeDir);
+    const registrationToken =
+      persisted?.registrationToken ?? randomBytes(32).toString("hex");
     const server = createServer(
       createHelixFoundryMcpHandler({
         registrationToken,
@@ -228,6 +314,7 @@ export async function startHelixFoundryMcpServer(
       url: `http://${formatUrlHost(advertisedHost)}:${advertisedPort}/mcp`,
       registrationToken,
     };
+    persistHelixFoundryMcpRegistration(activeRegistration, homeDir);
     return { ...activeRegistration };
   })();
 
