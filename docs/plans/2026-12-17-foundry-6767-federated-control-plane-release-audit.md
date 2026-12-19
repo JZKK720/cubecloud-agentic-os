@@ -201,3 +201,27 @@ The previously researched "Chromium app in Docker, no browser chrome" option is 
 - CI: PR #49 all checks pass, including the kiosk smoke in `console-container-smoke` (healthy after 2 attempts, noVNC 200, Chromium loaded the console). PR #50 all checks pass after the kiosk smoke was switched to a CI-only build tag (`docker compose build` rejects a digest-bearing tag).
 - Container Publish: run for `0be2ce6` and `12c6099` both succeeded (both jobs), including the kiosk stub-console boot verify.
 - Live: `node scripts/console-kiosk.cjs up full` on the running full stack → container on the pinned digest, `healthy`; CDP sign-in through the forwarded origin succeeded (`bootstrap ok`) and rendered the app shell (`Cubecloud Foundry`, nav + 25 buttons, `hasShim: true`); screenshot showed a fullscreen edgeless window (no tabs/address bar/toolbar); `stack` orchestrator status remains `cubecloud-stack`.
+## Addendum — 2026-12-19 (gstack-review + Karpathy audit of round-trip semantics)
+
+**Method:** gstack-review two-pass (SQL/data safety, race conditions, LLM trust boundary, shell injection, enum completeness; then async/sync, field-name safety, dead code, completeness gaps, time windows, type coercion, view, CI) over the Foundry ↔ 6767 round-trip boundary, plus a Karpathy pass (think-before-code, simplicity, surgical changes, goal-driven verification). Live verification ran against both stacks: 6767 `scripts/e2e_stack_audit.py` (40 checks, 0 failed, incl. L4 agent turn and L5 tool execution), 6767 voice round-trip, Foundry `console-backend/e2e-container.cjs` (44 passed, incl. an AG-UI turn `RUN_STARTED` → text → `RUN_FINISHED`), Foundry `browser-smoke.cjs` (PASS, 0 errors), and a live OpenViking promote → register → read-back sequence.
+
+**Two real defects found and sealed (Foundry):**
+
+1. **Tools screen showed a false OpenViking auth warning.** `loadWorkspace()`'s tail called the keyless `openvikingProbe()`, overwriting the config-aware `openvikingConfigProbe()` result from `loadOpenviking()` (it runs last, after several awaited calls). With a valid key configured, the card read "Reachable but the session inventory needs valid credentials (API key)" while the API returned `authNote: null`. Fix: `loadWorkspace()` delegates to `loadOpenviking()`. Regression test `tests/tools-openviking.test.tsx`. PR #52 → `7fcf841`.
+2. **Approvals panel dropped an unmatched verdict.** 6767 answers 202 with `matched:false` (unknown/tombstoned id); the main process turns that into `success:false`, but `ApprovalsPanel` only checked `result.success && result.auditError` and reloaded — the row vanished with no explanation. Fix: render the failure (`role="alert"`), leave the inbox untouched; thrown calls surfaced too. New `approvalResolveFailed` key in all 8 locales. Regression test in `tests/workspace-console.test.tsx`. PR #53 → `bdf8690`.
+
+**Pin:** PR #54 → `fc699c9` pins the console to the published digest `sha-bdf8690@sha256:437ea03802a1dd0167d14443529b1bf77e4c39939f4b46773851159754bd28fa` (`compose.console.yaml`, `compose.stack.yaml`, three lock tests). Live stack recreated onto it; console healthy; `e2e-container.cjs` 44/44; `browser-smoke.cjs` PASS.
+
+**Round-trip evidence (live, after recreate):**
+
+- Contract fingerprint: 6767 manifest `sha256:49163937…` / 20 ops / `build_commit 95d6dae`; Foundry `workspaceProbe` → `contractDrift: none`.
+- Audit correlation: Foundry `actionId` pairs with 6767 `requestId` on every audited write; live unmatched resolve → `success:false`, `matched:false`, `matchReason:"tombstoned"`, audit row `result:"failure"` with the same `requestId`.
+- OpenViking: Tools card reads "Reachable — 0 sessions" (no auth warning); promote → `agentBundlePromote` created an editable session (`mcp_servers_editable: true`); register → 6767 session agent shows `openviking` HTTP MCP server with a redacted bearer; audit rows `bundle.promote` + `openviking.mcp.list` + `openviking.mcp.create` all success.
+- Shell-injection / data-safety scan of the round-trip modules: no `shell: true` interpolation; action ids and request ids validated against `^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$` on both sides.
+- Enum completeness: `matched`/`matchReason` flow through `GovernanceResolveResult` → audit rows; `ApprovalsPanel` now branches on `result.success` (was a gap).
+
+**6767 note (no code change):** `GET /v1/agents` intentionally returns built-in agents only (`session_id IS NULL`), so a session-scoped promoted agent is reachable via its session/agent id but does not appear in the agent picker list; `mcp_servers_editable` is `true` on the session agent. Not a regression — `builtin_agents.py` documents the filter.
+
+**Test totals:** Foundry full suite 3197 passed / 9 skipped (after both fixes); 6767 focused round-trip tests 51 passed; 6767 `tests/deploy` 305 passed. Local Windows full-suite failures on 6767 are pre-existing environmental (tmux/PTY native terminal, `NoConsoleScreenBufferError`, CRLF on `hello.txt`, `os.geteuid` on Windows, a pre-existing local CLI token) — none in the round-trip modules.
+
+**Deliberately not classified as defects (do not "fix" later):** profile-less lifecycle adoption fail-closed; 202/tombstone semantics for unmatched elicitation; `GET /v1/agents` excluding session-scoped agents; the keyless `openvikingProbe` capability itself (still valid as a stateless health probe — it is simply no longer used by the Tools screen).
