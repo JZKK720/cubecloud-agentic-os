@@ -56,6 +56,12 @@ services:
       # shares the pod's network namespace there).
       KIOSK_UPSTREAM_HOST: "${KIOSK_UPSTREAM_HOST:-console-backend}"
       KIOSK_UPSTREAM_PORT: "6770"
+      # Helix Foundry UI forwarder: the console opens http://localhost:3900,
+      # which inside this container is its own loopback. `site` is the Foundry
+      # UI service on the stack network (full mode); empty = no forwarder.
+      KIOSK_FOUNDRY_PORT: "3900"
+      KIOSK_FOUNDRY_UPSTREAM: "${KIOSK_FOUNDRY_UPSTREAM:-}"
+      KIOSK_FOUNDRY_UPSTREAM_PORT: "3000"
       KIOSK_NOVNC_PORT: "6080"
       KIOSK_SCREEN: "${KIOSK_SCREEN:-1440x900x24}"
       KIOSK_HEALTH_FILE: "/tmp/kiosk-ready"

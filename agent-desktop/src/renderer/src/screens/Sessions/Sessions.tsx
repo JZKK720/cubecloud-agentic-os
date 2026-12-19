@@ -212,6 +212,7 @@ function Sessions({
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(
     null,
   );
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -246,6 +247,7 @@ function Sessions({
   }, [loadSessions]);
 
   const handleDelete = useCallback((sessionId: string): void => {
+    setDeleteError(null);
     setPendingDeleteSessionId(sessionId);
   }, []);
 
@@ -268,15 +270,21 @@ function Sessions({
       );
       try {
         await window.hermesAPI.deleteSession(sessionId);
+        setDeleteError(null);
       } catch (err) {
         console.error("Failed to delete session", sessionId, err);
+        setDeleteError(
+          t("sessions.deleteFailed", {
+            detail: err instanceof Error ? err.message : String(err),
+          }),
+        );
       } finally {
         await refreshSessions();
         setDeletingSessionId(null);
         setPendingDeleteSessionId(null);
       }
     },
-    [refreshSessions],
+    [refreshSessions, t],
   );
 
   useEffect(() => {
@@ -374,6 +382,11 @@ function Sessions({
             </button>
           )}
         </div>
+        {deleteError && (
+          <div className="mcp-error" role="alert">
+            {deleteError}
+          </div>
+        )}
       </div>
 
       {/* Content */}

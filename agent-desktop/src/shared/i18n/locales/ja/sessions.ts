@@ -21,4 +21,5 @@ export default {
   deleteCancel: "キャンセル",
   deleteConfirmAction: "削除",
   deleteDeleting: "削除中...",
+  deleteFailed: "会話を削除できませんでした：{{detail}}",
 } as const;

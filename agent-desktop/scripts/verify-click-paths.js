@@ -51,6 +51,7 @@ const RUNTIME_HUB_VIEWS = [
   "EverOS",
   "Headroom",
   "Xerj",
+  "OpenViking",
   "Helix Foundry",
   "Knowledge",
   "Workspace",

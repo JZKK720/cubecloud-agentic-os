@@ -223,7 +223,9 @@ function Chat({
     }
     const idToDelete = hermesSessionId ?? sessionId;
     if (idToDelete) {
-      void window.hermesAPI.deleteSession(idToDelete);
+      void window.hermesAPI.deleteSession(idToDelete).catch((err) => {
+        console.error("Failed to delete session", idToDelete, err);
+      });
       void window.hermesAPI.clearStagedAttachments(idToDelete);
     }
     setMessages([]);

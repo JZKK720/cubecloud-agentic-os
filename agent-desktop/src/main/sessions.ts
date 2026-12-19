@@ -5,6 +5,7 @@ import type { Attachment } from "../shared/attachments";
 import { isImageMime } from "../shared/attachments";
 import { clearStagedAttachments } from "./attachment-staging";
 import { removeSessionFromCache } from "./session-cache";
+import { resolveRuntimeTarget } from "./hermes";
 
 // Sentinel prefix used by hermes-agent's hermes_state.py to mark
 // JSON-encoded multimodal content in the messages.content column.
@@ -494,18 +495,93 @@ export function getSessionMessages(sessionId: string): HistoryItem[] {
   }
 }
 
-export function deleteSession(sessionId: string): void {
-  const db = getDb(false);
+/**
+ * Delete a session through the Hermes gateway, which retires the gateway
+ * runtime ledger (`session_admissions`, `worker_executions`,
+ * `worker_receipts`) before removing the session row. Hermes installs a
+ * BEFORE DELETE guard trigger on `sessions` that aborts any raw SQL delete
+ * once a session has runtime history, so the desktop's old direct SQLite
+ * delete failed with HTTP 500 for every session that had been used through
+ * the gateway.
+ *
+ * `refused` means the gateway answered with an error (it is the authority
+ * on its own ledger — the caller must not retry with raw SQL);
+ * `not_found` means the id lives in another profile's state.db;
+ * `unreachable` means the gateway could not be contacted at all.
+ */
+type GatewayDeleteOutcome =
+  | { kind: "deleted" }
+  | { kind: "not_found" }
+  | { kind: "unreachable"; detail: string }
+  | { kind: "refused"; detail: string };
 
-  if (db) {
+async function deleteViaGateway(
+  sessionId: string,
+): Promise<GatewayDeleteOutcome> {
+  const target = resolveRuntimeTarget();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetch(
+      `${target.baseUrl}/api/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: "DELETE",
+        headers: target.authHeaders,
+        signal: controller.signal,
+      },
+    );
+    if (response.ok) return { kind: "deleted" };
+    if (response.status === 404) return { kind: "not_found" };
+    let detail = `HTTP ${response.status}`;
     try {
-      const tx = db.transaction((id: string) => {
-        db.prepare("DELETE FROM messages WHERE session_id = ?").run(id);
-        db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
-      });
-      tx(sessionId);
-    } finally {
-      db.close();
+      const body = (await response.json()) as { error?: string };
+      if (body.error) detail = body.error;
+    } catch {
+      // Non-JSON error body — keep the status line.
+    }
+    return { kind: "refused", detail };
+  } catch (err) {
+    return {
+      kind: "unreachable",
+      detail: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  const outcome = await deleteViaGateway(sessionId);
+
+  if (outcome.kind === "refused") {
+    // The gateway is the authority for its own ledger. Its refusal (for
+    // example the runtime-history guard) is a real failure — do not fall
+    // through to the raw SQL delete that produced the 500 in the first place.
+    throw new Error(outcome.detail);
+  }
+
+  // "not_found" (session belongs to another profile's state.db) and
+  // "unreachable" (gateway not running — offline desktop use) fall back to
+  // the local delete.
+  if (outcome.kind !== "deleted") {
+    const db = getDb(false);
+    if (db) {
+      try {
+        const tx = db.transaction((id: string) => {
+          db.prepare("DELETE FROM messages WHERE session_id = ?").run(id);
+          db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+        });
+        tx(sessionId);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          outcome.kind === "unreachable"
+            ? `${outcome.detail} — the local delete also failed: ${message}`
+            : message,
+        );
+      } finally {
+        db.close();
+      }
     }
   }
 

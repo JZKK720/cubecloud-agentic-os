@@ -5,12 +5,18 @@
 # browser tab:
 #
 #   Xvfb (:99)  ->  Chromium --app=<console> --kiosk
+#   matchbox    ->  window manager so --kiosk fills the whole Xvfb screen
+#                   (a bare Xvfb has no WM and Chromium falls back to a
+#                   1050x880 clip on a 1440x900 screen)
 #   x11vnc      ->  loopback only (never published)
 #   websockify  ->  noVNC on :6080 (published loopback-only by compose)
 #   socat       ->  127.0.0.1:6770 inside this container forwards to the
 #                   console service on the stack network
 #                   (KIOSK_UPSTREAM_HOST:6770; `console-backend` for core,
 #                   `pod` for full)
+#   socat       ->  127.0.0.1:3900 forwards to the Helix Foundry UI service
+#                   (KIOSK_FOUNDRY_UPSTREAM:3000; `site` for full, empty in
+#                   core) because the console opens http://localhost:3900
 #
 # The forwarder is why the kernel's origin gate works unmodified: the page
 # loads as http://127.0.0.1:6770, which is the exact origin the kernel
@@ -29,6 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       novnc \
       websockify \
       socat \
+      matchbox-window-manager \
       fonts-dejavu-core \
       ca-certificates \
       curl \

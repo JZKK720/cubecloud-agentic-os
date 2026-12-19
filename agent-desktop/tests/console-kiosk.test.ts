@@ -79,6 +79,28 @@ describe("console kiosk Compose lane", () => {
     expect(entrypoint).toContain("127.0.0.1");
   });
 
+  it("forwards the Foundry loopback port so its popup loads", () => {
+    // The console opens http://localhost:3900/... for Foundry. Without a
+    // forwarder Chromium inside the kiosk shows ERR_CONNECTION_REFUSED.
+    expect(entrypoint).toContain("KIOSK_FOUNDRY_PORT");
+    expect(entrypoint).toContain("KIOSK_FOUNDRY_UPSTREAM");
+    expect(entrypoint).toMatch(
+      /TCP-LISTEN:\$\{FOUNDRY_PORT\}.*bind=127\.0\.0\.1/,
+    );
+    expect(entrypoint).toContain(
+      "TCP:${FOUNDRY_UPSTREAM_HOST}:${FOUNDRY_UPSTREAM_PORT}",
+    );
+    expect(compose).toContain("KIOSK_FOUNDRY_UPSTREAM");
+  });
+
+  it("runs a window manager so --kiosk fills the Xvfb screen", () => {
+    // Bare Xvfb has no WM: Chromium --kiosk then falls back to 1050x880 on a
+    // 1440x900 screen, clipping the Runtime Hub's lower cards.
+    expect(dockerfile).toContain("matchbox-window-manager");
+    expect(entrypoint).toContain("matchbox-window-manager");
+    expect(entrypoint).toContain("-use_titlebar no");
+  });
+
   it("binds the noVNC port to loopback only", () => {
     expect(compose).toContain("127.0.0.1:${KIOSK_NOVNC_PORT:-6080}:6080");
     expect(compose).not.toMatch(/["']?0\.0\.0\.0:\$\{KIOSK_NOVNC_PORT/);
@@ -151,6 +173,8 @@ describe("console kiosk operator script", () => {
     expect(kiosk.kioskEnv("core").KIOSK_NETWORK).toBe("cc_default");
     expect(kiosk.kioskEnv("full").KIOSK_NETWORK).toBe("cubecloud-stack_default");
     expect(kiosk.kioskEnv("full").KIOSK_UPSTREAM_HOST).toBe("pod");
+    expect(kiosk.kioskEnv("full").KIOSK_FOUNDRY_UPSTREAM).toBe("site");
+    expect(kiosk.kioskEnv("core").KIOSK_FOUNDRY_UPSTREAM).toBe("");
   });
 
   it("parses the supported operator commands", () => {

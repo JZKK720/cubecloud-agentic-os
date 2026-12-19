@@ -20,4 +20,5 @@ export default {
   deleteCancel: "取消",
   deleteConfirmAction: "刪除",
   deleteDeleting: "正在刪除...",
+  deleteFailed: "無法刪除該對話：{{detail}}",
 } as const;

@@ -155,6 +155,9 @@ function kioskEnv(mode) {
     ...process.env,
     KIOSK_NETWORK: descriptor.network,
     KIOSK_UPSTREAM_HOST: descriptor.upstreamHost,
+    // Helix Foundry's UI service exists only in the full stack; the console
+    // opens http://localhost:3900 and the kiosk forwards that loopback port.
+    KIOSK_FOUNDRY_UPSTREAM: mode === "full" ? "site" : "",
   };
 }
 

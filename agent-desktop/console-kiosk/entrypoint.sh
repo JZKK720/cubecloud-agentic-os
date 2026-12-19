@@ -7,6 +7,14 @@ set -eu
 KIOSK_PORT="${KIOSK_CONSOLE_PORT:-6770}"
 UPSTREAM_HOST="${KIOSK_UPSTREAM_HOST:-console-backend}"
 UPSTREAM_PORT="${KIOSK_UPSTREAM_PORT:-6770}"
+# Helix Foundry's UI is opened by the console at http://localhost:3900 inside
+# this browser. The page's own origin is 127.0.0.1:6770, so without a
+# forwarder that popup loads chromewebdata (ERR_CONNECTION_REFUSED). Set
+# KIOSK_FOUNDRY_UPSTREAM to the Foundry site service on the stack network;
+# leave it empty on a lane with no Foundry (core mode) to skip the forwarder.
+FOUNDRY_PORT="${KIOSK_FOUNDRY_PORT:-3900}"
+FOUNDRY_UPSTREAM_HOST="${KIOSK_FOUNDRY_UPSTREAM:-}"
+FOUNDRY_UPSTREAM_PORT="${KIOSK_FOUNDRY_UPSTREAM_PORT:-3000}"
 DISPLAY_NUM="${KIOSK_DISPLAY:-99}"
 SCREEN="${KIOSK_SCREEN:-1440x900x24}"
 NOVNC_PORT="${KIOSK_NOVNC_PORT:-6080}"
@@ -36,7 +44,26 @@ socat "TCP-LISTEN:${KIOSK_PORT},fork,reuseaddr,bind=127.0.0.1" \
   "TCP:${UPSTREAM_HOST}:${UPSTREAM_PORT}" &
 pids="${pids} $!"
 
+# The console's Foundry screen opens http://localhost:3900/... (Foundry's own
+# site origin). Forward that loopback port to the site service so the popup
+# loads instead of showing ERR_CONNECTION_REFUSED.
+if [ -n "${FOUNDRY_UPSTREAM_HOST}" ]; then
+  socat "TCP-LISTEN:${FOUNDRY_PORT},fork,reuseaddr,bind=127.0.0.1" \
+    "TCP:${FOUNDRY_UPSTREAM_HOST}:${FOUNDRY_UPSTREAM_PORT}" &
+  pids="${pids} $!"
+fi
+
 sleep 1
+
+# A bare Xvfb has no window manager, and Chromium's --kiosk window sizing
+# depends on the WM's _NET_WORKAREA hints: without one the window falls back
+# to a default 1050x880 clip instead of the full 1440x900 screen, which hid
+# the lower half of the Runtime Hub (Foundry / Tools cards) below the fold.
+# matchbox-window-manager -use_titlebar no is a titlebar-free WM: it makes
+# --kiosk fill the screen and puts no chrome around the two windows (the
+# console app window and the Foundry popup).
+matchbox-window-manager -use_titlebar no &
+pids="${pids} $!"
 
 # Loopback-only VNC, bridged to noVNC for a normal browser tab.
 x11vnc -display "${DISPLAY}" -forever -shared -localhost \
