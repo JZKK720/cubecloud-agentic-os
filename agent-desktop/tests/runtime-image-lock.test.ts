@@ -8,11 +8,11 @@ const read = (relativePath: string): string =>
   readFileSync(join(repoRoot, relativePath), "utf8");
 
 const consoleTagAndDigest =
-  "sha-bdf8690@sha256:437ea03802a1dd0167d14443529b1bf77e4c39939f4b46773851159754bd28fa";
+  "2.10.99@sha256:2d6f51ab92ba37132b58456e585ce799955b50ae2383b2fbceafc284e3f05dc1";
 
 const exactPins = {
   console:
-    "ghcr.io/jzkk720/cubecloud-console-backend:sha-bdf8690@sha256:437ea03802a1dd0167d14443529b1bf77e4c39939f4b46773851159754bd28fa",
+    "ghcr.io/jzkk720/cubecloud-console-backend:2.10.99@sha256:2d6f51ab92ba37132b58456e585ce799955b50ae2383b2fbceafc284e3f05dc1",
   site:
     "ghcr.io/helixdb/foundry-site:0.1.10@sha256:a8867f5963d608fcfb54fdba9cf9ffe1437fe2923d08863d0dd8bf069aca3dea",
   foundry:
@@ -32,7 +32,7 @@ const exactPins = {
   vector:
     "timberio/vector:0.43.1-alpine@sha256:3677b6007e24e88a6b2a42f51c25fda27b6579e7c3b704fb63c770e5be06cd1a",
   kiosk:
-    "ghcr.io/jzkk720/cubecloud-console-kiosk:sha-0be2ce6@sha256:2806c2a851317aafcc511773d80116a288875a1d295df8bdffc02a58b553988e",
+    "ghcr.io/jzkk720/cubecloud-console-kiosk:2.10.99@sha256:136ee85f07df59b64888709cb64761ef4f091f8e5c9b41ddc818c4ecabb8d7e3",
 } as const;
 
 describe("runtime image lock", () => {

@@ -210,7 +210,7 @@ describe("compose console origin defaults", () => {
       "utf8",
     );
     expect(source).toContain(
-      "image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-sha-bdf8690@sha256:437ea03802a1dd0167d14443529b1bf77e4c39939f4b46773851159754bd28fa}",
+      "image: ${CONSOLE_IMAGE:-ghcr.io/jzkk720/cubecloud-console-backend}:${CONSOLE_IMAGE_TAG:-2.10.99@sha256:2d6f51ab92ba37132b58456e585ce799955b50ae2383b2fbceafc284e3f05dc1}",
     );
     expect(source).toContain("pull_policy: ${CONSOLE_PULL:-missing}");
   });
