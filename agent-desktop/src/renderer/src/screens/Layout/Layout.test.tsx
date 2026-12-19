@@ -63,6 +63,10 @@ vi.mock("../Home/Home", () => ({
   default: () => <div>home-screen</div>,
 }));
 
+vi.mock("../OpenViking/OpenViking", () => ({
+  default: () => <div>openviking-screen</div>,
+}));
+
 import Layout from "./Layout";
 import { RUNTIME_CARDS } from "../RuntimeHub/catalog";
 
@@ -186,6 +190,28 @@ describe("Layout navigation", () => {
     expect(RUNTIME_CARDS.map((card) => card.view)).toEqual(
       expect.arrayContaining(["xerj", "foundry"]),
     );
+  });
+
+  it("exposes OpenViking through the Runtime Hub", () => {
+    expect(RUNTIME_CARDS.map((card) => card.view)).toContain("openviking");
+  });
+
+  it("renders the OpenViking pane when its Runtime Hub card is opened", async () => {
+    installHermesAPI();
+    render(<Layout />);
+    await waitFor(() => {
+      expect(screen.getByText("navigation.chat")).toBeInTheDocument();
+    });
+
+    fireEvent.click(navButton("navigation.runtime"));
+    await waitFor(() => {
+      expect(screen.getByText("runtime.openviking")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "runtime.openviking" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("openviking-screen")).toBeInTheDocument();
+    });
   });
 
   it("does not expose Office in the Cubecloud Foundry sidebar", async () => {

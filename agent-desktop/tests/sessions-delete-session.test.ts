@@ -294,8 +294,33 @@ afterEach(() => {
   }
 });
 
+// The gateway is not running in unit tests: every fetch rejects, which is
+// the offline desktop path that must fall back to the local SQLite delete.
+function stubGatewayDown(): void {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockRejectedValue(new TypeError("fetch failed: connect ECONNREFUSED")),
+  );
+}
+
+function stubGatewayResponse(status: number, body: unknown = {}): void {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      }),
+    ),
+  );
+}
+
 describe("deleteSession", () => {
-  it("deletes the session and all its messages from the database", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("deletes the session and all its messages from the database", async () => {
     const now = Math.floor(Date.now() / 1000);
     seedDb([
       {
@@ -326,8 +351,9 @@ describe("deleteSession", () => {
     const beforeMessages = getSessionMessages("session-to-delete");
     expect(beforeMessages).toHaveLength(2);
 
-    // Act: delete the session
-    expect(() => deleteSession("session-to-delete")).not.toThrow();
+    // Act: delete the session (gateway unreachable → local SQLite fallback)
+    stubGatewayDown();
+    await expect(deleteSession("session-to-delete")).resolves.toBeUndefined();
 
     // Assert: target session gone, other session untouched
     const afterSessions = listSessions();
@@ -338,7 +364,77 @@ describe("deleteSession", () => {
     expect(deletedMessages).toHaveLength(0);
   });
 
-  it("clears staged attachment files for the deleted session", () => {
+  it("delegates to the Hermes gateway and does not touch the database when it accepts", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    seedDb([
+      {
+        id: "gateway-session",
+        started_at: now,
+        message_count: 1,
+        messages: [{ role: "user", content: "gateway owned", timestamp: now }],
+      },
+    ]);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          object: "hermes.session.deleted",
+          id: "gateway-session",
+          deleted: true,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await deleteSession("gateway-session");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/sessions/gateway-session");
+    expect(init.method).toBe("DELETE");
+    // The gateway owns the row; a local second delete would race it.
+    expect(listSessions()).toHaveLength(1);
+  });
+
+  it("surfaces the guard error instead of reporting a successful delete", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    seedDb([
+      {
+        id: "legacy-session",
+        started_at: now,
+        message_count: 1,
+        messages: [{ role: "user", content: "legacy", timestamp: now }],
+      },
+    ]);
+    stubGatewayResponse(500, {
+      error:
+        "Refused to delete a session that has gateway runtime history: state.db was upgraded by a newer Hermes",
+    });
+
+    await expect(deleteSession("legacy-session")).rejects.toThrow(
+      /Refused to delete a session that has gateway runtime history/,
+    );
+    expect(listSessions()).toHaveLength(1);
+  });
+
+  it("falls back to the local delete when the gateway answers 404 (other profile)", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    seedDb([
+      {
+        id: "profile-session",
+        started_at: now,
+        message_count: 1,
+        messages: [{ role: "user", content: "named profile", timestamp: now }],
+      },
+    ]);
+    stubGatewayResponse(404, { error: "Session not found: profile-session" });
+
+    await deleteSession("profile-session");
+
+    expect(listSessions()).toHaveLength(0);
+  });
+
+  it("clears staged attachment files for the deleted session", async () => {
     const now = Math.floor(Date.now() / 1000);
     seedDb([
       {
@@ -358,13 +454,14 @@ describe("deleteSession", () => {
 
     expect(existsSync(stagingDir)).toBe(true);
 
-    deleteSession("session-with-staged-files");
+    stubGatewayDown();
+    await deleteSession("session-with-staged-files");
 
     expect(existsSync(stagingDir)).toBe(false);
     expect(getSessionMessages("session-with-staged-files")).toHaveLength(0);
   });
 
-  it("does nothing when deleting a non-existent session", () => {
+  it("does nothing when deleting a non-existent session", async () => {
     const now = Math.floor(Date.now() / 1000);
     seedDb([
       {
@@ -379,7 +476,8 @@ describe("deleteSession", () => {
     expect(beforeSessions).toHaveLength(1);
 
     // Deleting a non-existent session should not throw
-    expect(() => deleteSession("nonexistent")).not.toThrow();
+    stubGatewayDown();
+    await expect(deleteSession("nonexistent")).resolves.toBeUndefined();
 
     // Existing session should still be there
     const afterSessions = listSessions();
@@ -387,8 +485,9 @@ describe("deleteSession", () => {
     expect(afterSessions[0].id).toBe("real-session");
   });
 
-  it("returns early when the database file does not exist", () => {
+  it("returns early when the database file does not exist", async () => {
     // No DB seeded — HERMES_HOME/state.db doesn't exist
-    expect(() => deleteSession("any-session")).not.toThrow();
+    stubGatewayDown();
+    await expect(deleteSession("any-session")).resolves.toBeUndefined();
   });
 });

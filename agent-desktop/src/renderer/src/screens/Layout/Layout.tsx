@@ -65,6 +65,7 @@ const CodeGraph = lazy(() => import("../CodeGraph/CodeGraph"));
 const EverOS = lazy(() => import("../EverOS/EverOS"));
 const Headroom = lazy(() => import("../Headroom/Headroom"));
 const Xerj = lazy(() => import("../Xerj/Xerj"));
+const OpenViking = lazy(() => import("../OpenViking/OpenViking"));
 const Foundry = lazy(() => import("../Foundry/Foundry"));
 const Swarm = lazy(() => import("../Swarm/Swarm"));
 const Knowledge = lazy(() => import("../Knowledge/Knowledge"));
@@ -86,6 +87,7 @@ type View =
   | "everos"
   | "headroom"
   | "xerj"
+  | "openviking"
   | "foundry"
   | "knowledge"
   | "workspace"
@@ -677,6 +679,12 @@ function Layout({
         {visitedViews.has("xerj") && (
           <div data-pane="xerj" style={paneStyle("xerj")}>
             <Xerj onOpenMcp={() => goTo("mcp")} />
+          </div>
+        )}
+
+        {visitedViews.has("openviking") && (
+          <div data-pane="openviking" style={paneStyle("openviking")}>
+            <OpenViking onOpenIntegrations={() => goTo("workspaceConsole")} />
           </div>
         )}
 

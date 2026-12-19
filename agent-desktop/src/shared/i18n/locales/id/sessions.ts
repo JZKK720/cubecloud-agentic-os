@@ -21,4 +21,5 @@ export default {
   deleteCancel: "Batal",
   deleteConfirmAction: "Hapus",
   deleteDeleting: "Menghapus...",
+  deleteFailed: "Tidak dapat menghapus percakapan: {{detail}}",
 } as const;

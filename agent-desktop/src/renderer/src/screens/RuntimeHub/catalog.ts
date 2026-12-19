@@ -2,6 +2,7 @@ import {
   Bot,
   BookOpen,  Brain,
   CircuitBoard,
+  Compass,
   Database,
   Folder,
   KeyRound,
@@ -38,6 +39,7 @@ export type RuntimePane =
   | "everos"
   | "headroom"
   | "xerj"
+  | "openviking"
   | "foundry"
   | "knowledge"
   | "workspace"
@@ -107,6 +109,12 @@ export const RUNTIME_GROUPS: RuntimeGroup[] = [
         installCommand: 'python -m pip install --user "headroom-ai[all]"',
       },
       { view: "xerj", icon: Database, titleKey: "xerj", descKey: "xerjDesc" },
+      {
+        view: "openviking",
+        icon: Compass,
+        titleKey: "openviking",
+        descKey: "openvikingDesc",
+      },
       {
         view: "foundry",
         icon: Database,

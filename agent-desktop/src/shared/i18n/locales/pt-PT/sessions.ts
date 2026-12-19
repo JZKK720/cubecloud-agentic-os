@@ -21,4 +21,5 @@ export default {
   deleteCancel: "Cancelar",
   deleteConfirmAction: "Eliminar",
   deleteDeleting: "A eliminar...",
+  deleteFailed: "Não foi possível eliminar a conversa: {{detail}}",
 } as const;
