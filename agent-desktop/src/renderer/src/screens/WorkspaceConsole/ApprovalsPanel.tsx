@@ -25,6 +25,7 @@ export default function ApprovalsPanel({
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [auditWarning, setAuditWarning] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
 
   const decide = async (
     id: string,
@@ -35,6 +36,7 @@ export default function ApprovalsPanel({
     if (!sessionId || !origin) return;
     setBusy(true);
     setAuditWarning(false);
+    setResolveError(null);
     try {
       const result = await window.hermesAPI.workspaceGovernanceResolve(
         origin,
@@ -42,12 +44,30 @@ export default function ApprovalsPanel({
         id,
         targetSessionId ? { action, targetSessionId } : { action },
       );
-      if (result.success && result.auditError) {
+      if (!result.success) {
+        // 6767 answers 202 with matched:false for a verdict that matched
+        // nothing (unknown/tombstoned id). The main process turns that into
+        // success:false; show it instead of reloading as if it had landed.
+        setResolveError(
+          result.error ??
+            t("workspaceConsole.approvalResolveFailed", {
+              defaultValue: "The approval verdict was not delivered.",
+            }),
+        );
+        return;
+      }
+      if (result.auditError) {
         setAuditWarning(true);
       }
       await data.reload();
-    } catch {
-      // fail-soft: the row stays until a successful reload
+    } catch (error) {
+      setResolveError(
+        error instanceof Error
+          ? error.message
+          : t("workspaceConsole.approvalResolveFailed", {
+              defaultValue: "The approval verdict was not delivered.",
+            }),
+      );
     } finally {
       setBusy(false);
     }
@@ -105,6 +125,11 @@ export default function ApprovalsPanel({
             defaultValue:
               "This action was applied but not audited. The audit record could not be saved.",
           })}
+        </p>
+      )}
+      {resolveError && (
+        <p className="workspace-console-error" role="alert">
+          {resolveError}
         </p>
       )}
       {data.elicitations.length === 0 ? (

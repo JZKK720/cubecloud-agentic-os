@@ -291,6 +291,7 @@ export default {
   approvalUnavailable: "Approvals need a governance session id (Settings).",
   appliedNotAudited:
     "This action was applied but not audited. The audit record could not be saved.",
+  approvalResolveFailed: "The approval verdict was not delivered.",
   error: "Something went wrong",
   lifecycleTitle: "Workspace lifecycle",
   lifecycleDesktopOnly:

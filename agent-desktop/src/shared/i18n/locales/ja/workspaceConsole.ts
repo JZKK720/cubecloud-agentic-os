@@ -67,6 +67,7 @@ export default {
   approvalUnavailable: "承認にはガバナンスセッション ID が必要です（設定）。",
   appliedNotAudited:
     "この操作は適用されましたが、監査記録には保存されていません。監査記録を保存できませんでした。",
+  approvalResolveFailed: "承認結果は配信されませんでした。",
   integrationsAuditFailure: "登録は適用されませんでした",
   integrationsAuditFailureHint:
     "監査事前記録を保存できなかったため、ワークスペースへの書き込み前に登録を停止しました。",

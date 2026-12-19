@@ -577,6 +577,57 @@ describe("WorkspaceConsole", () => {
     expect(screen.queryByText(/retry|try again/i)).toBeNull();
   });
 
+  it("reports an unmatched approval verdict instead of silently dropping it", async () => {
+    // 6767 answers 202 with matched:false when the verdict matched nothing
+    // (unknown id, tombstoned). The main process turns that into
+    // success:false. The panel must surface that failure rather than
+    // reloading as if the verdict had been delivered.
+    const resolve = vi.fn().mockResolvedValue({
+      success: false,
+      queued: false,
+      matched: false,
+      matchReason: "tombstoned",
+      error: "Workspace reported no matching elicitation (tombstoned)",
+    });
+    installApi({
+      workspaceGovernanceElicitations: vi.fn().mockResolvedValue({
+        success: true,
+        requests: [
+          {
+            elicitationId: "e-unmatched",
+            mode: "form",
+            message: "Allow unmatched shell?",
+            requestedSchema: null,
+            url: null,
+            phase: "policy",
+            policyName: "ask-before-shell",
+            contentPreview: null,
+            targetSessionId: null,
+          },
+        ],
+      }),
+      workspaceGovernanceResolve: resolve,
+    });
+    render(<WorkspaceConsole />);
+    await waitFor(() =>
+      expect(screen.getByText("statusReachable")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByText("tabSettings"));
+    fireEvent.change(screen.getByLabelText("governanceSession"), {
+      target: { value: "sess-1" },
+    });
+    fireEvent.click(screen.getByText("tabApprovals"));
+    await waitFor(() =>
+      expect(screen.getByText("Allow unmatched shell?")).toBeTruthy(),
+    );
+
+    fireEvent.click(screen.getByText("approve"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/no matching elicitation/i);
+    expect(alert.textContent).toMatch(/tombstoned/i);
+  });
+
   it("keeps an approval audit warning during a deferred reload", async () => {
     const gate = deferred<typeof HEALTHY_PROBE>();
     const workspaceProbe = vi

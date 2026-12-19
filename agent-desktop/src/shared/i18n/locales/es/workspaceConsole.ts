@@ -67,6 +67,7 @@ export default {
   approvalUnavailable: "Las aprobaciones necesitan un id de sesión de gobernanza (Ajustes).",
   appliedNotAudited:
     "Esta acción se aplicó, pero no quedó auditada. No se pudo guardar su registro de auditoría.",
+  approvalResolveFailed: "El veredicto de aprobación no se entregó.",
   integrationsAuditFailure: "Registro no aplicado",
   integrationsAuditFailureHint:
     "El registro se detuvo antes de escribir en el workspace porque no se pudo guardar la auditoría previa.",

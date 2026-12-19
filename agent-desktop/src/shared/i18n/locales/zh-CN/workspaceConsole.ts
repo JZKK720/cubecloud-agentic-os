@@ -263,6 +263,7 @@ export default {
   approvalPolicy: "策略",
   approvalUnavailable: "审批需要治理会话 ID（请在设置中获取）。",
   appliedNotAudited: "此操作已应用但未记录审计。无法保存审计记录。",
+  approvalResolveFailed: "审批结论未送达。",
   error: "出错了",
   lifecycleTitle: "工作区生命周期",
   lifecycleDesktopOnly:

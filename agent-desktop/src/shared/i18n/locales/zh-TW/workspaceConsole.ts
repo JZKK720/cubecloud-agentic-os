@@ -66,6 +66,7 @@ export default {
   approvalPolicy: "政策",
   approvalUnavailable: "核准需要治理工作階段 ID（設定）。",
   appliedNotAudited: "此操作已套用但未記錄稽核。無法儲存稽核記錄。",
+  approvalResolveFailed: "核准結果未送達。",
   integrationsAuditFailure: "未套用註冊",
   integrationsAuditFailureHint:
     "由於無法儲存稽核預檢記錄，註冊已在寫入工作區前停止。",
