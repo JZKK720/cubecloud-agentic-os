@@ -67,6 +67,7 @@ export default {
   approvalUnavailable: "Persetujuan memerlukan id sesi governance (Pengaturan).",
   appliedNotAudited:
     "Tindakan ini telah diterapkan tetapi tidak diaudit. Catatan audit tidak dapat disimpan.",
+  approvalResolveFailed: "Keputusan persetujuan tidak terkirim.",
   integrationsAuditFailure: "Pendaftaran tidak diterapkan",
   integrationsAuditFailureHint:
     "Pendaftaran berhenti sebelum penulisan workspace karena catatan pra-audit tidak dapat disimpan.",
