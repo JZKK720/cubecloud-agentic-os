@@ -675,25 +675,16 @@ function Tools({ profile }: ToolsProps): React.JSX.Element {
     } catch {
       setWeknora(null);
     }
-    try {
-      const probe = await window.hermesAPI.openvikingProbe();
-      setOpenviking({
-        reachable: probe.reachable,
-        baseUrl: probe.baseUrl,
-        sessionCount: probe.sessionCount,
-        authNote: probe.authNote,
-        error: probe.error,
-      });
-    } catch {
-      setOpenviking(null);
-    }
-  }, []);
+    // OpenViking must go through the config-aware probe: the keyless
+    // `openvikingProbe()` reports "needs API key" whenever the server is
+    // reachable without a key, which produced a false warning here.
+    await loadOpenviking();
+  }, [loadOpenviking]);
 
   useEffect(() => {
     loadToolsets();
     loadAgentReach();
     void loadWorkspace();
-    void loadOpenviking();
     void window.hermesAPI
       .discoverLast30Days()
       .then((s) => setLast30days(s))
