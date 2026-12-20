@@ -883,3 +883,30 @@ describe("ManagedApp type guard", () => {
     expect(registry.length).toBe(EXPECTED_MANAGED_APP_IDS.length);
   });
 });
+
+// The workspace adapter shares the managed-app discovery vocabulary. A server
+// that answers 401/403 is live but refused, which is `auth-required` — the same
+// state helix-foundry and tools report — not `found`.
+describe("workspace discovery state", () => {
+  it("reports auth-required (not found) when the workspace refuses credentials", async () => {
+    // `fetch failed` is the default mock; force a 401 on /health instead.
+    const { createWorkspaceApp } = await import(
+      "../src/main/managed-apps/workspace"
+    );
+    vi.mocked(fetch).mockImplementation(async () =>
+      new Response(JSON.stringify({ error: "unauthenticated" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    desktopConfigState.value = {
+      workspace: { baseUrl: "http://127.0.0.1:6767", apiKey: null, sessionId: null },
+    };
+    const app = createWorkspaceApp();
+    const discovery = await app.discover();
+    expect(discovery.state).toBe("auth-required");
+    const health = await app.health();
+    expect(health.ok).toBe(false);
+    expect(health.detail).toBe("authentication required");
+  });
+});

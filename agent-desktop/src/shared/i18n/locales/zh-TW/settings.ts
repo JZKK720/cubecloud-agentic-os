@@ -135,6 +135,7 @@ export default {
       summaryDetected: "已在目前 PATH 中偵測到 {{runtime}} CLI；請透過歡迎畫面的閘道流程接入。",
       summaryOptional: "{{runtime}} 為選用元件。需要自演化記憶時可在外部安裝；閘道通道已就緒。",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} 已連線到工作區工作階段伺服器，可處理回合。", summaryMissing: "{{runtime}} 為可選項。啟動 cubecloud-agent 伺服器（預設連接埠 6767）即可將其用作執行環境通道。" },
   },
   localModel: {
     title: "本機模型端點",

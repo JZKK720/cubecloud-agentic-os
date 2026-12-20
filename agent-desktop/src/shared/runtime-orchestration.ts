@@ -1,6 +1,7 @@
 export type RuntimeProviderId =
   | "hermes"  | "raven"
-  | "deepseek-harness";
+  | "deepseek-harness"
+  | "cubecloud-agent";
 
 export type TaskOrchestratorId = "hermes";
 
@@ -224,6 +225,32 @@ export const RUNTIME_PROVIDER_CATALOG = [
       "EverOS (already integrated as a Tier 2 support surface) is Raven's memory backend — the two are complementary, not redundant.",
     ],
   },
+  {
+    id: "cubecloud-agent",
+    displayName: "AI Workspace (cubecloud-agent)",
+    role: "primary-runtime",
+    integrationStatus: "optional",
+    onboardingSurface: "settings",
+    connectionModes: ["local-gateway", "remote-gateway"],
+    capabilities: {
+      canInstallLocally: true,
+      canAttachToExistingLocalGateway: true,
+      canAttachToRemoteGateway: true,
+      canAttachViaSshTunnel: false,
+      canDiscoverViaDocker: true,
+      canImportExistingState: false,
+      canDiscoverLocalCli: true,
+      exposesChatGateway: false,
+      supportsTaskExecution: true,
+      supportsWorkflowDispatch: false,
+    },
+    preferredTaskOrchestratorIds: ["hermes"],
+    notes: [
+      "AI Workspace is cubecloud-agent's session server (POST /v1/sessions, SSE /stream, /events). The desktop is normally a read-only viewer of it; the cubecloud-agent harness adapter is the one place a chat turn drives a session.",
+      "The adapter creates a session when the desktop has none, opens the SSE stream before posting the user message, and maps response.output_text.delta, reasoning and tool items onto the shared harness deltas.",
+      "It runs over the same origin/credential path the Workspace console already uses, so it needs no separate secret.",
+    ],
+  },
 ] as const satisfies readonly RuntimeProviderDefinition[];
 
 export const TASK_ORCHESTRATOR_CATALOG = [
@@ -314,6 +341,12 @@ const DOCKER_DISCOVERY_TARGETS: Record<
     // no chat port, so these exist only so a container match can be reported
     // honestly rather than left undiscoverable.
     preferredPorts: [],
+  },
+  "cubecloud-agent": {
+    id: "cubecloud-agent",
+    displayName: "AI Workspace (cubecloud-agent)",
+    keywords: ["cubecloud-agent", "cubecloud_agent", "ai-workspace"],
+    preferredPorts: [6767, 8000],
   },
 };
 

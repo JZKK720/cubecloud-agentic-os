@@ -1095,7 +1095,13 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
             // A provider with no working adapter would silently fall back to
             // the HTTP path. Say so rather than letting the operator believe
             // the switch took effect.
-            if (active && active.definition.id !== "hermes" && active.definition.id !== "raven" && active.definition.id !== "deepseek-harness") {
+            if (
+              active &&
+              active.definition.id !== "hermes" &&
+              active.definition.id !== "raven" &&
+              active.definition.id !== "deepseek-harness" &&
+              active.definition.id !== "cubecloud-agent"
+            ) {
               return (
                 <div className="settings-field-hint settings-field-hint--warning">
                   {t("settings.runtimeLane.noAdapter")}

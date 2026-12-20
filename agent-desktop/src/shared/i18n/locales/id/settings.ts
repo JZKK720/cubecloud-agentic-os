@@ -279,6 +279,7 @@ export default {
       summaryDetected: "CLI {{runtime}} terdeteksi di PATH saat ini; hubungkan melalui alur gateway di layar selamat datang.",
       summaryOptional: "{{runtime}} bersifat opsional. Pasang secara eksternal saat Anda ingin memori yang berevolusi sendiri; jalur gateway sudah terpasang.",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} terhubung ke server sesi ruang kerja dan dapat melayani giliran.", summaryMissing: "{{runtime}} bersifat opsional. Jalankan server cubecloud-agent (port 6767) untuk memakainya sebagai jalur runtime." },
   },
   carefulAlternatives: {
       "rm-recursive": "Gunakan `rm -i` (interaktif) atau pindahkan direktori ke tempat sampah.",

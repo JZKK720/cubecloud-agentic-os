@@ -18,6 +18,7 @@ import {
 import { createHermesHarness } from "./hermes-harness";
 import { createRavenHarness } from "./raven-harness";
 import { createDeepSeekHarness } from "./deepseek-harness";
+import { createCubecloudAgentHarness } from "./cubecloud-agent-harness";
 import { listMcpServers } from "../mcp-config";
 import { getConfigValue } from "../config";
 
@@ -51,6 +52,9 @@ export function createHarnessRegistry(): HarnessRegistry {
         mcpServers: () => listMcpServers(),
       }),
     ],
+    // AI Workspace (cubecloud-agent) — its own session turn lane
+    // (`/v1/sessions` + SSE). The console is otherwise a read-only viewer.
+    ["cubecloud-agent", createCubecloudAgentHarness()],
   ]);
 
   const resolve: HarnessResolver = async (_sessionId: string) => {

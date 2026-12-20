@@ -112,11 +112,24 @@ export function createWorkspaceApp(): ManagedApp {
       const probe = trustedBase
         ? await probeCubecloudAgentAtOrigin(trustedBase)
         : await probeCubecloudAgent(cfg.baseUrl);
+      // Same vocabulary as the other managed apps (helix-foundry, tools):
+      // a server that answers 401/403 is live but needs credentials, which is
+      // `auth-required`, not `found`. Reporting `found` there told the operator
+      // the workspace was usable when every call would be refused.
+      const needsAuth =
+        probe.healthRefusal === "unauthenticated" ||
+        probe.manifestRefusal === "unauthenticated";
       return {
-        state: probe.reachable ? "found" : "not-found",
-        detail: probe.reachable
-          ? `Workspace reachable at ${probe.baseUrl}`
-          : (probe.error ?? "Workspace not reachable"),
+        state: needsAuth
+          ? "auth-required"
+          : probe.reachable
+            ? "found"
+            : "not-found",
+        detail: needsAuth
+          ? `Workspace at ${probe.baseUrl} requires credentials`
+          : probe.reachable
+            ? `Workspace reachable at ${probe.baseUrl}`
+            : (probe.error ?? "Workspace not reachable"),
         scannedAt: probe.scannedAt,
       };
     },
@@ -132,12 +145,19 @@ export function createWorkspaceApp(): ManagedApp {
         "config",
         "governance",
       ];
+      const needsAuth =
+        probe.healthRefusal === "unauthenticated" ||
+        probe.manifestRefusal === "unauthenticated";
       return {
-        ok: probe.reachable,
+        // A refused workspace is reachable, but it cannot serve anything —
+        // `ok` means "usable", so an auth refusal is not ok.
+        ok: probe.reachable && !needsAuth,
         capabilities,
-        detail: probe.reachable
-          ? `health ${JSON.stringify(probe.health.status ?? "ok")}`
-          : (probe.error ?? "unreachable"),
+        detail: needsAuth
+          ? "authentication required"
+          : probe.reachable
+            ? `health ${JSON.stringify(probe.health.status ?? "ok")}`
+            : (probe.error ?? "unreachable"),
         raw: probe,
         scannedAt: probe.scannedAt,
       };

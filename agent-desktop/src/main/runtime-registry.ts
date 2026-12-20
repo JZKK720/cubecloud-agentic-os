@@ -115,6 +115,35 @@ export async function listRuntimeProviders(): Promise<
             "DeepSeek Harness is a developer-preview, everything-is-a-plugin runtime built on Cordis. It exposes no OpenAI-compatible gateway — its inbound surface is the SDK wire protocol (JSON-RPC 2.0, newline-delimited, over stdio), which the desktop's harness adapter speaks directly. Model access is composed locally through dsh-llm-pi-ai: the default route is a loopback Ollama endpoint, with a hosted route optional. Hermes remains the default runtime.",
         } satisfies RuntimeProviderSnapshot;
       }
+      case "cubecloud-agent": {
+        // The workspace is a separate session server the desktop normally
+        // only views. detectGatewayRuntime() classifies only the gateway
+        // runtimes (hermes/raven), so there is no remote-runtime signal to
+        // read here — detection is honest "not probed from this surface".
+        return {
+          definition,
+          status: "available",
+          available: true,
+          detected: false,
+          detectedCount: 0,
+          detectedPath: null,
+          detectedCommand: null,
+          currentConnectionMode: null,
+          actions: [
+            {
+              id: "open-install-guide",
+              kind: "docs",
+              label: "Open the Workspace console",
+              detail:
+                "The Workspace console shows the cubecloud-agent session inventory and its connection settings.",
+              primary: true,
+            },
+          ],
+          summary: `${definition.displayName} is optional. Point it at a running cubecloud-agent server (default port 6767) to use it as a runtime lane.`,
+          detail:
+            "AI Workspace is cubecloud-agent's session server. The desktop is a read-only viewer by default; selecting this lane lets Chat drive a workspace session (POST /v1/sessions, SSE /stream, /events) through the cubecloud-agent harness adapter. Hermes remains the default runtime.",
+        } satisfies RuntimeProviderSnapshot;
+      }
     }
   });
 }

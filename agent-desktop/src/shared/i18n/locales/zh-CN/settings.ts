@@ -271,6 +271,7 @@ export default {
       summaryDetected: "已在当前 PATH 中检测到 {{runtime}} CLI；请通过欢迎界面的网关流程接入。",
       summaryOptional: "{{runtime}} 为可选组件。需要自演化记忆时可在外部安装；网关通道已就绪。",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} 已连接到工作区会话服务器，可以处理回合。", summaryMissing: "{{runtime}} 为可选项。启动 cubecloud-agent 服务器（默认端口 6767）即可将其用作运行时通道。" },
   },
   carefulAlternatives: {
       "rm-recursive": "改用 `rm -i`（交互式确认），或把目录移到回收站。",

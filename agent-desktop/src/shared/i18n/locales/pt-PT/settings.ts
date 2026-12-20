@@ -281,6 +281,7 @@ export default {
       summaryDetected: "A CLI do {{runtime}} foi detetada no PATH atual; ligue-a pelo fluxo de gateway do ecrã de boas-vindas.",
       summaryOptional: "O {{runtime}} é opcional. Instale-o externamente quando quiser memória auto-evolutiva; a via de gateway já está ligada.",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} está ligado a um servidor de sessões do espaço de trabalho e pode servir turnos.", summaryMissing: "{{runtime}} é opcional. Inicie um servidor cubecloud-agent (porta 6767) para o usar como via de execução." },
   },
   carefulAlternatives: {
       "rm-recursive": "Utilize `rm -i` (interativo) ou mova o diretório para o lixo.",
