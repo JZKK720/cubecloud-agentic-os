@@ -35,6 +35,7 @@ import type {
   HarnessTurnDelta,
   HarnessTurnInput,
 } from "@cubecloud/platform-core";
+import { safeDelta } from "./harnesses/semantics";
 
 /** The subset of ChatCallbacks this module needs.
  *
@@ -93,7 +94,11 @@ export async function runTurnThroughHarness(
   let resolvedSessionId: string | undefined;
   let failed = false;
 
-  for await (const delta of router.runTurn(options.sessionId, options.input)) {
+  for await (const raw of router.runTurn(options.sessionId, options.input)) {
+    // A runtime may hand back something outside the delta contract. Guard it
+    // here so a rogue variant becomes a visible error delta instead of
+    // throwing out of the exhaustiveness switch below.
+    const delta = safeDelta(raw, "harness-router");
     switch (delta.type) {
       case "text": {
         if (delta.content) {

@@ -241,7 +241,7 @@ function describeRavenError(payload: Record<string, unknown>): {
 
   if (rawCode === -32008 || rawMessage === "model_not_available") {
     return {
-      code: "raven-model-not-available",
+      code: "provider-unavailable",
       message:
         "Raven has no model provider configured. Run `raven onboard` in a " +
         "terminal to choose one, then retry.",
@@ -249,7 +249,7 @@ function describeRavenError(payload: Record<string, unknown>): {
   }
   if (rawMessage === "internal_error" && !hint && !detail) {
     return {
-      code: "raven-internal-error",
+      code: "provider-unavailable",
       message:
         "Raven reported internal_error — most often no model provider is " +
         "configured yet. Run `raven onboard`, or check `~/.raven/logs`.",
@@ -257,7 +257,7 @@ function describeRavenError(payload: Record<string, unknown>): {
   }
   const extras = [hint, detail].filter((s) => s.length > 0).join(" — ");
   return {
-    code: "raven-turn-error",
+    code: "turn-failed",
     message: extras
       ? `Raven: ${rawMessage} (${extras})`
       : `Raven: ${rawMessage}`,
@@ -294,7 +294,7 @@ async function* runRavenTurn(
   if (!token) {
     yield {
       type: "error",
-      code: "raven-token-missing",
+      code: "auth-required",
       message:
         "Raven is not running: no gateway token found (~/.raven/serve.json). " +
         "Start it with `raven serve --port 18792`.",
@@ -436,16 +436,16 @@ async function* runRavenTurn(
       const errMessage = msg.error.message ?? "rpc error";
       if (method === "turn.send" && msg.error.code === -32003) {
         fail(
-          "raven-busy",
+          "runtime-busy",
           "Raven already has an active turn on this session — wait for it to finish or stop it first.",
         );
         return;
       }
       if (method === "system.hello") {
-        fail("raven-handshake-failed", `Raven handshake failed: ${errMessage}`);
+        fail("protocol-error", `Raven handshake failed: ${errMessage}`);
         return;
       }
-      fail("raven-rpc-error", `Raven ${method ?? "rpc"} failed: ${errMessage}`);
+      fail("protocol-error", `Raven ${method ?? "rpc"} failed: ${errMessage}`);
       return;
     }
 
@@ -505,7 +505,7 @@ async function* runRavenTurn(
   } catch {
     yield {
       type: "error",
-      code: "raven-gateway-unreachable",
+      code: "runtime-unreachable",
       message:
         "Could not open Raven's RPC socket. Is `raven serve --port 18792` running?",
     };
@@ -523,14 +523,14 @@ async function* runRavenTurn(
     onMessage: handleMessage,
     onError: () => {
       fail(
-        "raven-gateway-unreachable",
+        "runtime-unreachable",
         "Could not reach Raven's RPC gateway on /rpc. Start it with `raven serve --port 18792`.",
       );
     },
     onClose: () => {
       if (!settled) {
         fail(
-          "raven-gateway-closed",
+          "runtime-unreachable",
           "Raven's RPC socket closed before the turn finished. Check that the gateway is running and the token in ~/.raven/serve.json is current.",
         );
       }
@@ -542,7 +542,7 @@ async function* runRavenTurn(
       if (settled) return;
       cancelTurn();
       fail(
-        "raven-timeout",
+        "timeout",
         `Raven turn timed out after ${Math.round(timeoutMs / 1000)}s.`,
       );
     }, timeoutMs),

@@ -302,7 +302,7 @@ describe("raven harness adapter (WebSocket RPC)", () => {
     const errorDelta = deltas.find((d) => d.type === "error") as
       | { code?: string; message: string }
       | undefined;
-    expect(errorDelta?.code).toBe("raven-internal-error");
+    expect(errorDelta?.code).toBe("provider-unavailable");
     expect(errorDelta?.message).toMatch(/raven onboard/);
     expect(deltas.at(-1)?.type).toBe("done");
   });
@@ -325,7 +325,7 @@ describe("raven harness adapter (WebSocket RPC)", () => {
     const errorDelta = deltas.find((d) => d.type === "error") as
       | { code?: string; message: string }
       | undefined;
-    expect(errorDelta?.code).toBe("raven-model-not-available");
+    expect(errorDelta?.code).toBe("provider-unavailable");
     expect(deltas.at(-1)?.type).toBe("done");
   });
 
@@ -347,7 +347,7 @@ describe("raven harness adapter (WebSocket RPC)", () => {
     const errorDelta = deltas.find((d) => d.type === "error") as
       | { code?: string; message: string }
       | undefined;
-    expect(errorDelta?.code).toBe("raven-token-missing");
+    expect(errorDelta?.code).toBe("auth-required");
     expect(errorDelta?.message).toMatch(/raven serve/);
     expect(deltas.at(-1)?.type).toBe("done");
   });
@@ -365,7 +365,7 @@ describe("raven harness adapter (WebSocket RPC)", () => {
     fake.failSocket();
     const deltas = await run;
     expect((deltas.find((d) => d.type === "error") as { code?: string })?.code).toBe(
-      "raven-gateway-unreachable",
+      "runtime-unreachable",
     );
     expect(deltas.at(-1)?.type).toBe("done");
   });

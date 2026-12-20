@@ -42,6 +42,13 @@ import {
   type DshSessionEvent,
 } from "../dsh-jsonrpc-client";
 import { getConfigValue } from "../config";
+import {
+  codeFromMessage,
+  harnessDone,
+  harnessError,
+  resolveDoneSessionId,
+  type HarnessErrorCode,
+} from "./semantics";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import {
@@ -466,13 +473,16 @@ export function createDeepSeekHarness(
           yield queue.shift()!;
         }
         if (!cancelled) {
-          yield {
-            type: "error",
-            message: err instanceof Error ? err.message : String(err),
-            code: "DSH_TRANSPORT",
-          };
+          yield harnessError(
+            "runtime-unreachable",
+            err instanceof Error ? err.message : String(err),
+          );
         }
-        yield { type: "done", sessionId: undefined };
+        // A cancelled turn keeps its session (the user may resume it); a
+        // genuine transport failure does not.
+        yield harnessDone(
+          resolveDoneSessionId(undefined, input.sessionId, cancelled),
+        );
         return;
       } finally {
         input.signal?.removeEventListener("abort", cancel);
@@ -484,13 +494,17 @@ export function createDeepSeekHarness(
 
       // A turn that failed at the provider level is not a success. Emit the
       // failure so the operator sees WHY, then close the turn.
-      if (failure) {
-        yield { type: "error", message: failure.message, code: failure.code };
-        yield { type: "done", sessionId: undefined };
+      const failed = failure as { message: string; code?: string } | null;
+      if (failed) {
+        const code: HarnessErrorCode = failed.code
+          ? codeFromMessage(`${failed.code} ${failed.message}`)
+          : codeFromMessage(failed.message);
+        yield harnessError(code, failed.message);
+        yield harnessDone(resolveDoneSessionId(undefined, input.sessionId, false));
         return;
       }
 
-      yield { type: "done", sessionId: input.sessionId };
+      yield harnessDone(resolveDoneSessionId(undefined, input.sessionId));
     },
 
     async resetSession(_sessionId: string): Promise<void> {
