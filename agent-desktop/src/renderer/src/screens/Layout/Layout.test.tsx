@@ -59,10 +59,6 @@ vi.mock("../Mcp/Mcp", () => ({
   default: () => <div>mcp-screen</div>,
 }));
 
-vi.mock("../Home/Home", () => ({
-  default: () => <div>home-screen</div>,
-}));
-
 vi.mock("../OpenViking/OpenViking", () => ({
   default: () => <div>openviking-screen</div>,
 }));
@@ -146,14 +142,10 @@ function installHermesAPI(
   });
 }
 
-/** Nav model after the shell redesign: six primary destinations.
- *  The 18 capability panes are reached through the Runtime hub, not the
- *  rail. The tests below assert the rail contract and that the hub is the
- *  way to every capability screen. */
+/** Chat is the workbench home. Sessions are a sidebar history section, not a
+ *  peer destination; capability panes remain behind the Runtime hub. */
 const NAV_ITEMS = [
-  "navigation.home",
   "navigation.chat",
-  "navigation.sessions",
   "navigation.plans",
   "navigation.runtime",
   "navigation.settings",
@@ -223,7 +215,7 @@ describe("Layout navigation", () => {
       expect(screen.getByText("navigation.chat")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("navigation.home")).toBeInTheDocument();
+    expect(screen.queryByText("navigation.home")).not.toBeInTheDocument();
     expect(screen.queryByText("navigation.office")).not.toBeInTheDocument();
   });
 
@@ -257,7 +249,7 @@ describe("Layout rail", () => {
     installHermesAPI();
   });
 
-  it("renders exactly the six primary destinations, in order", async () => {
+  it("renders exactly the four primary destinations, in order", async () => {
     render(<Layout />);
     await waitFor(() => {
       expect(screen.getByText("navigation.chat")).toBeInTheDocument();
@@ -301,10 +293,10 @@ describe("Layout sidebar active state", () => {
       expect(screen.getByText("navigation.chat")).toBeInTheDocument();
     });
 
-    // Default view is home, so only home should be marked current.
+    // Chat is the default workbench surface.
     const activeBefore = document.querySelectorAll('[aria-current="page"]');
     expect(activeBefore.length).toBe(1);
-    expect(activeBefore[0].getAttribute("data-testid")).toBe("nav-home");
+    expect(activeBefore[0].getAttribute("data-testid")).toBe("nav-chat");
   });
 
   it("updates the active class when a different nav item is clicked", async () => {
@@ -457,24 +449,17 @@ describe("Layout sidebar keyboard accessibility", () => {
     });
   });
 
-  it("focuses nav items in rail order (home → settings)", async () => {
+  it("focuses nav items in rail order (chat → settings)", async () => {
     render(<Layout />);
     await waitFor(() => {
       expect(screen.getByText("navigation.chat")).toBeInTheDocument();
     });
-    const order = [
-      "home",
-      "chat",
-      "sessions",
-      "plans",
-      "runtime",
-      "settings",
-    ].map((v) => document.querySelector(`[data-testid="nav-${v}"]`));
+    const order = ["chat", "plans", "runtime", "settings"].map((v) =>
+      document.querySelector(`[data-testid="nav-${v}"]`),
+    );
     for (const el of order) expect(el).not.toBeNull();
     expect(order.map((el) => el!.getAttribute("data-testid"))).toEqual([
-      "nav-home",
       "nav-chat",
-      "nav-sessions",
       "nav-plans",
       "nav-runtime",
       "nav-settings",
@@ -618,14 +603,12 @@ describe("Layout sidebar content panes", () => {
     installHermesAPI();
   });
 
-  it("mounts the home pane by default and lazy-mounts others on click", async () => {
+  it("mounts the chat workbench by default and lazy-mounts others on click", async () => {
     render(<Layout />);
     await waitFor(() => {
-      expect(screen.getByText("navigation.home")).toBeInTheDocument();
+      expect(screen.getByText("navigation.chat")).toBeInTheDocument();
     });
-    // Home is the default view and should render.
-    expect(screen.getByText("home-screen")).toBeInTheDocument();
-    // Other screens are not mounted until first visit.
+    expect(screen.getByText("chat-screen")).toBeInTheDocument();
     expect(screen.queryByText("skills-screen")).not.toBeInTheDocument();
     expect(screen.queryByText("settings-screen")).not.toBeInTheDocument();
     expect(screen.queryByText("plans-screen")).not.toBeInTheDocument();
@@ -654,17 +637,15 @@ describe("Layout sidebar content panes", () => {
       expect(screen.getByText("navigation.chat")).toBeInTheDocument();
     });
 
-    // Navigate to sessions, then to agents, then back to chat.
-    // Both should remain mounted (lazy-mount pattern).
-    const smoke: Array<[string, string]> = [
-      ["navigation.sessions", "sessions-screen"],
-    ];
-    for (const [navLabel, screenText] of smoke) {
-      fireEvent.click(navButton(navLabel));
-      await waitFor(() => {
-        expect(screen.getByText(screenText)).toBeInTheDocument();
-      });
-    }
+    // Sessions are a sidebar history section now.
+    const sessionsButton = document.querySelector(
+      '[data-testid="nav-sessions"]',
+    ) as HTMLButtonElement | null;
+    expect(sessionsButton).not.toBeNull();
+    fireEvent.click(sessionsButton as HTMLButtonElement);
+    await waitFor(() => {
+      expect(screen.getByText("sessions-screen")).toBeInTheDocument();
+    });
 
     // Agents is reachable only through the Runtime hub.
     fireEvent.click(navButton("navigation.runtime"));
@@ -685,7 +666,7 @@ describe("Layout sidebar content panes", () => {
     await waitFor(() => {
       expect(screen.getByText("chat-screen")).toBeInTheDocument();
     });
-    // All three lazy-mounted screens should still be in the DOM.
+    // Lazy-mounted screens should still be in the DOM.
     expect(screen.getByText("sessions-screen")).toBeInTheDocument();
     expect(screen.getByText("agents-screen")).toBeInTheDocument();
   });

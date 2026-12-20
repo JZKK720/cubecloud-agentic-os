@@ -191,6 +191,10 @@ export interface AgentChatMessage {
   content: string;
   model?: string;
   timestamp: number;
+  /** Objects the turn was scoped to, when the operator explicitly attached context. */
+  context?: AgentObjectRef[];
+  /** Sources supporting a claim in this message. */
+  evidence?: AgentEvidence[];
 }
 
 export interface AgentChatSession {
@@ -200,6 +204,58 @@ export interface AgentChatSession {
   messageCount: number;
   model: string;
   source: string;
+}
+
+// ── Ontology / action contract ──────────────────────────────────────────────
+// Small, UI-facing primitives for ontology-backed surfaces. They describe the
+// nouns (objects, links), the verbs (actions), and the evidence/proposal
+// records needed to render cited answers and reviewable writes without
+// coupling the renderer to a particular graph backend.
+
+export interface AgentObjectType {
+  id: string;
+  name: string;
+  properties: string[];
+  links: string[];
+}
+
+export interface AgentLinkType {
+  id: string;
+  from: string;
+  to: string;
+  cardinality: "one-to-one" | "one-to-many" | "many-to-many";
+}
+
+export interface AgentActionType {
+  id: string;
+  name: string;
+  targetObjectType: string;
+  riskTier: "low" | "medium" | "high";
+  requiresApproval: boolean;
+}
+
+export interface AgentObjectRef {
+  typeId: string;
+  id: string;
+  label: string;
+}
+
+export interface AgentEvidence {
+  sourceId: string;
+  kind: "row" | "document" | "quote" | "graph";
+  locator: string;
+  excerpt?: string;
+}
+
+export interface AgentActionProposal {
+  id: string;
+  actionTypeId: string;
+  target: AgentObjectRef;
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+  status: "draft" | "pending" | "approved" | "rejected" | "applied" | "expired";
+  expiresAt?: number;
+  createdAt: number;
 }
 
 export type AgentSessionHistoryItem =

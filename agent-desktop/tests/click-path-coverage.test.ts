@@ -80,9 +80,7 @@ function clickPathPage(failures: Record<string, number> = {}): {
   textLookups: Array<{ scope: string; label: string; exact: boolean }>;
 } {
   const primary = new Set([
-    "Home",
     "Chat",
-    "Sessions",
     "Plans",
     "Runtime",
     "Settings",
@@ -163,7 +161,7 @@ describe("click-path harness coverage", () => {
     );
   });
 
-  it("separates the six primary rail views from Runtime Hub card views", () => {
+  it("separates the primary rail views from Runtime Hub card views", () => {
     const navigationLocale = navigation as unknown as Record<string, string>;
     const runtimeLocale = runtime as unknown as Record<string, string>;
     const expectedPrimary = layoutNavKeys()
@@ -173,7 +171,7 @@ describe("click-path harness coverage", () => {
       .map((key) => runtimeLocale[key])
       .filter((v): v is string => typeof v === "string");
 
-    expect(expectedPrimary).toHaveLength(6);
+    expect(expectedPrimary).toHaveLength(4);
     expect(expectedRuntimeHub.length).toBeGreaterThan(15);
     expect(scriptLabels("PRIMARY_RAIL_VIEWS")).toEqual(expectedPrimary);
     expect(scriptLabels("RUNTIME_HUB_VIEWS")).toEqual(expectedRuntimeHub);

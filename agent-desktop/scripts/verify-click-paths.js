@@ -27,9 +27,7 @@ const MAIN_SHELL_SELECTOR = ".cc-sidenav, .sidebar-nav, .sidebar";
 // Primary labels in sidebar order, resolved from
 // src/shared/i18n/locales/en/navigation.ts against Layout.tsx's NAV_ITEMS.
 const PRIMARY_RAIL_VIEWS = [
-  "Home",
   "Chat",
-  "Sessions",
   "Plans",
   "Runtime",
   "Settings",
@@ -60,7 +58,7 @@ const RUNTIME_HUB_VIEWS = [
   "Schedules",
   "Gateway",
 ];
-const VIEWS = [...PRIMARY_RAIL_VIEWS, ...RUNTIME_HUB_VIEWS];
+const VIEWS = [...PRIMARY_RAIL_VIEWS, "Sessions", ...RUNTIME_HUB_VIEWS];
 
 async function isOnMain(page) {
   return (await page.locator(MAIN_SHELL_SELECTOR).count()) > 0;
@@ -94,6 +92,10 @@ async function clickExactLabeledButton(page, scope, label, byText = false) {
 async function clickTab(page, label) {
   const sidebar = page.locator(MAIN_SHELL_SELECTOR);
   if (PRIMARY_RAIL_VIEWS.includes(label)) {
+    return clickExactLabeledButton(page, sidebar, label);
+  }
+
+  if (label === "Sessions") {
     return clickExactLabeledButton(page, sidebar, label);
   }
 

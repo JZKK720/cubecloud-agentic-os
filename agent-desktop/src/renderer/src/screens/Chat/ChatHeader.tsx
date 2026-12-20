@@ -12,6 +12,7 @@ import type { UsageState } from "./types";
 
 interface ChatHeaderProps {
   sessionId: string | null;
+  sessionTitle?: string | null;
   usage: UsageState | null;
   fastMode: boolean;
   hasMessages: boolean;
@@ -154,6 +155,7 @@ function folderName(p: string): string {
 
 export const ChatHeader = memo(function ChatHeader({
   sessionId,
+  sessionTitle,
   usage,
   fastMode,
   hasMessages,
@@ -175,9 +177,11 @@ export const ChatHeader = memo(function ChatHeader({
     <div className="chat-header">
       <div className="chat-header-left">
         <h1 className="chat-header-title">
-          {sessionId
-            ? t("chat.sessionTitle", { id: sessionId.slice(-6) })
-            : t("chat.title")}
+          {sessionTitle
+            ? sessionTitle
+            : sessionId
+              ? t("chat.sessionTitle", { id: sessionId.slice(-6) })
+              : t("chat.title")}
         </h1>
         {usage && <UsageBadge usage={usage} />}
         {pendingApprovals != null && pendingApprovals > 0 && (
