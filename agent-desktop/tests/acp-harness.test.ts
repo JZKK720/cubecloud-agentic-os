@@ -1,0 +1,268 @@
+/**
+ * First-class ACP pairing tests — `src/main/acp-client.ts` and
+ * `src/main/harnesses/acp-harness.ts`.
+ *
+ * The client is transport-agnostic: these tests inject a fake ACP process that
+ * speaks the verified wire shape (initialize → session/new → session/prompt →
+ * session/update* → result), so no agent binary runs.
+ */
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HarnessTurnDelta } from "@cubecloud/platform-core";
+
+vi.mock("../src/main/config", () => ({
+  getConfigValue: () => null,
+  setConfigValue: () => undefined,
+  getConnectionConfig: () => ({ mode: "local" }),
+  getPublicConnectionConfig: () => ({ mode: "local" }),
+  readDesktopConfig: () => ({}),
+  validateConfig: () => ({ valid: true, errors: [] }),
+  getApiServerKey: () => "",
+  getApiServerPort: () => 8642,
+}));
+vi.mock("../src/main/ssh-tunnel", () => ({
+  isSshTunnelActive: () => false,
+  getSshTunnelUrl: () => null,
+}));
+
+type Handler = (line: string) => void;
+
+/** Fake ACP agent: answers initialize / session/new / session/prompt. */
+function createFakeAcpAgent(script: {
+  replyText?: string;
+  thought?: string;
+  tool?: boolean;
+  stopReason?: string;
+  failPrompt?: { code: number; message: string };
+  exitEarly?: boolean;
+}) {
+  let onLine: Handler | null = null;
+  const writes: Array<Record<string, unknown>> = [];
+  let killed = false;
+
+  const emit = (obj: Record<string, unknown>): void => {
+    queueMicrotask(() => onLine?.(JSON.stringify(obj)));
+  };
+
+  return {
+    process: {
+      write(line: string) {
+        const msg = JSON.parse(line) as Record<string, unknown>;
+        writes.push(msg);
+        const method = msg.method as string;
+        if (method === "initialize") {
+          emit({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } });
+        } else if (method === "session/new") {
+          emit({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "sess-1" } });
+        } else if (method === "session/prompt") {
+          if (script.exitEarly) {
+            // simulate the process dying mid-turn via onExit
+            return;
+          }
+          if (script.failPrompt) {
+            emit({ jsonrpc: "2.0", id: msg.id, error: script.failPrompt });
+            return;
+          }
+          if (script.thought) {
+            emit({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "sess-1",
+                update: {
+                  sessionUpdate: "agent_thought_chunk",
+                  content: { type: "text", text: script.thought },
+                },
+              },
+            });
+          }
+          if (script.tool) {
+            emit({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "sess-1",
+                update: {
+                  sessionUpdate: "tool_call",
+                  toolCallId: "c1",
+                  kind: "read",
+                  _meta: { "raven.toolName": "read_file" },
+                  rawInput: { path: "a" },
+                },
+              },
+            });
+            emit({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "sess-1",
+                update: {
+                  sessionUpdate: "tool_call_update",
+                  toolCallId: "c1",
+                  status: "completed",
+                  content: [{ type: "content", text: "file contents" }],
+                },
+              },
+            });
+          }
+          if (script.replyText) {
+            emit({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "sess-1",
+                update: {
+                  sessionUpdate: "agent_message_chunk",
+                  content: { type: "text", text: script.replyText },
+                },
+              },
+            });
+          }
+          emit({
+            jsonrpc: "2.0",
+            id: msg.id,
+            result: { stopReason: script.stopReason ?? "end_turn" },
+          });
+        }
+      },
+      onLine(handler: Handler) {
+        onLine = handler;
+      },
+      onExit(_handler: (code: number | null) => void) {
+        /* exit is driven by the test */
+      },
+      kill() {
+        killed = true;
+      },
+    },
+    writes,
+    get killed() {
+      return killed;
+    },
+  };
+}
+
+async function collect(
+  iterable: AsyncIterable<HarnessTurnDelta>,
+): Promise<HarnessTurnDelta[]> {
+  const out: HarnessTurnDelta[] = [];
+  for await (const d of iterable) out.push(d);
+  return out;
+}
+
+describe("acp client + harness (first-class pairing)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("drives initialize → session/new → session/prompt and streams text", async () => {
+    const fake = createFakeAcpAgent({ replyText: "hello from acp", thought: "thinking" });
+    const { runAcpTurn } = await import("../src/main/acp-client");
+    const deltas = await collect(
+      runAcpTurn("hi", {
+        spawn: () => fake.process,
+        command: "fake-acp",
+        args: ["acp"],
+      }),
+    );
+    const methods = fake.writes.map((w) => w.method);
+    expect(methods).toEqual(
+      expect.arrayContaining(["initialize", "session/new", "session/prompt"]),
+    );
+    expect(deltas.find((d) => d.type === "text")).toMatchObject({
+      content: "hello from acp",
+    });
+    expect(deltas.find((d) => d.type === "reasoning")).toMatchObject({
+      content: "thinking",
+    });
+    expect(deltas.at(-1)?.type).toBe("done");
+    expect(fake.killed).toBe(true);
+  });
+
+  it("maps tool_call / tool_call_update onto canonical deltas", async () => {
+    const fake = createFakeAcpAgent({ tool: true, replyText: "done" });
+    const { runAcpTurn } = await import("../src/main/acp-client");
+    const deltas = await collect(
+      runAcpTurn("go", { spawn: () => fake.process, command: "fake-acp" }),
+    );
+    expect(deltas.find((d) => d.type === "tool_call")).toMatchObject({
+      callId: "c1",
+      name: "read_file",
+    });
+    expect(deltas.find((d) => d.type === "tool_result")).toMatchObject({
+      callId: "c1",
+      content: "file contents",
+    });
+  });
+
+  it("surfaces an ACP error as a canonical error delta + done", async () => {
+    const fake = createFakeAcpAgent({
+      failPrompt: { code: -32602, message: "invalid params" },
+    });
+    const { runAcpTurn } = await import("../src/main/acp-client");
+    const deltas = await collect(
+      runAcpTurn("hi", { spawn: () => fake.process, command: "fake-acp" }),
+    );
+    const err = deltas.find((d) => d.type === "error") as
+      | { code?: string; message: string }
+      | undefined;
+    expect(err?.code).toBe("protocol-error");
+    expect(deltas.at(-1)?.type).toBe("done");
+  });
+
+  it("honestly reports no configured ACP agent", async () => {
+    const { createAcpHarness } = await import(
+      "../src/main/harnesses/acp-harness"
+    );
+    const harness = createAcpHarness({
+      agents: () => [],
+      pickAgent: () => null,
+    });
+    const deltas = await collect(
+      harness.turns.runTurn({ sessionId: "s1", message: "hi", history: [] }),
+    );
+    const err = deltas.find((d) => d.type === "error") as
+      | { code?: string; message: string }
+      | undefined;
+    expect(err?.code).toBe("provider-unavailable");
+    expect(err?.message).toMatch(/acp\.agents/);
+    expect(deltas.at(-1)?.type).toBe("done");
+  });
+
+  it("parses the acp.agents list from config.yaml", async () => {
+    const { parseAcpAgents, splitCommand } = await import(
+      "../src/main/harnesses/acp-harness"
+    );
+    const agents = parseAcpAgents(
+      [
+        "host:",
+        "  name: cubecloud01",
+        "acp:",
+        "  agents:",
+        "  - name: Raven",
+        '    command: raven acp',
+        "  - name: Hermes",
+        '    command: "hermes acp --accept-hooks"',
+      ].join("\n"),
+    );
+    expect(agents).toEqual([
+      { name: "Raven", command: "raven acp" },
+      { name: "Hermes", command: "hermes acp --accept-hooks" },
+    ]);
+    expect(splitCommand("hermes acp --accept-hooks")).toEqual({
+      bin: "hermes",
+      args: ["acp", "--accept-hooks"],
+    });
+  });
+
+  it("registry exposes the acp lane", async () => {
+    const { createHarnessRegistry } = await import(
+      "../src/main/harnesses/registry"
+    );
+    const registry = createHarnessRegistry();
+    const lane = registry.adapters.get("acp");
+    expect(lane?.profile.providerId).toBe("acp");
+    expect(lane?.profile.transport).toBe("stdio");
+    expect(lane?.profile.supportsTurnExecution).toBe(true);
+  });
+});

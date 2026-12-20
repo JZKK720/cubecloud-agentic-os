@@ -1530,6 +1530,38 @@ const hermesAPI = {
   kanbanDispatchOnce: (dryRun?: boolean, profile?: string) =>
     ipcRenderer.invoke("kanban-dispatch-once", dryRun, profile),
 
+  // Kanban board read/write methods (restored; hermes kanban CLI backend)
+  kanbanListBoards: (includeArchived?: boolean, profile?: string) =>
+    ipcRenderer.invoke("kanban-list-boards", includeArchived, profile),
+  kanbanCurrentBoard: (profile?: string) =>
+    ipcRenderer.invoke("kanban-current-board", profile),
+  kanbanSwitchBoard: (slug: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-switch-board", slug, profile),
+  kanbanCreateBoard: (slug: string, name?: string, switchAfter?: boolean, profile?: string) =>
+    ipcRenderer.invoke("kanban-create-board", slug, name, switchAfter, profile),
+  kanbanRemoveBoard: (slug: string, hardDelete?: boolean, profile?: string) =>
+    ipcRenderer.invoke("kanban-remove-board", slug, hardDelete, profile),
+  kanbanListTasks: (opts?: { status?: string; assignee?: string; tenant?: string; includeArchived?: boolean; profile?: string }) =>
+    ipcRenderer.invoke("kanban-list-tasks", opts),
+  kanbanGetTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-get-task", taskId, profile),
+  kanbanAssignTask: (taskId: string, assignee: string | null, profile?: string) =>
+    ipcRenderer.invoke("kanban-assign-task", taskId, assignee, profile),
+  kanbanCompleteTask: (taskId: string, result?: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-complete-task", taskId, result, profile),
+  kanbanBlockTask: (taskId: string, reason?: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-block-task", taskId, reason, profile),
+  kanbanUnblockTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-unblock-task", taskId, profile),
+  kanbanArchiveTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-archive-task", taskId, profile),
+  kanbanSpecifyTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-specify-task", taskId, profile),
+  kanbanReclaimTask: (taskId: string, reason?: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-reclaim-task", taskId, reason, profile),
+  kanbanCommentTask: (taskId: string, body: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-comment-task", taskId, body, profile),
+
   // CodeGraph
   codegraphCliStatus: (): Promise<CodeGraphCliStatus> =>
     ipcRenderer.invoke("codegraph-cli-status"),

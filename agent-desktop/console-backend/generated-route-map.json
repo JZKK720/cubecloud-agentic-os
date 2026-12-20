@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-18T08:47:29.420Z",
+  "generatedAt": "2026-12-20T12:09:21.706Z",
   "totals": {
-    "methods": 344,
-    "withChannel": 343,
+    "methods": 359,
+    "withChannel": 358,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -825,6 +825,81 @@
     {
       "name": "kanbanDispatchOnce",
       "channel": "kanban-dispatch-once",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanListBoards",
+      "channel": "kanban-list-boards",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanCurrentBoard",
+      "channel": "kanban-current-board",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanSwitchBoard",
+      "channel": "kanban-switch-board",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanCreateBoard",
+      "channel": "kanban-create-board",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanRemoveBoard",
+      "channel": "kanban-remove-board",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanListTasks",
+      "channel": "kanban-list-tasks",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanGetTask",
+      "channel": "kanban-get-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanAssignTask",
+      "channel": "kanban-assign-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanCompleteTask",
+      "channel": "kanban-complete-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanBlockTask",
+      "channel": "kanban-block-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanUnblockTask",
+      "channel": "kanban-unblock-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanArchiveTask",
+      "channel": "kanban-archive-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanSpecifyTask",
+      "channel": "kanban-specify-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanReclaimTask",
+      "channel": "kanban-reclaim-task",
+      "kind": "invoke"
+    },
+    {
+      "name": "kanbanCommentTask",
+      "channel": "kanban-comment-task",
       "kind": "invoke"
     },
     {

@@ -1,5 +1,6 @@
 import { getPublicConnectionConfig } from "./config";
 import { resolveCommandOnPath } from "./agent-clis";
+import { readAcpAgents } from "./harnesses/acp-harness";
 import { detectGatewayRuntime } from "./hermes";
 import { checkInstallStatus } from "./installer";
 import { getEnhancedPath } from "./homer";
@@ -113,6 +114,39 @@ export async function listRuntimeProviders(): Promise<
             : `${definition.displayName} is optional. It launches on demand through npx; no separate install step is required.`,
           detail:
             "DeepSeek Harness is a developer-preview, everything-is-a-plugin runtime built on Cordis. It exposes no OpenAI-compatible gateway — its inbound surface is the SDK wire protocol (JSON-RPC 2.0, newline-delimited, over stdio), which the desktop's harness adapter speaks directly. Model access is composed locally through dsh-llm-pi-ai: the default route is a loopback Ollama endpoint, with a hosted route optional. Hermes remains the default runtime.",
+        } satisfies RuntimeProviderSnapshot;
+      }
+      case "acp": {
+        const acpAgents = readAcpAgents();
+        const acpDetected = acpAgents.length > 0;
+        return {
+          definition,
+          status: acpDetected ? "ready" : "available",
+          available: true,
+          detected: acpDetected,
+          detectedCount: acpAgents.length,
+          detectedPath: null,
+          detectedCommand: acpDetected ? acpAgents[0].command : null,
+          currentConnectionMode: null,
+          actions: [
+            {
+              id: "open-install-guide",
+              kind: "docs",
+              label: acpDetected
+                ? "Open the ACP pairing guide"
+                : "Configure an ACP agent",
+              detail:
+                "Add entries under `acp.agents` in config.yaml: { name, command }. The adapter spawns the command per turn.",
+              primary: !acpDetected,
+            },
+          ],
+          summary: acpDetected
+            ? `${definition.displayName} lane is ready: ${acpAgents.length} configured agent(s) (${acpAgents
+                .map((a) => a.name)
+                .join(", ")}).`
+            : `${definition.displayName} is optional. Add an agent under \`acp.agents\` in config.yaml to drive it over ACP.`,
+          detail:
+            "ACP (Agent Client Protocol) is the vendor-neutral stdio protocol for driving an agent process. The desktop is an ACP client: it spawns the configured agent per turn, runs initialize → session/new → session/prompt and maps session/update onto the shared harness deltas. Pair Raven (`raven acp`), Hermes (`hermes acp --accept-hooks`), or a cubecloud-agent `acp:<slug>` command through the same list.",
         } satisfies RuntimeProviderSnapshot;
       }
       case "cubecloud-agent": {

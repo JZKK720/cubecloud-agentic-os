@@ -1,0 +1,313 @@
+// acp-harness.ts — first-class pairing over the Agent Client Protocol (ACP).
+//
+// Every paired agent is an ACP command in one place: the desktop's
+// `~/.hermes/config.yaml` `acp.agents` list (the same block cubecloud-agent
+// reads for its `acp:<slug>` harness). One list, one adapter, one runtime id:
+//
+//   acp:
+//     agents:
+//       - { name: Raven,  command: "raven acp" }
+//       - { name: Hermes, command: "hermes acp --accept-hooks" }
+//
+// The harness adapter (providerId `acp`) resolves the named agent from that
+// list, then drives it through `acp-client.ts`:
+//   spawn → initialize → session/new → session/prompt → session/update* → result
+//
+// `runtime.provider` selects the lane; `runtime.acp_agent` selects which list
+// entry to drive (default: the first one).
+//
+// Cubecloud original work (2026). Distributed under the repo's dual license
+// per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
+
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
+import { HERMES_HOME } from "../homer";
+import type {
+  Harness,
+  HarnessAdapterProfile,
+  HarnessTurnInput,
+  HarnessTurnDelta,
+  HarnessTurnController,
+  HarnessModelUtilities,
+  HarnessToolPresentation,
+  CompactionResult,
+} from "@cubecloud/platform-core";
+import { getConfigValue } from "../config";
+import { runAcpTurn, type AcpSpawn } from "../acp-client";
+import {
+  harnessDone,
+  harnessError,
+  resolveDoneSessionId,
+  resolveSessionKey,
+} from "./semantics";
+
+export const ACP_HARNESS_PROVIDER_ID = "acp";
+
+/** One entry from the `acp.agents` list. */
+export interface AcpAgentEntry {
+  name: string;
+  /** Full command string, e.g. "raven acp" or "hermes acp --accept-hooks". */
+  command: string;
+}
+
+export interface AcpHarnessOptions {
+  /** Override spawn for tests. */
+  spawn?: AcpSpawn;
+  /** Override the agent list (tests). Defaults to the config reader. */
+  agents?: () => AcpAgentEntry[];
+  /** Override which agent is picked (tests). */
+  pickAgent?: () => AcpAgentEntry | null;
+  cwd?: string;
+  timeoutMs?: number;
+}
+
+/** Split a command string the way a shell would for the argv tail. */
+export function splitCommand(command: string): { bin: string; args: string[] } {
+  const parts: string[] = [];
+  let current = "";
+  let quote: '"' | "'" | null = null;
+  for (const ch of command.trim()) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else current += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current) {
+        parts.push(current);
+        current = "";
+      }
+      continue;
+    }
+    current += ch;
+  }
+  if (current) parts.push(current);
+  const [bin = "", ...args] = parts;
+  return { bin, args };
+}
+
+/** Parse the `acp:` block's `agents` list out of a YAML document. */
+export function parseAcpAgents(yaml: string): AcpAgentEntry[] {
+  const lines = yaml.split(/\r?\n/);
+  const agents: AcpAgentEntry[] = [];
+  let inAcp = false;
+  let acpIndent = -1;
+  let inAgents = false;
+  let agentsIndent = -1;
+  let current: Partial<AcpAgentEntry> | null = null;
+
+  const flush = (): void => {
+    if (current && current.name && current.command) {
+      agents.push({ name: current.name, command: current.command });
+    }
+    current = null;
+  };
+
+  for (const line of lines) {
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    const indent = line.match(/^[ \t]*/)![0].length;
+    const trimmed = line.trim();
+
+    if (!inAcp) {
+      if (trimmed === "acp:") {
+        inAcp = true;
+        acpIndent = indent;
+      }
+      continue;
+    }
+    if (indent <= acpIndent && !trimmed.startsWith("-") && trimmed.includes(":")) {
+      // left the acp block
+      break;
+    }
+    if (trimmed === "agents:") {
+      inAgents = true;
+      agentsIndent = indent;
+      continue;
+    }
+    if (!inAgents) continue;
+    if (trimmed.startsWith("- ")) {
+      flush();
+      current = {};
+      const rest = trimmed.slice(2).trim();
+      if (rest) {
+        const m = rest.match(/^([A-Za-z_]+):\s*(.*)$/);
+        if (m) {
+          if (m[1] === "name") current.name = stripQuotes(m[2]);
+          if (m[1] === "command") current.command = stripQuotes(m[2]);
+        }
+      }
+      continue;
+    }
+    if (indent > agentsIndent && current) {
+      const m = trimmed.match(/^([A-Za-z_]+):\s*(.*)$/);
+      if (m) {
+        if (m[1] === "name") current.name = stripQuotes(m[2]);
+        if (m[1] === "command") current.command = stripQuotes(m[2]);
+      }
+    }
+  }
+  flush();
+  return agents;
+}
+
+function stripQuotes(value: string): string {
+  const v = value.trim();
+  if (
+    (v.startsWith('"') && v.endsWith('"')) ||
+    (v.startsWith("'") && v.endsWith("'"))
+  ) {
+    return v.slice(1, -1);
+  }
+  const hash = v.indexOf(" #");
+  return (hash === -1 ? v : v.slice(0, hash)).trim();
+}
+
+/** The config file the desktop reads for the `acp.agents` list. */
+export function acpConfigPath(profile?: string): string {
+  // Reuse the desktop's real HERMES_HOME (on Windows %LOCALAPPDATA%\hermes,
+  // resolved by homer.ts) — a guessed `~/.hermes` reads the wrong file on
+  // machines where the installer put the profile under LOCALAPPDATA.
+  const hermesHome = HERMES_HOME;
+  const normalized = (profile ?? "").trim();
+  const base = normalized
+    ? join(hermesHome, "profiles", normalized)
+    : hermesHome;
+  return join(base, "config.yaml");
+}
+
+/** Read the configured ACP agents. Returns [] when none / unreadable. */
+export function readAcpAgents(profile?: string): AcpAgentEntry[] {
+  const file = acpConfigPath(profile);
+  try {
+    if (!existsSync(file)) return [];
+    return parseAcpAgents(readFileSync(file, "utf-8"));
+  } catch {
+    return [];
+  }
+}
+
+/** Pick the configured ACP agent: `runtime.acp_agent` by name, else the first. */
+export function pickConfiguredAcpAgent(
+  agents: AcpAgentEntry[],
+): AcpAgentEntry | null {
+  if (agents.length === 0) return null;
+  let wanted: string | null = null;
+  try {
+    wanted = getConfigValue("runtime.acp_agent");
+  } catch {
+    wanted = null;
+  }
+  if (wanted) {
+    const hit = agents.find(
+      (a) => a.name.toLowerCase() === wanted!.toLowerCase(),
+    );
+    if (hit) return hit;
+  }
+  return agents[0];
+}
+
+/** Create the ACP harness adapter (first-class pairing). */
+export function createAcpHarness(options: AcpHarnessOptions = {}): Harness {
+  const profile: HarnessAdapterProfile = {
+    transport: "stdio",
+    supportsStreaming: true,
+    supportsToolCalls: true,
+    supportsCompaction: false,
+    supportsSessionReset: true,
+    supportsTurnExecution: true,
+    providerId: ACP_HARNESS_PROVIDER_ID,
+    displayName: "ACP agent",
+  };
+
+  const turns: HarnessTurnController = {
+    async *runTurn(input: HarnessTurnInput): AsyncIterable<HarnessTurnDelta> {
+      const agents = options.agents ? options.agents() : readAcpAgents();
+      const agent = options.pickAgent
+        ? options.pickAgent()
+        : pickConfiguredAcpAgent(agents);
+      if (!agent) {
+        yield harnessError(
+          "provider-unavailable",
+          "No ACP agent is configured. Add one under `acp.agents` in config.yaml (for example { name: Raven, command: \"raven acp\" }) and retry.",
+        );
+        yield harnessDone();
+        return;
+      }
+      const { bin, args } = splitCommand(agent.command);
+      if (!bin) {
+        yield harnessError(
+          "protocol-error",
+          `ACP agent '${agent.name}' has an empty command.`,
+        );
+        yield harnessDone();
+        return;
+      }
+
+      let sawDone = false;
+      for await (const delta of runAcpTurn(
+        input.message,
+        {
+          spawn: options.spawn,
+          command: bin,
+          args,
+          cwd: options.cwd,
+          timeoutMs: options.timeoutMs,
+        },
+        input.signal,
+      )) {
+        if (delta.type === "done") {
+          sawDone = true;
+          yield harnessDone(
+            resolveDoneSessionId(delta.sessionId, input.sessionId),
+          );
+          continue;
+        }
+        yield delta;
+      }
+      if (!sawDone) {
+        yield harnessDone(resolveSessionKey(input.sessionId));
+      }
+    },
+
+    async resetSession(_sessionId: string): Promise<void> {
+      // Every turn spawns its own ACP process; nothing survives to reset.
+    },
+
+    async close(): Promise<void> {
+      // Per-turn processes are killed in the client's finally block.
+    },
+  };
+
+  const models: HarnessModelUtilities = {
+    shouldRespond: (_history: unknown[]) => true,
+
+    async compactHistory(
+      history: unknown[],
+      _budget: number,
+    ): Promise<CompactionResult> {
+      return { compacted: false, history };
+    },
+
+    async oneShot(prompt: string): Promise<string> {
+      let text = "";
+      let failure: string | null = null;
+      for await (const delta of turns.runTurn({ sessionId: "", message: prompt })) {
+        if (delta.type === "text") text += delta.content;
+        if (delta.type === "error") failure = delta.message;
+      }
+      if (failure) throw new Error(failure);
+      return text;
+    },
+  };
+
+  const tools: HarnessToolPresentation = {
+    mapToolName: (name: string) => name,
+    unmapToolName: (name: string) => name,
+  };
+
+  return { profile, turns, models, tools };
+}

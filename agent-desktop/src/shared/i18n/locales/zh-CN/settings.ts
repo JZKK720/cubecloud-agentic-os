@@ -272,6 +272,7 @@ export default {
       summaryOptional: "{{runtime}} 为可选组件。需要自演化记忆时可在外部安装；网关通道已就绪。",
     },
     "cubecloud-agent": { summaryInstalled: "{{runtime}} 已连接到工作区会话服务器，可以处理回合。", summaryMissing: "{{runtime}} 为可选项。启动 cubecloud-agent 服务器（默认端口 6767）即可将其用作运行时通道。" },
+    acp: { summaryInstalled: "{{runtime}} 已就绪：已配置并配对了一个 ACP 代理。", summaryMissing: "{{runtime}} 为可选项。在 config.yaml 的 acp.agents 中添加代理即可配对。" },
   },
   carefulAlternatives: {
       "rm-recursive": "改用 `rm -i`（交互式确认），或把目录移到回收站。",

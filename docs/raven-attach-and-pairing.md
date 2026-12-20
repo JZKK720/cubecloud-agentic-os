@@ -71,8 +71,31 @@ surface.
 Raven and Hermes both speak the Agent Client Protocol (ACP) over stdio,
 which is what the pairings use. Nothing here needs an OpenAI `/v1` route.
 
+**The desktop is itself an ACP client.** One list in `config.yaml` pairs
+every agent, and the `acp` runtime lane drives whichever entry you name:
+
+```yaml
+# <HERMES_HOME>/config.yaml  (Windows: %LOCALAPPDATA%\hermes\config.yaml)
+acp:
+  agents:
+    - name: Raven
+      command: raven acp
+    - name: Hermes
+      command: hermes acp --accept-hooks
+```
+
+Then in Settings → Runtime lane pick **ACP agent** (writes
+`runtime.provider = "acp"`); `runtime.acp_agent` narrows to one entry by
+name (default: the first). The lane spawns the agent per turn, runs
+`initialize → session/new → session/prompt`, maps `session/update` onto the
+shared harness deltas, and sends `session/cancel` on Stop.
+
+**Pairing topology** — both directions are config, none needs a third-party
+CLI as the middleman:
+
 | Direction | How | Verify |
 |---|---|---|
+| **Desktop → agent** | `acp.agents` list + `runtime.provider = acp` | Settings shows *ACP agent* ready with N configured |
 | **Raven → Hermes** | Raven subagent preset `hermes` (`hermes acp --accept-hooks`) | `subagents.list` shows `Hermes Agent` (kind `acp`, enabled) |
 | **Hermes → Raven** | Hermes user provider plugin `raven-acp` (`raven acp`) | `get_provider_profile("raven-acp")` resolves on Hermes ≥ 0.23 |
 | **cubecloud-agent → Raven** | `~/.cubecloud/config.yaml` `acp.agents: [{name: Raven, command: raven acp}]` | `acp_config_summary(load_config()).configured == True` |

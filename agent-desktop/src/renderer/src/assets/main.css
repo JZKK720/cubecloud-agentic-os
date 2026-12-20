@@ -14907,3 +14907,83 @@ select:focus-visible {
 .home-composer-send {
   flex-shrink: 0;
 }
+
+
+/* ── Kanban board (restored) ─────────────────────────────── */
+.plans-kanban {
+  border-top: 1px solid var(--border, #2a2a2a);
+  padding-top: 16px;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plans-kanban-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.plans-kanban-tabs {
+  display: flex;
+  gap: 4px;
+}
+.plans-kanban-tab {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border, #2a2a2a);
+  background: transparent;
+  color: var(--text-muted, #888);
+  cursor: pointer;
+}
+.plans-kanban-tab.active {
+  color: var(--text, #eee);
+  border-color: var(--accent, #4a9eff);
+}
+.plans-kanban-boards {
+  font-size: 11px;
+  color: var(--text-muted, #888);
+  margin: 0;
+}
+.plans-kanban-compose {
+  display: flex;
+  gap: 8px;
+}
+.plans-kanban-tasks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plans-kanban-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #2a2a2a);
+  border-radius: 6px;
+}
+.plans-kanban-task-title {
+  flex: 1;
+  font-size: 13px;
+}
+.plans-kanban-task-meta {
+  font-size: 11px;
+  color: var(--text-muted, #888);
+}
+.plans-kanban-task-actions {
+  display: flex;
+  gap: 4px;
+}
+.plans-kanban-task-actions button {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border, #2a2a2a);
+  background: transparent;
+  color: var(--text-muted, #888);
+  cursor: pointer;
+}

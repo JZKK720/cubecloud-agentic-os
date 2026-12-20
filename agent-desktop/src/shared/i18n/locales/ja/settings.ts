@@ -140,6 +140,7 @@ export default {
       summaryOptional: "{{runtime}} は任意です。自己進化するメモリが必要なときに外部でインストールしてください。ゲートウェイ経路は配線済みです。",
     },
     "cubecloud-agent": { summaryInstalled: "{{runtime}} はワークスペースのセッションサーバーに接続され、ターンを処理できます。", summaryMissing: "{{runtime}} は任意です。cubecloud-agent サーバー（既定ポート 6767）を起動すると実行レーンとして使えます。" },
+    acp: { summaryInstalled: "{{runtime}} の準備ができました。ACP エージェントが設定されペアリングされています。", summaryMissing: "{{runtime}} は任意です。config.yaml の acp.agents にエージェントを追加するとペアリングできます。" },
   },
   localModel: {
     title: "ローカルモデルエンドポイント",

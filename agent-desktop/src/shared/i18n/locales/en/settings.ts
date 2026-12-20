@@ -282,6 +282,7 @@ export default {
       summaryOptional: "{{runtime}} is optional. Install it externally when you want self-evolving memory; the gateway lane is already wired.",
     },
     "cubecloud-agent": { summaryInstalled: "{{runtime}} is attached to a workspace session server and can serve turns.", summaryMissing: "{{runtime}} is optional. Start a cubecloud-agent server (default port 6767) to use it as a runtime lane." },
+    acp: { summaryInstalled: "{{runtime}} is ready: an ACP agent is configured and paired.", summaryMissing: "{{runtime}} is optional. Add an agent under acp.agents in config.yaml to pair it." },
   },
   carefulAlternatives: {
       "rm-recursive": "Use `rm -i` (interactive) or move the directory to trash.",

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-18T08:47:29.302Z",
+  "generatedAt": "2026-12-20T12:09:01.213Z",
   "totals": {
-    "handlers": 329,
-    "delegate": 221,
+    "handlers": 344,
+    "delegate": 236,
     "desktopOnly": 11,
     "manual": 97
   },
@@ -1219,6 +1219,111 @@
       "channel": "kanban-create-task",
       "kind": "delegate",
       "fn": "createTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-list-boards",
+      "kind": "delegate",
+      "fn": "listBoards",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-current-board",
+      "kind": "delegate",
+      "fn": "currentBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-switch-board",
+      "kind": "delegate",
+      "fn": "switchBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-create-board",
+      "kind": "delegate",
+      "fn": "createBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-remove-board",
+      "kind": "delegate",
+      "fn": "removeBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-list-tasks",
+      "kind": "delegate",
+      "fn": "listTasks",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-get-task",
+      "kind": "delegate",
+      "fn": "getTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-assign-task",
+      "kind": "delegate",
+      "fn": "assignTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-complete-task",
+      "kind": "delegate",
+      "fn": "completeTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-block-task",
+      "kind": "delegate",
+      "fn": "blockTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-unblock-task",
+      "kind": "delegate",
+      "fn": "unblockTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-archive-task",
+      "kind": "delegate",
+      "fn": "archiveTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-specify-task",
+      "kind": "delegate",
+      "fn": "specifyTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-reclaim-task",
+      "kind": "delegate",
+      "fn": "reclaimTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-comment-task",
+      "kind": "delegate",
+      "fn": "commentTask",
       "module": "./kanban",
       "sshDegrade": false
     },

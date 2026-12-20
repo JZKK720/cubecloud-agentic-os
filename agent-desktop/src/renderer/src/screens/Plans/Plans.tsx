@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Plus, Trash, Refresh, Sparkles, Alert, Check } from "../../assets/icons";
 import { useI18n } from "../../components/useI18n";
+import KanbanPanel from "./KanbanPanel";
 interface PlanStep {
   id: string;
   title: string;
@@ -643,6 +644,8 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
           )}
         </section>
       </div>
+
+      <KanbanPanel profile={profile} visible={visible} />
     </div>
   );
 }

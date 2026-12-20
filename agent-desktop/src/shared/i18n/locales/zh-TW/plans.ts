@@ -59,4 +59,13 @@ Depends on: 建立歡迎畫面
 ## 把歡迎彈窗併入整體版面
 這個彈窗應當成為使用者可依設定忽略並記住的介面之一。
 `,
+
+  kanban: {
+    title: "看板",
+    placeholder: "新任務標題",
+    add: "新增任務",
+    empty: "此欄尚無任務。",
+    complete: "完成",
+    block: "封鎖",
+  },
 } as const;

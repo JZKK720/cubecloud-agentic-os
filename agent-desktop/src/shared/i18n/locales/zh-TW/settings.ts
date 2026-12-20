@@ -136,6 +136,7 @@ export default {
       summaryOptional: "{{runtime}} 為選用元件。需要自演化記憶時可在外部安裝；閘道通道已就緒。",
     },
     "cubecloud-agent": { summaryInstalled: "{{runtime}} 已連線到工作區工作階段伺服器，可處理回合。", summaryMissing: "{{runtime}} 為可選項。啟動 cubecloud-agent 伺服器（預設連接埠 6767）即可將其用作執行環境通道。" },
+    acp: { summaryInstalled: "{{runtime}} 已就緒：已設定並配對了一個 ACP 代理。", summaryMissing: "{{runtime}} 為可選項。在 config.yaml 的 acp.agents 中新增代理即可配對。" },
   },
   localModel: {
     title: "本機模型端點",

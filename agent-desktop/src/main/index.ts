@@ -321,6 +321,7 @@ import {
   ensureSshTunnelIfNeeded,
   setSshRemoteApiKey,
   getProfileAuthHeader,
+  getHarnessRegistry,
 } from "./hermes";
 import type { GatewayRuntimePresetId } from "../shared/gateway-runtime-presets";
 import {
@@ -522,7 +523,22 @@ import {
   triggerCronJob,
 } from "./cronjobs";
 import {
+  listBoards as kanbanListBoards,
+  currentBoard as kanbanCurrentBoard,
+  switchBoard as kanbanSwitchBoard,
+  createBoard as kanbanCreateBoard,
+  removeBoard as kanbanRemoveBoard,
+  listTasks as kanbanListTasks,
+  getTask as kanbanGetTask,
   createTask as kanbanCreateTask,
+  assignTask as kanbanAssignTask,
+  completeTask as kanbanCompleteTask,
+  blockTask as kanbanBlockTask,
+  unblockTask as kanbanUnblockTask,
+  archiveTask as kanbanArchiveTask,
+  specifyTask as kanbanSpecifyTask,
+  reclaimTask as kanbanReclaimTask,
+  commentTask as kanbanCommentTask,
   dispatchOnce as kanbanDispatchOnce,
   CreateTaskInput,
 } from "./kanban";
@@ -1400,21 +1416,10 @@ function setupIPC(): void {
   let _swarmManager: SwarmManager | null = null;
   function getSwarmManager(): SwarmManager {
     if (!_swarmManager) {
-      // Lazy-init: create a minimal harness router for the swarm.
-      // In production, this should use the same registry as the
-      // middleware chain. For now, a simple stub.
-      const stubRouter = {
-        async *runTurn(_sessionId: string, input: { message: string }) {
-          yield {
-            type: "text" as const,
-            content: `subagent result: ${input.message}`,
-          };
-          yield { type: "done" as const, sessionId: _sessionId };
-        },
-        getActiveProvider: () => "hermes",
-        async close() {},
-      };
-      _swarmManager = createSwarmManager(stubRouter);
+      // The swarm dispatches through the SAME harness registry as chat.
+      // Previously it used a stub that never called a runtime, so every Swarm
+      // subagent reported a fabricated summary.
+      _swarmManager = createSwarmManager(getHarnessRegistry().router);
     }
     return _swarmManager;
   }
@@ -2655,6 +2660,53 @@ function setupIPC(): void {
     "kanban-create-task",
     (_event, input: CreateTaskInput, profile?: string) =>
       kanbanCreateTask(input, profile),
+  );
+
+  // Kanban board surface (restored — the hermes kanban CLI is the backend).
+  ipcMain.handle("kanban-list-boards", (_e, includeArchived?: boolean, profile?: string) =>
+    kanbanListBoards(includeArchived, profile),
+  );
+  ipcMain.handle("kanban-current-board", (_e, profile?: string) =>
+    kanbanCurrentBoard(profile),
+  );
+  ipcMain.handle("kanban-switch-board", (_e, slug: string, profile?: string) =>
+    kanbanSwitchBoard(slug, profile),
+  );
+  ipcMain.handle("kanban-create-board", (_e, slug: string, name?: string, switchAfter?: boolean, profile?: string) =>
+    kanbanCreateBoard(slug, name, switchAfter, profile),
+  );
+  ipcMain.handle("kanban-remove-board", (_e, slug: string, hardDelete?: boolean, profile?: string) =>
+    kanbanRemoveBoard(slug, hardDelete, profile),
+  );
+  ipcMain.handle("kanban-list-tasks", (_e, opts?: { status?: string; assignee?: string; tenant?: string; includeArchived?: boolean; profile?: string }) =>
+    kanbanListTasks(opts ?? {}),
+  );
+  ipcMain.handle("kanban-get-task", (_e, taskId: string, profile?: string) =>
+    kanbanGetTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-assign-task", (_e, taskId: string, assignee: string | null, profile?: string) =>
+    kanbanAssignTask(taskId, assignee, profile),
+  );
+  ipcMain.handle("kanban-complete-task", (_e, taskId: string, result?: string, profile?: string) =>
+    kanbanCompleteTask(taskId, result, profile),
+  );
+  ipcMain.handle("kanban-block-task", (_e, taskId: string, reason?: string, profile?: string) =>
+    kanbanBlockTask(taskId, reason, profile),
+  );
+  ipcMain.handle("kanban-unblock-task", (_e, taskId: string, profile?: string) =>
+    kanbanUnblockTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-archive-task", (_e, taskId: string, profile?: string) =>
+    kanbanArchiveTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-specify-task", (_e, taskId: string, profile?: string) =>
+    kanbanSpecifyTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-reclaim-task", (_e, taskId: string, reason?: string, profile?: string) =>
+    kanbanReclaimTask(taskId, reason, profile),
+  );
+  ipcMain.handle("kanban-comment-task", (_e, taskId: string, body: string, profile?: string) =>
+    kanbanCommentTask(taskId, body, profile),
   );
   // Plans / Orchestrator surface (Step 7 of the harvest rollout).
   // Ingest a markdown plan or RFC, decompose it into ordered steps,

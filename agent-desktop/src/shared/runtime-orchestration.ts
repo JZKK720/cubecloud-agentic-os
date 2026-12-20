@@ -1,7 +1,8 @@
 export type RuntimeProviderId =
   | "hermes"  | "raven"
   | "deepseek-harness"
-  | "cubecloud-agent";
+  | "cubecloud-agent"
+  | "acp";
 
 export type TaskOrchestratorId = "hermes";
 
@@ -251,6 +252,31 @@ export const RUNTIME_PROVIDER_CATALOG = [
       "It runs over the same origin/credential path the Workspace console already uses, so it needs no separate secret.",
     ],
   },
+  {
+    id: "acp",
+    displayName: "ACP agent",
+    role: "primary-runtime",
+    integrationStatus: "optional",
+    onboardingSurface: "settings",
+    connectionModes: ["embedded-local"],
+    capabilities: {
+      canInstallLocally: false,
+      canAttachToExistingLocalGateway: false,
+      canAttachToRemoteGateway: false,
+      canAttachViaSshTunnel: false,
+      canDiscoverViaDocker: false,
+      canImportExistingState: false,
+      canDiscoverLocalCli: true,
+      exposesChatGateway: false,
+      supportsTaskExecution: true,
+      supportsWorkflowDispatch: false,
+    },
+    preferredTaskOrchestratorIds: ["hermes"],
+    notes: [
+      "ACP (Agent Client Protocol) is the vendor-neutral stdio protocol for driving an agent process. The desktop is itself an ACP client: configure one or more agents under `acp.agents` in config.yaml and this lane spawns and drives them.",
+      "One list pairs every agent: Raven (`raven acp`), Hermes (`hermes acp --accept-hooks`), or a cubecloud-agent `acp:<slug>` command. The adapter spawns the agent per turn and maps session/update onto the shared harness deltas.",
+    ],
+  },
 ] as const satisfies readonly RuntimeProviderDefinition[];
 
 export const TASK_ORCHESTRATOR_CATALOG = [
@@ -340,6 +366,12 @@ const DOCKER_DISCOVERY_TARGETS: Record<
     // dsh runs as a stdio child process; a containerised deployment exposes
     // no chat port, so these exist only so a container match can be reported
     // honestly rather than left undiscoverable.
+    preferredPorts: [],
+  },
+  acp: {
+    id: "acp",
+    displayName: "ACP agent",
+    keywords: ["acp"],
     preferredPorts: [],
   },
   "cubecloud-agent": {

@@ -62,4 +62,13 @@ inject them into the system prompt.
 The modal should be one of the surfaces the user can dismiss-and-remember
 per profile.
 `,
+
+  kanban: {
+    title: "Kanban board",
+    placeholder: "New task title",
+    add: "Add task",
+    empty: "No tasks in this column yet.",
+    complete: "Complete",
+    block: "Block",
+  },
 } as const;

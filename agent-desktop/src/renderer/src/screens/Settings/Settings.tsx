@@ -1100,7 +1100,8 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
               active.definition.id !== "hermes" &&
               active.definition.id !== "raven" &&
               active.definition.id !== "deepseek-harness" &&
-              active.definition.id !== "cubecloud-agent"
+              active.definition.id !== "cubecloud-agent" &&
+              active.definition.id !== "acp"
             ) {
               return (
                 <div className="settings-field-hint settings-field-hint--warning">

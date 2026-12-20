@@ -283,6 +283,7 @@ export default {
       summaryOptional: "{{runtime}} es opcional. Instálalo externamente cuando quieras memoria auto-evolutiva; la vía de puerta de enlace ya está cableada.",
     },
     "cubecloud-agent": { summaryInstalled: "{{runtime}} está conectado a un servidor de sesiones y puede atender turnos.", summaryMissing: "{{runtime}} es opcional. Inicia un servidor cubecloud-agent (puerto 6767) para usarlo como carril de ejecución." },
+    acp: { summaryInstalled: "{{runtime}} está listo: hay un agente ACP configurado y emparejado.", summaryMissing: "{{runtime}} es opcional. Añade un agente en acp.agents de config.yaml para emparejarlo." },
   },
   carefulAlternatives: {
       "rm-recursive": "Usa `rm -i` (interactivo) o mueve el directorio a la papelera.",

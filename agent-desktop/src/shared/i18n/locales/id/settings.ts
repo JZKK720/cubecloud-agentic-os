@@ -280,6 +280,7 @@ export default {
       summaryOptional: "{{runtime}} bersifat opsional. Pasang secara eksternal saat Anda ingin memori yang berevolusi sendiri; jalur gateway sudah terpasang.",
     },
     "cubecloud-agent": { summaryInstalled: "{{runtime}} terhubung ke server sesi ruang kerja dan dapat melayani giliran.", summaryMissing: "{{runtime}} bersifat opsional. Jalankan server cubecloud-agent (port 6767) untuk memakainya sebagai jalur runtime." },
+    acp: { summaryInstalled: "{{runtime}} siap: agen ACP telah dikonfigurasi dan dipasangkan.", summaryMissing: "{{runtime}} bersifat opsional. Tambahkan agen di acp.agents pada config.yaml untuk memasangkannya." },
   },
   carefulAlternatives: {
       "rm-recursive": "Gunakan `rm -i` (interaktif) atau pindahkan direktori ke tempat sampah.",

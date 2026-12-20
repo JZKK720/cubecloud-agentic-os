@@ -64,4 +64,13 @@ system prompt.
 Modal ini sebaiknya menjadi salah satu antarmuka yang bisa disembunyikan dan
 diingat per profil.
 `,
+
+  kanban: {
+    title: "Papan Kanban",
+    placeholder: "Judul tugas baru",
+    add: "Tambah tugas",
+    empty: "Belum ada tugas di kolom ini.",
+    complete: "Selesaikan",
+    block: "Blokir",
+  },
 } as const;
