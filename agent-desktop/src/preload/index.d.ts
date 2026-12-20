@@ -1090,6 +1090,14 @@ interface HermesAPI {
   approvalHasPending: () => Promise<boolean>;
 
   listRuntimeProviders: () => Promise<RuntimeProviderSnapshot[]>;
+  listAcpAgents: (profile?: string) => Promise<{
+    desktop: Array<{ name: string; command: string }>;
+    cubecloud: Array<{ name: string; command: string }>;
+  }>;
+  saveAcpAgents: (
+    agents: Array<{ name: string; command: string }>,
+    profile?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   runRuntimeProviderAction: (
     providerId: RuntimeProviderId,
     actionId: RuntimeProviderActionId,

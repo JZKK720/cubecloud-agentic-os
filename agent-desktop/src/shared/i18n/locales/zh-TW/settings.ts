@@ -325,4 +325,14 @@ export default {
       sshSecretHint: "SSH 方式下可選，除非遠端 Raven 閘道要求通道請求攜帶權杖。",
     },
   },
+
+  acpPairing: {
+    title: "ACP 配對",
+    hint: "桌面透過 Agent Client Protocol 驅動的代理。新增代理指令（例如 raven acp），然後選擇 ACP 代理執行環境通道。",
+    namePlaceholder: "代理名稱",
+    commandPlaceholder: "指令（例如 raven acp）",
+    add: "新增代理",
+    remove: "移除",
+    cubecloudReadOnly: "同時來自 cubecloud-agent 的配對（唯讀——工作區擁有其設定）：",
+  },
 } as const;

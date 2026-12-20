@@ -333,4 +333,14 @@ export default {
       sshSecretHint: "Optional for SSH unless the remote Raven gateway expects a token for tunneled requests.",
     },
   },
+
+  acpPairing: {
+    title: "ACP pairing",
+    hint: "Agents the desktop drives over the Agent Client Protocol. Add an agent command (for example raven acp) and select the ACP agent runtime lane.",
+    namePlaceholder: "Agent name",
+    commandPlaceholder: "Command (e.g. raven acp)",
+    add: "Add agent",
+    remove: "Remove",
+    cubecloudReadOnly: "Also paired from cubecloud-agent (read-only — the workspace owns its config):",
+  },
 } as const;

@@ -171,6 +171,7 @@ learnings-find-stale
 learnings-read
 learnings-search
 learnings-stats
+list-acp-agents
 list-all-outputs
 list-bundled-skills
 list-cached-sessions
@@ -238,6 +239,7 @@ run-hermes-dump
 run-hermes-import
 run-hermes-update
 run-runtime-provider-action
+save-acp-agents
 save-media-file
 scan-local-servers
 schemas-get-active

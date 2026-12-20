@@ -15003,3 +15003,38 @@ select:focus-visible {
 .plans-step-status--running { color: var(--accent, #4a9eff); border-color: var(--accent, #4a9eff); }
 .plans-step-status--done { color: var(--success, #3fb950); border-color: var(--success, #3fb950); }
 .plans-step-status--blocked, .plans-step-status--failed { color: var(--danger, #f85149); border-color: var(--danger, #f85149); }
+
+
+/* ACP pairing editor */
+.settings-acp-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-acp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, #2a2a2a);
+  border-radius: 6px;
+}
+.settings-acp-name { font-size: 13px; font-weight: 600; }
+.settings-acp-command {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-muted, #888);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-acp-add {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.settings-acp-add .input { flex: 1; }
+.settings-acp-readonly { margin-top: 10px; opacity: 0.85; }

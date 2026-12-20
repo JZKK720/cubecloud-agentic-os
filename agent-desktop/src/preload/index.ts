@@ -611,6 +611,14 @@ const hermesAPI = {
   listRuntimeProviders: (): Promise<RuntimeProviderSnapshot[]> =>
     ipcRenderer.invoke("list-runtime-providers"),
 
+  // ACP pairing (desktop-owned list; cubecloud-agent list is read-only).
+  listAcpAgents: (profile?: string) =>
+    ipcRenderer.invoke("list-acp-agents", profile),
+  saveAcpAgents: (
+    agents: Array<{ name: string; command: string }>,
+    profile?: string,
+) => ipcRenderer.invoke("save-acp-agents", agents, profile),
+
   runRuntimeProviderAction: (
     providerId: RuntimeProviderId,
     actionId: RuntimeProviderActionId,

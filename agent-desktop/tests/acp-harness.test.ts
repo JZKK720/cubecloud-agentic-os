@@ -323,6 +323,36 @@ describe("acp client + harness (first-class pairing)", () => {
     ]);
   });
 
+  it("writeAcpAgents writes the desktop acp.agents block and readAcpAgents reads it back", async () => {
+    const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("fs");
+    const { tmpdir } = await import("os");
+    const { join } = await import("path");
+    const mod = await import("../src/main/harnesses/acp-harness");
+    const dir = mkdtempSync(join(tmpdir(), "acp-write-"));
+    const file = join(dir, "config.yaml");
+    writeFileSync(file, "model: x\n", "utf-8");
+    // acpConfigPath() uses HERMES_HOME; point it at the temp dir for this test.
+    const prevHome = process.env.HERMES_HOME;
+    process.env.HERMES_HOME = dir;
+    try {
+      // Re-import so HERMES_HOME is re-read (homer caches it at module load).
+      vi.resetModules();
+      const fresh = await import("../src/main/harnesses/acp-harness");
+      const ok = fresh.writeAcpAgents([{ name: "Raven", command: "raven acp" }], undefined);
+      expect(ok.ok).toBe(true);
+      const content = readFileSync(file, "utf-8");
+      expect(content).toContain("acp:");
+      expect(content).toContain("name: Raven");
+      expect(content).toContain("raven acp");
+      // readCubecloudAcpAgents never writes; it just reads the cubecloud file.
+      expect(Array.isArray(fresh.readCubecloudAcpAgents())).toBe(true);
+    } finally {
+      if (prevHome === undefined) delete process.env.HERMES_HOME;
+      else process.env.HERMES_HOME = prevHome;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("registry exposes the acp lane", async () => {
     const { createHarnessRegistry } = await import(
       "../src/main/harnesses/registry"

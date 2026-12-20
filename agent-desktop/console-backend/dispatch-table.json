@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-20T13:00:23.660Z",
+  "generatedAt": "2026-12-20T13:29:40.056Z",
   "totals": {
-    "handlers": 339,
-    "delegate": 230,
+    "handlers": 341,
+    "delegate": 231,
     "desktopOnly": 11,
-    "manual": 98
+    "manual": 99
   },
   "entries": [
     {
@@ -408,6 +408,21 @@
       "kind": "delegate",
       "fn": "listRuntimeProviders",
       "module": "./runtime-registry",
+      "sshDegrade": false
+    },
+    {
+      "channel": "list-acp-agents",
+      "kind": "manual",
+      "calledFns": [
+        "readAcpAgents",
+        "readCubecloudAcpAgents"
+      ]
+    },
+    {
+      "channel": "save-acp-agents",
+      "kind": "delegate",
+      "fn": "writeAcpAgents",
+      "module": "./harnesses/acp-harness",
       "sshDegrade": false
     },
     {

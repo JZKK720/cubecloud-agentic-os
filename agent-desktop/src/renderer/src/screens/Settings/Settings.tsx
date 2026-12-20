@@ -39,6 +39,7 @@ import {
 } from "../../utils/analytics";
 import { SchemasSection } from "./SchemasSection";
 import { CarefulTester } from "./CarefulTester";
+import AcpPairingSection from "./AcpPairingSection";
 
 type RuntimeProviderSnapshot = Awaited<
   ReturnType<typeof window.hermesAPI.listRuntimeProviders>
@@ -1028,6 +1029,8 @@ function Settings({ profile }: { profile?: string }): React.JSX.Element {
           </div>
         </div>
       </div>
+
+      <AcpPairingSection profile={profile} />
 
       <SchemasSection profile={profile} />
 

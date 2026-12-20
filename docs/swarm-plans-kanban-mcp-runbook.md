@@ -90,6 +90,13 @@ acp:
 - **One pairing list, two readers:** the desktop reads `acp.agents` from its
   own `<HERMES_HOME>/config.yaml` **and** from `~/.cubecloud/config.yaml`
   (deduped by name), so pairing an agent once reaches both lanes.
+- **Ownership (why the editor only writes the desktop list):** the
+  coordination matrix §3.1 single-writer rule — enforced by a CI guard in
+  `tests/cubecloud-agent-config.test.ts` — says the console **never modifies**
+  the workspace's `config.yaml`. So Settings → **ACP pairing** edits the
+  desktop-owned list (`writeAcpAgents`, desktop config only) and shows the
+  cubecloud-agent list **read-only**. To add an agent on the workspace side,
+  use its own CLI (`cubecloud-agent setup`) — the desktop never writes it.
 - Verified live against `raven acp`: a real turn returns `session/update` +
   `stopReason`.
 

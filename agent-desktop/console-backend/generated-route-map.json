@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-20T13:00:23.729Z",
+  "generatedAt": "2026-12-20T13:29:40.155Z",
   "totals": {
-    "methods": 354,
-    "withChannel": 353,
+    "methods": 356,
+    "withChannel": 355,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -285,6 +285,16 @@
     {
       "name": "listRuntimeProviders",
       "channel": "list-runtime-providers",
+      "kind": "invoke"
+    },
+    {
+      "name": "listAcpAgents",
+      "channel": "list-acp-agents",
+      "kind": "invoke"
+    },
+    {
+      "name": "saveAcpAgents",
+      "channel": "save-acp-agents",
       "kind": "invoke"
     },
     {

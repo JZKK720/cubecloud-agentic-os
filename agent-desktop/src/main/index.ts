@@ -245,6 +245,11 @@ import {
   type HeadroomLearnProposal,
 } from "./headroom-learn";
 import { listRuntimeProviders } from "./runtime-registry";
+import {
+  readAcpAgents,
+  readCubecloudAcpAgents,
+  writeAcpAgents,
+} from "./harnesses/acp-harness";
 import { probeGbrain, type GbrainProbeResult } from "./gbrain-probe";
 import { transcribeAudio, type VoiceTranscriptionResult } from "./voice-stt";
 import { synthesizeSpeech, type VoiceTtsResult } from "./voice-tts";
@@ -1494,6 +1499,18 @@ function setupIPC(): void {
   ipcMain.handle("approval-has-pending", () => approvalIpc.hasPending());
 
   ipcMain.handle("list-runtime-providers", () => listRuntimeProviders());
+
+  // ACP pairing: the desktop-owned list is editable; the cubecloud-agent list
+  // is shown read-only (the workspace owns its config.yaml — coordination §3.1).
+  ipcMain.handle("list-acp-agents", (_event, profile?: string) => ({
+    desktop: readAcpAgents(profile),
+    cubecloud: readCubecloudAcpAgents(),
+  }));
+  ipcMain.handle(
+    "save-acp-agents",
+    (_event, agents: Array<{ name: string; command: string }>, profile?: string) =>
+      writeAcpAgents(agents ?? [], profile),
+  );
 
   ipcMain.handle(
     "run-runtime-provider-action",

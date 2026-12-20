@@ -334,4 +334,14 @@ export default {
       sshSecretHint: "Opcional para SSH salvo que la puerta de enlace remota de Raven exija un token en las solicitudes tunelizadas.",
     },
   },
+
+  acpPairing: {
+    title: "Emparejamiento ACP",
+    hint: "Agentes que el escritorio controla mediante el Agent Client Protocol. Añade un comando de agente (por ejemplo raven acp) y selecciona el carril de ejecución ACP.",
+    namePlaceholder: "Nombre del agente",
+    commandPlaceholder: "Comando (p. ej. raven acp)",
+    add: "Añadir agente",
+    remove: "Quitar",
+    cubecloudReadOnly: "También emparejados desde cubecloud-agent (solo lectura — el espacio de trabajo es dueño de su configuración):",
+  },
 } as const;

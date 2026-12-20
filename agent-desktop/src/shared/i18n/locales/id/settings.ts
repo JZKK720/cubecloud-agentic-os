@@ -331,4 +331,14 @@ export default {
       sshSecretHint: "Opsional untuk SSH kecuali gateway Raven jarak jauh meminta token pada permintaan melalui tunnel.",
     },
   },
+
+  acpPairing: {
+    title: "Pemasangan ACP",
+    hint: "Agen yang dikendalikan desktop melalui Agent Client Protocol. Tambahkan perintah agen (mis. raven acp) lalu pilih jalur runtime agen ACP.",
+    namePlaceholder: "Nama agen",
+    commandPlaceholder: "Perintah (mis. raven acp)",
+    add: "Tambah agen",
+    remove: "Hapus",
+    cubecloudReadOnly: "Juga dipasangkan dari cubecloud-agent (hanya baca — ruang kerja memiliki konfigurasinya):",
+  },
 } as const;

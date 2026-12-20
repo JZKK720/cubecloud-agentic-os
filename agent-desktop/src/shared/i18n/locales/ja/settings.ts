@@ -330,4 +330,14 @@ export default {
       sshSecretHint: "トンネル経由のリクエストにトークンを要求する場合を除き、SSH では任意です。",
     },
   },
+
+  acpPairing: {
+    title: "ACP ペアリング",
+    hint: "デスクトップが Agent Client Protocol で駆動するエージェント。エージェントのコマンド（例: raven acp）を追加し、ACP agent 実行レーンを選択します。",
+    namePlaceholder: "エージェント名",
+    commandPlaceholder: "コマンド（例: raven acp）",
+    add: "エージェントを追加",
+    remove: "削除",
+    cubecloudReadOnly: "cubecloud-agent からもペアリングされています（読み取り専用 — ワークスペースが設定を所有）:",
+  },
 } as const;

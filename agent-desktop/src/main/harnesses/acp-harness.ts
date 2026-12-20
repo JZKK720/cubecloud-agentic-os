@@ -19,7 +19,7 @@
 // Cubecloud original work (2026). Distributed under the repo's dual license
 // per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { HERMES_HOME } from "../homer";
@@ -224,6 +224,64 @@ export function readAcpAgents(profile?: string): AcpAgentEntry[] {
     read(acpConfigPath(profile)),
     read(cubecloudAcpConfigPath()),
   );
+}
+
+/** Read ONLY the cubecloud-agent pairing list (read-only; the workspace owns it). */
+export function readCubecloudAcpAgents(): AcpAgentEntry[] {
+  try {
+    const file = cubecloudAcpConfigPath();
+    if (!existsSync(file)) return [];
+    return parseAcpAgents(readFileSync(file, "utf-8"));
+  } catch {
+    return [];
+  }
+}
+
+/** Quote a YAML scalar when it needs it. */
+function yamlScalar(value: string): string {
+  if (/^[A-Za-z0-9_.\-]+$/.test(value)) return value;
+  return JSON.stringify(value);
+}
+
+/** Render the `acp:` block from a list of agents. */
+function renderAcpBlock(agents: AcpAgentEntry[]): string {
+  if (agents.length === 0) return "acp:\n  agents: []\n";
+  const lines = ["acp:", "  agents:"];
+  for (const a of agents) {
+    lines.push(`    - name: ${yamlScalar(a.name)}`);
+    lines.push(`      command: ${yamlScalar(a.command)}`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+/**
+ * Replace (or append) the `acp:` block in the DESKTOP-OWNED config only.
+ *
+ * The workspace's `~/.cubecloud/config.yaml` is never written — the
+ * coordination matrix §3.1 single-writer rule, enforced by CI, forbids it.
+ */
+export function writeAcpAgents(
+  agents: AcpAgentEntry[],
+  profile?: string,
+): { ok: boolean; error?: string } {
+  for (const a of agents) {
+    if (!a.name?.trim()) return { ok: false, error: "agent name is required" };
+    if (!a.command?.trim()) return { ok: false, error: "agent command is required" };
+  }
+  try {
+    const file = acpConfigPath(profile);
+    if (!existsSync(file)) return { ok: false, error: "config.yaml not found" };
+    const content = readFileSync(file, "utf-8");
+    const blockRe = /^acp:\s*\n(?:[ \t]+.*\n)*/m;
+    const rendered = renderAcpBlock(agents);
+    const next = blockRe.test(content)
+      ? content.replace(blockRe, rendered)
+      : content + (content.endsWith("\n") ? "" : "\n") + "\n" + rendered;
+    writeFileSync(file, next, "utf-8");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** Pick the configured ACP agent: `runtime.acp_agent` by name, else the first. */
