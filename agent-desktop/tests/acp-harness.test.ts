@@ -8,6 +8,12 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { spawnSyncSpy } = vi.hoisted(() => ({ spawnSyncSpy: vi.fn() }));
+vi.mock("child_process", () => ({
+  spawnSync: spawnSyncSpy,
+  default: { spawnSync: spawnSyncSpy },
+}));
 import type { HarnessTurnDelta } from "@cubecloud/platform-core";
 
 vi.mock("../src/main/config", () => ({
@@ -351,6 +357,48 @@ describe("acp client + harness (first-class pairing)", () => {
       else process.env.HERMES_HOME = prevHome;
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("bridges to cubecloud-agent own CLI (list/parse), never its config file", async () => {
+    spawnSyncSpy.mockReset();
+    spawnSyncSpy.mockImplementation((cmd: string) => {
+      if (cmd === "where.exe" || cmd === "which") {
+        return { status: 0, stdout: "C:\\tools\\cubecloud-agent.exe\n", stderr: "" } as any;
+      }
+      return {
+        status: 0,
+        stdout: JSON.stringify([{ name: "Raven", command: "raven acp", slug: "raven" }]),
+        stderr: "",
+      } as any;
+    });
+    vi.resetModules();
+    const { readCubecloudAcpAgentsViaCli } = await import(
+      "../src/main/harnesses/acp-harness"
+    );
+    const agents = readCubecloudAcpAgentsViaCli();
+    expect(agents).toEqual([{ name: "Raven", command: "raven acp" }]);
+    spawnSyncSpy.mockReset();
+  });
+
+  it("mutates the cubecloud list through its CLI add/remove verbs", async () => {
+    spawnSyncSpy.mockReset();
+    const calls: string[][] = [];
+    spawnSyncSpy.mockImplementation((cmd: string, args?: any) => {
+      if (cmd === "where.exe" || cmd === "which") {
+        return { status: 0, stdout: "C:\\tools\\cubecloud-agent.exe\n", stderr: "" } as any;
+      }
+      calls.push(Array.isArray(args) ? args.map(String) : []);
+      return { status: 0, stdout: "", stderr: "" } as any;
+    });
+    vi.resetModules();
+    const { mutateCubecloudAcpAgentsViaCli } = await import(
+      "../src/main/harnesses/acp-harness"
+    );
+    expect(mutateCubecloudAcpAgentsViaCli("add", { name: "Goose", command: "goose acp" })).toEqual({ ok: true });
+    expect(mutateCubecloudAcpAgentsViaCli("remove", { name: "Raven" })).toEqual({ ok: true });
+    expect(calls[0]).toEqual(["acp-agent", "add", "--name", "Goose", "--command", "goose acp"]);
+    expect(calls[1]).toEqual(["acp-agent", "remove", "Raven"]);
+    spawnSyncSpy.mockReset();
   });
 
   it("registry exposes the acp lane", async () => {

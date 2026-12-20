@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-20T13:29:40.155Z",
+  "generatedAt": "2026-12-20T14:11:38.079Z",
   "totals": {
-    "methods": 356,
-    "withChannel": 355,
+    "methods": 357,
+    "withChannel": 356,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -295,6 +295,11 @@
     {
       "name": "saveAcpAgents",
       "channel": "save-acp-agents",
+      "kind": "invoke"
+    },
+    {
+      "name": "mutateCubecloudAcpAgent",
+      "channel": "mutate-cubecloud-acp-agent",
       "kind": "invoke"
     },
     {

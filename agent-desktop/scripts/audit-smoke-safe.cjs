@@ -163,7 +163,7 @@ const excluded = [
   "retro-summarize", "retro-commit", "retro-export",
   "handoff-save", "handoff-build-and-save",
   "learnings-append", "learnings-clear", "learnings-export",
-  "plans-delete", "plans-dispatch", "plans-save", "save-acp-agents",
+  "plans-delete", "plans-dispatch", "plans-save", "save-acp-agents", "mutate-cubecloud-acp-agent",
   "select-folder", "open-data-folder", "open-external",
   "open-file-in-editor", "copy-to-clipboard",
   "adopt-hermes-home", "validate-hermes-home", "inspect-install-target",

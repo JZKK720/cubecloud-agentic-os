@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-20T13:29:40.056Z",
+  "generatedAt": "2026-12-20T14:11:37.991Z",
   "totals": {
-    "handlers": 341,
-    "delegate": 231,
+    "handlers": 342,
+    "delegate": 232,
     "desktopOnly": 11,
     "manual": 99
   },
@@ -415,6 +415,7 @@
       "kind": "manual",
       "calledFns": [
         "readAcpAgents",
+        "readCubecloudAcpAgentsViaCli",
         "readCubecloudAcpAgents"
       ]
     },
@@ -422,6 +423,13 @@
       "channel": "save-acp-agents",
       "kind": "delegate",
       "fn": "writeAcpAgents",
+      "module": "./harnesses/acp-harness",
+      "sshDegrade": false
+    },
+    {
+      "channel": "mutate-cubecloud-acp-agent",
+      "kind": "delegate",
+      "fn": "mutateCubecloudAcpAgentsViaCli",
       "module": "./harnesses/acp-harness",
       "sshDegrade": false
     },

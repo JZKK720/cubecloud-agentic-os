@@ -20,6 +20,7 @@
 // per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import { existsSync, readFileSync, writeFileSync } from "fs";
+import { spawnSync } from "child_process";
 import { homedir } from "os";
 import { join } from "path";
 import { HERMES_HOME } from "../homer";
@@ -224,6 +225,73 @@ export function readAcpAgents(profile?: string): AcpAgentEntry[] {
     read(acpConfigPath(profile)),
     read(cubecloudAcpConfigPath()),
   );
+}
+
+/** Resolve one of cubecloud-agent's CLI entry points on PATH. */
+function resolveCubecloudCli(): string | null {
+  const candidates = ["cubecloud-agent", "omnigent", "omni"];
+  const lookup = process.platform === "win32" ? "where.exe" : "which";
+  for (const name of candidates) {
+    const res = spawnSync(lookup, [name], {
+      encoding: "utf8",
+      timeout: 5000,
+      windowsHide: true,
+    });
+    if (res.status !== 0 || !res.stdout) continue;
+    const first = String(res.stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0];
+    if (first) return first;
+  }
+  return null;
+}
+
+/**
+ * Ask cubecloud-agent's OWN CLI for its ACP agent list.
+ *
+ * The desktop never writes the workspace's config (coordination §3.1); it
+ * shells out to the product's own verb instead, so cubecloud-agent stays the
+ * single writer. Returns null when the CLI is not on PATH.
+ */
+export function runCubecloudAcpCli(args: string[]): { ok: boolean; stdout: string; error?: string } {
+  const cli = resolveCubecloudCli();
+  if (!cli) return { ok: false, stdout: "", error: "cubecloud-agent CLI not found on PATH" };
+  const res = spawnSync(cli, ["acp-agent", ...args], {
+    encoding: "utf8",
+    timeout: 15_000,
+    windowsHide: true,
+  });
+  if (res.error) return { ok: false, stdout: "", error: res.error.message };
+  if (res.status !== 0) {
+    return { ok: false, stdout: res.stdout ?? "", error: (res.stderr || `exit ${res.status}`).trim() };
+  }
+  return { ok: true, stdout: res.stdout ?? "" };
+}
+
+/** Read the cubecloud-agent ACP list via its own CLI (JSON). */
+export function readCubecloudAcpAgentsViaCli(): AcpAgentEntry[] | null {
+  const res = runCubecloudAcpCli(["list"]);
+  if (!res.ok) return null;
+  try {
+    const parsed = JSON.parse(res.stdout) as Array<{ name?: string; command?: string }>;
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .filter((a) => a && typeof a.name === "string" && typeof a.command === "string")
+      .map((a) => ({ name: a.name as string, command: a.command as string }));
+  } catch {
+    return null;
+  }
+}
+
+/** Add/remove on the cubecloud-agent side through its own CLI. */
+export function mutateCubecloudAcpAgentsViaCli(
+  action: "add" | "remove",
+  agent: { name: string; command?: string },
+): { ok: boolean; error?: string } {
+  const args =
+    action === "add"
+      ? ["add", "--name", agent.name, "--command", agent.command ?? ""]
+      : ["remove", agent.name];
+  const res = runCubecloudAcpCli(args);
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
 }
 
 /** Read ONLY the cubecloud-agent pairing list (read-only; the workspace owns it). */

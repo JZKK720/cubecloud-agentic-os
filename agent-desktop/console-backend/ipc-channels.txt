@@ -189,6 +189,7 @@ list-task-orchestrators
 list-thread-outputs
 list-vault-files
 media-file-exists
+mutate-cubecloud-acp-agent
 oauth-login
 oauth-login-cancel
 officecli-run

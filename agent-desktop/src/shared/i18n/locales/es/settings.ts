@@ -342,6 +342,6 @@ export default {
     commandPlaceholder: "Comando (p. ej. raven acp)",
     add: "Añadir agente",
     remove: "Quitar",
-    cubecloudReadOnly: "También emparejados desde cubecloud-agent (solo lectura — el espacio de trabajo es dueño de su configuración):",
+    cubecloudHint: "También emparejados en cubecloud-agent — se editan mediante su propia CLI (cubecloud-agent acp-agent), nunca escribiendo su configuración:",
   },
 } as const;

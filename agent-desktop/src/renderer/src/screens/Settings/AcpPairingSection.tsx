@@ -27,6 +27,8 @@ export default function AcpPairingSection({
   const [cubecloud, setCubecloud] = useState<AcpAgent[]>([]);
   const [newName, setNewName] = useState("");
   const [newCommand, setNewCommand] = useState("");
+  const [ccName, setCcName] = useState("");
+  const [ccCommand, setCcCommand] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -74,6 +76,32 @@ export default function AcpPairingSection({
       }
     },
     [load, profile],
+  );
+
+  const mutateCubecloud = useCallback(
+    async (
+      action: "add" | "remove",
+      agent: { name: string; command?: string },
+    ): Promise<void> => {
+      setBusy(true);
+      setError(null);
+      try {
+        const api = window.hermesAPI as unknown as {
+          mutateCubecloudAcpAgent?: (
+            action: "add" | "remove",
+            agent: { name: string; command?: string },
+          ) => Promise<{ ok: boolean; error?: string }>;
+        };
+        const res = await api.mutateCubecloudAcpAgent?.(action, agent);
+        if (res && !res.ok) setError(res.error ?? "cubecloud-agent rejected the change");
+        await load();
+      } catch (err) {
+        setError((err as Error).message ?? "cubecloud-agent change failed");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
   );
 
   async function handleAdd(): Promise<void> {
@@ -138,21 +166,56 @@ export default function AcpPairingSection({
         </button>
       </div>
 
-      {cubecloud.length > 0 && (
-        <div className="settings-acp-readonly">
-          <div className="settings-field-hint">
-            {t("settings.acpPairing.cubecloudReadOnly")}
-          </div>
-          <ul className="settings-acp-list">
-            {cubecloud.map((a) => (
-              <li key={`cc:${a.name}`} className="settings-acp-row">
-                <span className="settings-acp-name">{a.name}</span>
-                <code className="settings-acp-command">{a.command}</code>
-              </li>
-            ))}
-          </ul>
+      <div className="settings-acp-readonly">
+        <div className="settings-field-hint">
+          {t("settings.acpPairing.cubecloudHint")}
         </div>
-      )}
+        <ul className="settings-acp-list">
+          {cubecloud.map((a) => (
+            <li key={`cc:${a.name}`} className="settings-acp-row">
+              <span className="settings-acp-name">{a.name}</span>
+              <code className="settings-acp-command">{a.command}</code>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy}
+                onClick={() => void mutateCubecloud("remove", { name: a.name })}
+              >
+                {t("settings.acpPairing.remove")}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="settings-acp-add">
+          <input
+            className="input"
+            placeholder={t("settings.acpPairing.namePlaceholder")}
+            value={ccName}
+            onChange={(e) => setCcName(e.target.value)}
+          />
+          <input
+            className="input"
+            placeholder={t("settings.acpPairing.commandPlaceholder")}
+            value={ccCommand}
+            onChange={(e) => setCcCommand(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={busy || !ccName.trim() || !ccCommand.trim()}
+            onClick={() => {
+              void mutateCubecloud("add", {
+                name: ccName.trim(),
+                command: ccCommand.trim(),
+              });
+              setCcName("");
+              setCcCommand("");
+            }}
+          >
+            {t("settings.acpPairing.add")}
+          </button>
+        </div>
+      </div>
 
       {error && (
         <div className="settings-field-hint settings-field-hint--warning">

@@ -338,6 +338,6 @@ export default {
     commandPlaceholder: "コマンド（例: raven acp）",
     add: "エージェントを追加",
     remove: "削除",
-    cubecloudReadOnly: "cubecloud-agent からもペアリングされています（読み取り専用 — ワークスペースが設定を所有）:",
+    cubecloudHint: "cubecloud-agent でもペアリング — 設定を書き換えるのではなく、専用 CLI（cubecloud-agent acp-agent）で編集します:",
   },
 } as const;

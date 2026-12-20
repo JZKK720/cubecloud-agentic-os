@@ -18,6 +18,7 @@ function installApi(overrides: Record<string, unknown> = {}) {
       cubecloud: [{ name: "Hermes", command: "hermes acp --accept-hooks" }],
     }),
     saveAcpAgents: vi.fn().mockResolvedValue({ ok: true }),
+    mutateCubecloudAcpAgent: vi.fn().mockResolvedValue({ ok: true }),
     ...overrides,
   };
   Object.defineProperty(window, "hermesAPI", {
@@ -40,18 +41,37 @@ describe("AcpPairingSection", () => {
     expect(screen.getByTestId("acp-pairing-section")).toBeInTheDocument();
   });
 
+  it("adds a cubecloud agent through its own CLI bridge (mutateCubecloudAcpAgent)", async () => {
+    const api = installApi();
+    render(<AcpPairingSection profile="default" />);
+    await waitFor(() => expect(api.listAcpAgents).toHaveBeenCalled());
+    // The cubecloud block renders its own inputs; the second pair of placeholders.
+    const names = screen.getAllByPlaceholderText("settings.acpPairing.namePlaceholder");
+    const commands = screen.getAllByPlaceholderText("settings.acpPairing.commandPlaceholder");
+    fireEvent.change(names[1], { target: { value: "Goose" } });
+    fireEvent.change(commands[1], { target: { value: "goose acp" } });
+    const adds = screen.getAllByText("settings.acpPairing.add");
+    fireEvent.click(adds[1]);
+    await waitFor(() =>
+      expect(api.mutateCubecloudAcpAgent).toHaveBeenCalledWith("add", {
+        name: "Goose",
+        command: "goose acp",
+      }),
+    );
+  });
+
   it("adds an agent via saveAcpAgents", async () => {
     const api = installApi();
     render(<AcpPairingSection profile="default" />);
     await waitFor(() => expect(api.listAcpAgents).toHaveBeenCalled());
 
-    fireEvent.change(screen.getByPlaceholderText("settings.acpPairing.namePlaceholder"), {
+    fireEvent.change(screen.getAllByPlaceholderText("settings.acpPairing.namePlaceholder")[0], {
       target: { value: "Codex" },
     });
-    fireEvent.change(screen.getByPlaceholderText("settings.acpPairing.commandPlaceholder"), {
+    fireEvent.change(screen.getAllByPlaceholderText("settings.acpPairing.commandPlaceholder")[0], {
       target: { value: "codex acp" },
     });
-    fireEvent.click(screen.getByText("settings.acpPairing.add"));
+    fireEvent.click(screen.getAllByText("settings.acpPairing.add")[0]);
 
     await waitFor(() =>
       expect(api.saveAcpAgents).toHaveBeenCalledWith(

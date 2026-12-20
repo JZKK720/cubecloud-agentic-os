@@ -1098,6 +1098,11 @@ interface HermesAPI {
     agents: Array<{ name: string; command: string }>,
     profile?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
+  mutateCubecloudAcpAgent: (
+    action: "add" | "remove",
+    agent: { name: string; command?: string },
+  ) => Promise<{ ok: boolean; error?: string }>;
+
   runRuntimeProviderAction: (
     providerId: RuntimeProviderId,
     actionId: RuntimeProviderActionId,

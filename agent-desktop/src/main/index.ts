@@ -249,6 +249,8 @@ import {
   readAcpAgents,
   readCubecloudAcpAgents,
   writeAcpAgents,
+  readCubecloudAcpAgentsViaCli,
+  mutateCubecloudAcpAgentsViaCli,
 } from "./harnesses/acp-harness";
 import { probeGbrain, type GbrainProbeResult } from "./gbrain-probe";
 import { transcribeAudio, type VoiceTranscriptionResult } from "./voice-stt";
@@ -1504,12 +1506,24 @@ function setupIPC(): void {
   // is shown read-only (the workspace owns its config.yaml — coordination §3.1).
   ipcMain.handle("list-acp-agents", (_event, profile?: string) => ({
     desktop: readAcpAgents(profile),
-    cubecloud: readCubecloudAcpAgents(),
+    // Prefer cubecloud-agent's own CLI list (it is the single writer); fall
+    // back to reading its file when the CLI is not on PATH.
+    cubecloud: readCubecloudAcpAgentsViaCli() ?? readCubecloudAcpAgents(),
   }));
   ipcMain.handle(
     "save-acp-agents",
     (_event, agents: Array<{ name: string; command: string }>, profile?: string) =>
       writeAcpAgents(agents ?? [], profile),
+  );
+
+  // cubecloud-agent side: through its OWN CLI verb, never by writing its config.
+  ipcMain.handle(
+    "mutate-cubecloud-acp-agent",
+    (
+      _event,
+      action: "add" | "remove",
+      agent: { name: string; command?: string },
+    ) => mutateCubecloudAcpAgentsViaCli(action, agent),
   );
 
   ipcMain.handle(

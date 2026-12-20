@@ -333,6 +333,6 @@ export default {
     commandPlaceholder: "指令（例如 raven acp）",
     add: "新增代理",
     remove: "移除",
-    cubecloudReadOnly: "同時來自 cubecloud-agent 的配對（唯讀——工作區擁有其設定）：",
+    cubecloudHint: "同時也在 cubecloud-agent 中配對——透過其自身 CLI（cubecloud-agent acp-agent）編輯，絕不直接寫入其設定：",
   },
 } as const;

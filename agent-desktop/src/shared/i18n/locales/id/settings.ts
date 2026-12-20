@@ -339,6 +339,6 @@ export default {
     commandPlaceholder: "Perintah (mis. raven acp)",
     add: "Tambah agen",
     remove: "Hapus",
-    cubecloudReadOnly: "Juga dipasangkan dari cubecloud-agent (hanya baca — ruang kerja memiliki konfigurasinya):",
+    cubecloudHint: "Juga dipasangkan di cubecloud-agent — diubah melalui CLI-nya sendiri (cubecloud-agent acp-agent), bukan dengan menulis konfigurasinya:",
   },
 } as const;

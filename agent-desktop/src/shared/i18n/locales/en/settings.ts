@@ -341,6 +341,6 @@ export default {
     commandPlaceholder: "Command (e.g. raven acp)",
     add: "Add agent",
     remove: "Remove",
-    cubecloudReadOnly: "Also paired from cubecloud-agent (read-only — the workspace owns its config):",
+    cubecloudHint: "Also paired in cubecloud-agent — edited through its own CLI (cubecloud-agent acp-agent), never by writing its config:",
   },
 } as const;

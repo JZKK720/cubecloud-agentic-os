@@ -618,6 +618,10 @@ const hermesAPI = {
     agents: Array<{ name: string; command: string }>,
     profile?: string,
 ) => ipcRenderer.invoke("save-acp-agents", agents, profile),
+  mutateCubecloudAcpAgent: (
+    action: "add" | "remove",
+    agent: { name: string; command?: string },
+  ) => ipcRenderer.invoke("mutate-cubecloud-acp-agent", action, agent),
 
   runRuntimeProviderAction: (
     providerId: RuntimeProviderId,
