@@ -194,6 +194,9 @@ describe("plans (Step 7: orchestrator surface)", () => {
     // The plan was updated in place with a dispatchedAt.
     const back = getPlan(plan.id);
     expect(back.dispatchedAt).not.toBeNull();
+    // Each step's Kanban task id is remembered on the plan so the board can
+    // show live status later.
+    expect(back.taskIds).toEqual({ s1: "task-1", s2: "task-2", s3: "task-3", s4: "task-4" });
   });
 
   it("dispatchPlan continues after a per-step failure and records the error", async () => {

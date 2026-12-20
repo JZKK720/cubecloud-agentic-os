@@ -2738,37 +2738,6 @@ const hermesAPI = {
     version: string | null;
   }> => ipcRenderer.invoke("discover-last30days"),
 
-  // Moo Tasks sidecar (agent-native kanban board)
-  mooTasksSidecarStatus: (): Promise<{
-    state: string;
-    running: boolean;
-    pid: number | null;
-    port: number | null;
-    baseUrl: string;
-    mcpUrl: string;
-    lastError: string | null;
-    crashCount: number;
-    startedAt: number | null;
-    uptimeMs: number | null;
-    reason: string | null;
-  }> => ipcRenderer.invoke("moo-tasks-sidecar-status"),
-  mooTasksSidecarStart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => ipcRenderer.invoke("moo-tasks-sidecar-start", options),
-  mooTasksSidecarStop: () => ipcRenderer.invoke("moo-tasks-sidecar-stop"),
-  mooTasksSidecarRestart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => ipcRenderer.invoke("moo-tasks-sidecar-restart", options),
-  mooTasksSidecarLogTail: (): Promise<{
-    lines: string[];
-    totalBytes: number;
-  }> => ipcRenderer.invoke("moo-tasks-sidecar-log-tail"),
-  mooTasksSidecarClearLogs: () =>
-    ipcRenderer.invoke("moo-tasks-sidecar-clear-logs"),
 
   // MCP servers
   listMcpServers: (
@@ -2847,6 +2816,8 @@ const hermesAPI = {
     ipcRenderer.invoke("plans-delete", id, profile),
   plansDispatch: (id: string, profile?: string) =>
     ipcRenderer.invoke("plans-dispatch", id, profile),
+  plansTaskStatus: (id: string, profile?: string) =>
+    ipcRenderer.invoke("plans-task-status", id, profile),
 
   // Careful (Step 9 of the V2 rollout, ported from gstack's
   // /careful). Verdict is `safe | warn | block`; the renderer can

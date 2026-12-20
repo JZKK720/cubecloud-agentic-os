@@ -54,6 +54,13 @@ moo-tasks sidecar with no UI — so no board was reachable. It is now restored:
   `kanban-complete-task`, `kanban-block-task`, `kanban-unblock-task`,
   `kanban-archive-task`, `kanban-specify-task`, `kanban-reclaim-task`,
   `kanban-comment-task` (plus the existing create/dispatch).
+- **Plan → task sync:** `dispatchPlan` now remembers each step's Kanban task
+  id on the plan (`Plan.taskIds`), and the Plans screen reads live board
+  status through `plans-task-status` — so a dispatched step shows its real
+  Kanban state instead of the dispatch-time string.
+- **moo-tasks removed:** the orphaned sidecar (`moo-tasks-sidecar.ts`), its 6
+  IPC channels, preload methods and typings are deleted — the Kanban board on
+  the Plans screen is the one board.
 - **Verify:** create a task on the panel; `hermes kanban list --json` shows it.
 
 ## 4. First-class ACP pairing
@@ -76,6 +83,13 @@ acp:
 - Wire protocol: `initialize → session/new → session/prompt`, streaming
   `session/update` (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`,
   `tool_call_update`, `usage_update`), `session/cancel` on Stop.
+- **Session reuse:** the adapter keeps one ACP connection per session key —
+  the process and its `sessionId` survive across turns instead of a fresh
+  spawn per turn. `resetSession`/`close` dispose it, and it re-handshakes
+  lazily if the agent dies.
+- **One pairing list, two readers:** the desktop reads `acp.agents` from its
+  own `<HERMES_HOME>/config.yaml` **and** from `~/.cubecloud/config.yaml`
+  (deduped by name), so pairing an agent once reaches both lanes.
 - Verified live against `raven acp`: a real turn returns `session/update` +
   `stopReason`.
 

@@ -14987,3 +14987,19 @@ select:focus-visible {
   color: var(--text-muted, #888);
   cursor: pointer;
 }
+
+
+/* Plan step → live Kanban task status */
+.plans-step-status {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border, #2a2a2a);
+  color: var(--text-muted, #888);
+  text-transform: uppercase;
+}
+.plans-step-status--running { color: var(--accent, #4a9eff); border-color: var(--accent, #4a9eff); }
+.plans-step-status--done { color: var(--success, #3fb950); border-color: var(--success, #3fb950); }
+.plans-step-status--blocked, .plans-step-status--failed { color: var(--danger, #f85149); border-color: var(--danger, #f85149); }

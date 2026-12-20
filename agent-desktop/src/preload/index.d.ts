@@ -1959,38 +1959,7 @@ interface HermesAPI {
     env: Record<string, string>;
     toolNames: string[];
     description: string;
-  }>;
-  // Moo Tasks sidecar (agent-native kanban with an MCP server).
-  mooTasksSidecarStatus: () => Promise<{
-    state: string;
-    running: boolean;
-    pid: number | null;
-    port: number | null;
-    baseUrl: string;
-    mcpUrl: string;
-    lastError: string | null;
-    crashCount: number;
-    startedAt: number | null;
-    uptimeMs: number | null;
-    reason: string | null;
-  }>;
-  mooTasksSidecarStart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => Promise<unknown>;
-  mooTasksSidecarStop: () => Promise<unknown>;
-  mooTasksSidecarRestart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => Promise<unknown>;
-  mooTasksSidecarLogTail: () => Promise<{
-    lines: string[];
-    totalBytes: number;
-  }>;
-  mooTasksSidecarClearLogs: () => Promise<unknown>;
-  // Knowledge surface tool manifest.
+  }>;  // Knowledge surface tool manifest.
   knowledgeToolManifest: () => Promise<unknown>;
   xerjConfigRead: () => Promise<XerjPublicConfig>;
   xerjConfigSave: (
@@ -2494,6 +2463,10 @@ interface HermesAPI {
     id: string,
     profile?: string,
   ) => Promise<DispatchResultShape>;
+  plansTaskStatus: (
+    id: string,
+    profile?: string,
+  ) => Promise<Record<string, string>>;
 
   // Careful (Step 9 of the V2 rollout, ported from gstack's
   // /careful). Verdict is `safe | warn | block`. In V1 only `warn`

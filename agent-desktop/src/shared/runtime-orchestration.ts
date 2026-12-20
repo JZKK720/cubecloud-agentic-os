@@ -296,7 +296,7 @@ export const TASK_ORCHESTRATOR_CATALOG = [
     },
     notes: [
       "Hermes is the native task dispatch backend. The Plans screen's Dispatch button creates tasks via the Hermes CLI kanban subcommand.",
-      "The board UI is provided by moo-tasks (agent-native kanban with 14 MCP tools). Hermes dispatch creates the tasks; moo-tasks provides the visual board.",
+      "The board UI is the Kanban board on the Plans screen (backed by the same `hermes kanban` CLI).",
     ],
   },
 ] as const satisfies readonly TaskOrchestratorDefinition[];

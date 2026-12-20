@@ -20,6 +20,7 @@
 // per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import { existsSync, readFileSync } from "fs";
+import { homedir } from "os";
 import { join } from "path";
 import { HERMES_HOME } from "../homer";
 import type {
@@ -33,7 +34,11 @@ import type {
   CompactionResult,
 } from "@cubecloud/platform-core";
 import { getConfigValue } from "../config";
-import { runAcpTurn, type AcpSpawn } from "../acp-client";
+import {
+  createAcpConnection,
+  type AcpConnection,
+  type AcpSpawn,
+} from "../acp-client";
 import {
   harnessDone,
   harnessError,
@@ -180,14 +185,45 @@ export function acpConfigPath(profile?: string): string {
 }
 
 /** Read the configured ACP agents. Returns [] when none / unreadable. */
-export function readAcpAgents(profile?: string): AcpAgentEntry[] {
-  const file = acpConfigPath(profile);
-  try {
-    if (!existsSync(file)) return [];
-    return parseAcpAgents(readFileSync(file, "utf-8"));
-  } catch {
-    return [];
+/** The cubecloud-agent ACP config file (`~/.cubecloud/config.yaml`). */
+export function cubecloudAcpConfigPath(): string {
+  const home = process.env.CUBECLOUD_CONFIG_HOME?.trim() ||
+    process.env.CUBECLOUD_DATA_DIR?.trim() ||
+    join(homedir(), ".cubecloud");
+  return join(home, "config.yaml");
+}
+
+/** Dedupe agents by lowercased name, keeping the first occurrence. */
+export function mergeAcpAgents(...lists: AcpAgentEntry[][]): AcpAgentEntry[] {
+  const seen = new Set<string>();
+  const out: AcpAgentEntry[] = [];
+  for (const list of lists) {
+    for (const agent of list) {
+      const key = agent.name.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(agent);
+    }
   }
+  return out;
+}
+
+export function readAcpAgents(profile?: string): AcpAgentEntry[] {
+  const read = (file: string): AcpAgentEntry[] => {
+    try {
+      if (!existsSync(file)) return [];
+      return parseAcpAgents(readFileSync(file, "utf-8"));
+    } catch {
+      return [];
+    }
+  };
+  // One pairing list, two readers: the desktop's own config first, then the
+  // cubecloud-agent list (`~/.cubecloud/config.yaml`), which Hermes 0.23+
+  // reads too — so pairing an agent once reaches both lanes.
+  return mergeAcpAgents(
+    read(acpConfigPath(profile)),
+    read(cubecloudAcpConfigPath()),
+  );
 }
 
 /** Pick the configured ACP agent: `runtime.acp_agent` by name, else the first. */
@@ -223,6 +259,18 @@ export function createAcpHarness(options: AcpHarnessOptions = {}): Harness {
     displayName: "ACP agent",
   };
 
+  // One persistent ACP connection per session key: the agent's own session
+  // state survives across turns instead of a fresh process per turn.
+  const connections = new Map<string, AcpConnection>();
+  const connectionKey = (sessionId: string | undefined): string => {
+    const trimmed = (sessionId ?? "").trim();
+    return trimmed || "default";
+  };
+  const disposeAll = (): void => {
+    for (const c of connections.values()) c.dispose();
+    connections.clear();
+  };
+
   const turns: HarnessTurnController = {
     async *runTurn(input: HarnessTurnInput): AsyncIterable<HarnessTurnDelta> {
       const agents = options.agents ? options.agents() : readAcpAgents();
@@ -247,17 +295,23 @@ export function createAcpHarness(options: AcpHarnessOptions = {}): Harness {
         return;
       }
 
-      let sawDone = false;
-      for await (const delta of runAcpTurn(
-        input.message,
-        {
+      const key = connectionKey(input.sessionId);
+      let connection = connections.get(key);
+      if (!connection) {
+        connection = createAcpConnection({
           spawn: options.spawn,
           command: bin,
           args,
           cwd: options.cwd,
-          timeoutMs: options.timeoutMs,
-        },
+        });
+        connections.set(key, connection);
+      }
+
+      let sawDone = false;
+      for await (const delta of connection.turn(
+        input.message,
         input.signal,
+        options.timeoutMs,
       )) {
         if (delta.type === "done") {
           sawDone = true;
@@ -271,14 +325,21 @@ export function createAcpHarness(options: AcpHarnessOptions = {}): Harness {
       if (!sawDone) {
         yield harnessDone(resolveSessionKey(input.sessionId));
       }
+      // A connection that died (e.g. agent crash) must not be reused.
+      if (!connection.alive) connections.delete(key);
     },
 
-    async resetSession(_sessionId: string): Promise<void> {
-      // Every turn spawns its own ACP process; nothing survives to reset.
+    async resetSession(sessionId: string): Promise<void> {
+      const key = connectionKey(sessionId);
+      const connection = connections.get(key);
+      if (connection) {
+        connection.dispose();
+        connections.delete(key);
+      }
     },
 
     async close(): Promise<void> {
-      // Per-turn processes are killed in the client's finally block.
+      disposeAll();
     },
   };
 

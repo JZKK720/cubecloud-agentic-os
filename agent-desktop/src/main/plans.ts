@@ -63,6 +63,8 @@ export interface Plan {
   createdAt: string;
   /** When the plan was last dispatched (ISO 8601), if ever. */
   dispatchedAt: string | null;
+  /** Kanban task id created for each step id, when dispatched. */
+  taskIds?: Record<string, string>;
 }
 
 /** Result of a dispatch call. */
@@ -429,9 +431,13 @@ export async function dispatchPlan(
       });
     }
   }
-  // Mark the plan as dispatched. The on-disk copy is updated in
-  // place so the renderer can immediately see the new state.
-  const updated: Plan = { ...plan, dispatchedAt };
+  // Mark the plan as dispatched and remember the task id of every step so
+  // the board can show live task status instead of a stale string.
+  const taskIds: Record<string, string> = { ...(plan.taskIds ?? {}) };
+  for (const r of stepResults) {
+    if (r.taskId) taskIds[r.stepId] = r.taskId;
+  }
+  const updated: Plan = { ...plan, dispatchedAt, taskIds };
   writeJsonAtomic(planJsonPath(plan.id, profile), updated);
   return {
     planId: plan.id,

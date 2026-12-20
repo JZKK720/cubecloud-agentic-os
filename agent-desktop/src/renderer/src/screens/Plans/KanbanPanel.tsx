@@ -1,11 +1,10 @@
 // KanbanPanel.tsx — the Kanban task board (restored).
 //
-// The board UI was deleted in `40f487e` and its replacement (moo-tasks) was
-// retired in `7bbe284`; a later merge resurrected the moo-tasks sidecar with no
-// UI at all, so no board was reachable anywhere. The backend never went away:
-// `src/main/kanban.ts` wraps the `hermes kanban` CLI, which is still shipped and
-// still works. This panel exposes that backend again: boards, tasks, and the
-// create/complete/block actions Plans dispatch already uses.
+// The board UI was removed in `40f487e` and the moo-tasks replacement was
+// retired in `7bbe284`, leaving no board surface. `src/main/kanban.ts` wraps
+// the `hermes kanban` CLI, which is still shipped and still works; this panel
+// exposes that backend again: boards, tasks, and the create/complete/block
+// actions Plans dispatch already uses.
 //
 // Cubecloud original work (2026). Distributed under the repo's dual license
 // per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.

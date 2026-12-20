@@ -255,6 +255,74 @@ describe("acp client + harness (first-class pairing)", () => {
     });
   });
 
+  it("persistent connection reuses one process and session across turns", async () => {
+    const { createAcpConnection } = await import("../src/main/acp-client");
+    let spawns = 0;
+    const conn = createAcpConnection({
+      command: "fake-acp",
+      spawn: () => {
+        spawns++;
+        return createFakeAcpAgent({ replyText: "ok" }).process;
+      },
+    });
+    const first = await collect(conn.turn("one"));
+    const second = await collect(conn.turn("two"));
+    expect(first.find((d) => d.type === "text")).toMatchObject({ content: "ok" });
+    expect(second.find((d) => d.type === "text")).toMatchObject({ content: "ok" });
+    // One process, one session — the whole point of a persistent connection.
+    expect(spawns).toBe(1);
+    expect(conn.sessionId).toBe("sess-1");
+    expect(conn.alive).toBe(true);
+    conn.dispose();
+    expect(conn.alive).toBe(false);
+  });
+
+  it("harness keeps one ACP connection per session key and drops it on reset", async () => {
+    const { createAcpHarness } = await import(
+      "../src/main/harnesses/acp-harness"
+    );
+    const spawns: number[] = [];
+    const harness = createAcpHarness({
+      agents: () => [{ name: "Raven", command: "raven acp" }],
+      pickAgent: () => ({ name: "Raven", command: "raven acp" }),
+      spawn: () => {
+        spawns.push(1);
+        return createFakeAcpAgent({ replyText: "ok" }).process;
+      },
+    });
+    await collect(
+      harness.turns.runTurn({ sessionId: "sess-A", message: "one", history: [] }),
+    );
+    await collect(
+      harness.turns.runTurn({ sessionId: "sess-A", message: "two", history: [] }),
+    );
+    expect(spawns.length).toBe(1);
+    await harness.turns.resetSession("sess-A");
+    await collect(
+      harness.turns.runTurn({ sessionId: "sess-A", message: "three", history: [] }),
+    );
+    expect(spawns.length).toBe(2);
+    await harness.turns.close();
+  });
+
+  it("merges the cubecloud-agent acp.agents list into the desktop reader", async () => {
+    const { mergeAcpAgents } = await import(
+      "../src/main/harnesses/acp-harness"
+    );
+    // Dedupe by name (case-insensitive); desktop list wins on collision.
+    const merged = mergeAcpAgents(
+      [{ name: "Raven", command: "raven acp" }],
+      [
+        { name: "raven", command: "raven acp --other" },
+        { name: "Hermes", command: "hermes acp --accept-hooks" },
+      ],
+    );
+    expect(merged).toEqual([
+      { name: "Raven", command: "raven acp" },
+      { name: "Hermes", command: "hermes acp --accept-hooks" },
+    ]);
+  });
+
   it("registry exposes the acp lane", async () => {
     const { createHarnessRegistry } = await import(
       "../src/main/harnesses/registry"

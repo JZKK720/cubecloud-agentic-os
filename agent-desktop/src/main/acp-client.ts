@@ -200,8 +200,40 @@ export interface AcpSession {
   close(): void;
 }
 
+/** Options for a long-lived connection (one process reused across turns). */
+export interface AcpConnectionOptions {
+  /** Spawn an ACP agent (defaults to a real child process). */
+  spawn?: AcpSpawn;
+  command: string;
+  args?: string[];
+  cwd?: string;
+  env?: Record<string, string>;
+  /** Dispose the connection after this long without a turn. Default 10 min. */
+  idleTimeoutMs?: number;
+}
+
+/**
+ * A persistent ACP agent connection: one process, one session, many turns.
+ *
+ * Unlike `runAcpTurn` (spawn → prompt → kill), this keeps the process and its
+ * `sessionId` alive across turns so the agent's own session state survives —
+ * which is what ACP's session model is for. It re-handshakes lazily if the
+ * process dies, and can be disposed by `resetSession`/`close` or after idling.
+ */
+export interface AcpConnection {
+  turn(
+    message: string,
+    signal?: AbortSignal,
+    timeoutMs?: number,
+  ): AsyncIterable<HarnessTurnDelta>;
+  dispose(): void;
+  readonly sessionId: string | null;
+  readonly alive: boolean;
+}
+
 const DEFAULT_TURN_TIMEOUT_MS = 300_000;
 const DEFAULT_INIT_TIMEOUT_MS = 30_000;
+const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60_000;
 
 interface RpcResponse {
   id?: number;
@@ -452,4 +484,287 @@ export async function* runAcpTurn(
     signal?.removeEventListener("abort", onAbort);
     proc.kill();
   }
+}
+
+/** Create a persistent ACP connection (one process reused across turns). */
+export function createAcpConnection(
+  options: AcpConnectionOptions,
+): AcpConnection {
+  const spawnFn = options.spawn ?? spawnAcpProcess;
+  const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+
+  let proc: AcpProcess | null = null;
+  let alive = false;
+  let initialized = false;
+  let sessionId: string | null = null;
+  let exited = false;
+  let exitCode: number | null = null;
+  let nextId = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const pending = new Map<number, (msg: RpcResponse) => void>();
+  let deltaQueue: HarnessTurnDelta[] = [];
+  let wake: (() => void) | null = null;
+  const notify = (): void => {
+    const fn = wake;
+    wake = null;
+    fn?.();
+  };
+
+  const clearIdle = (): void => {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+  const armIdle = (): void => {
+    clearIdle();
+    if (idleTimeoutMs > 0) {
+      idleTimer = setTimeout(() => dispose(), idleTimeoutMs);
+      idleTimer.unref?.();
+    }
+  };
+
+  const request = (
+    method: string,
+    params: Record<string, unknown>,
+    timeout: number,
+  ): Promise<RpcResponse> =>
+    new Promise<RpcResponse>((resolve) => {
+      if (!proc || exited) {
+        resolve({ error: { code: -32000, message: "ACP process is not running" } });
+        return;
+      }
+      const id = ++nextId;
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        pending.delete(id);
+        resolve({ error: { code: -32000, message: `${method} timed out` } });
+      }, timeout);
+      pending.set(id, (msg) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(msg);
+      });
+      proc.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+    });
+
+  const handleLine = (line: string): void => {
+    let msg: RpcResponse;
+    try {
+      msg = JSON.parse(line) as RpcResponse;
+    } catch {
+      return;
+    }
+    if (msg.id !== undefined && msg.method === undefined) {
+      const resolver = pending.get(msg.id);
+      if (resolver) {
+        pending.delete(msg.id);
+        resolver(msg);
+      }
+      return;
+    }
+    if (msg.method === "session/update") {
+      const update = msg.params?.update;
+      if (update && typeof update === "object") {
+        for (const d of mapAcpSessionUpdate(update as Record<string, unknown>)) {
+          deltaQueue.push(d);
+        }
+        notify();
+      }
+    }
+  };
+
+  function dispose(): void {
+    clearIdle();
+    alive = false;
+    initialized = false;
+    sessionId = null;
+    if (proc) {
+      try {
+        proc.kill();
+      } catch {
+        /* already gone */
+      }
+    }
+    proc = null;
+  }
+
+  async function ensureReady(
+    timeout: number,
+  ): Promise<{ ok: true } | { ok: false; code: HarnessErrorCode; message: string }> {
+    if (proc && alive && initialized && !exited) return { ok: true };
+    dispose();
+    exited = false;
+    exitCode = null;
+    deltaQueue = [];
+    try {
+      proc = spawnFn({
+        command: options.command,
+        args: options.args,
+        cwd: options.cwd,
+        env: options.env,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        code: "runtime-unreachable",
+        message: `Could not start ACP agent '${options.command}': ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      };
+    }
+    alive = true;
+    proc.onLine(handleLine);
+    proc.onExit((code) => {
+      exited = true;
+      exitCode = code;
+      alive = false;
+      notify();
+    });
+
+    const init = await request(
+      "initialize",
+      { protocolVersion: ACP_PROTOCOL_VERSION, clientCapabilities: {} },
+      timeout,
+    );
+    if (init.error) {
+      dispose();
+      return {
+        ok: false,
+        code: codeFromAcpError(init.error),
+        message: `ACP initialize failed: ${init.error.message ?? "unknown error"}`,
+      };
+    }
+    const created = await request(
+      "session/new",
+      { cwd: options.cwd ?? process.cwd(), mcpServers: [] },
+      timeout,
+    );
+    if (created.error || typeof created.result?.sessionId !== "string") {
+      dispose();
+      return {
+        ok: false,
+        code: created.error ? codeFromAcpError(created.error) : "protocol-error",
+        message: `ACP session/new failed: ${
+          created.error?.message ?? "no sessionId in result"
+        }`,
+      };
+    }
+    sessionId = created.result.sessionId;
+    initialized = true;
+    return { ok: true };
+  }
+
+  const connection: AcpConnection = {
+    get sessionId() {
+      return sessionId;
+    },
+    get alive() {
+      return alive && !exited;
+    },
+    dispose,
+
+    async *turn(
+      message: string,
+      signal?: AbortSignal,
+      timeoutMs = DEFAULT_TURN_TIMEOUT_MS,
+    ): AsyncIterable<HarnessTurnDelta> {
+      if (signal?.aborted) {
+        yield harnessDone();
+        return;
+      }
+      clearIdle();
+      const ready = await ensureReady(DEFAULT_INIT_TIMEOUT_MS);
+      if (!ready.ok) {
+        yield harnessError(ready.code, ready.message);
+        yield harnessDone();
+        armIdle();
+        return;
+      }
+
+      let aborted = false;
+      const onAbort = (): void => {
+        aborted = true;
+        try {
+          proc?.write(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              method: "session/cancel",
+              params: { sessionId: sessionId ?? "" },
+            }),
+          );
+        } catch {
+          /* ignore */
+        }
+        notify();
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+
+      const promptPromise = request(
+        "session/prompt",
+        { sessionId, prompt: [{ type: "text", text: message }] },
+        timeoutMs,
+      );
+      let settled = false;
+      void promptPromise.then(() => {
+        settled = true;
+        notify();
+      });
+
+      try {
+        while (true) {
+          while (deltaQueue.length > 0) yield deltaQueue.shift()!;
+          if (aborted) {
+            yield harnessDone();
+            return;
+          }
+          if (settled) break;
+          if (exited) {
+            yield harnessError(
+              "runtime-unreachable",
+              `ACP agent exited (code ${exitCode ?? "unknown"}) before the turn finished.`,
+            );
+            yield harnessDone();
+            dispose();
+            return;
+          }
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+        }
+        const final = await promptPromise;
+        while (deltaQueue.length > 0) yield deltaQueue.shift()!;
+        if (final.error) {
+          yield harnessError(
+            codeFromAcpError(final.error),
+            `ACP session/prompt failed: ${final.error.message ?? "unknown error"}`,
+          );
+          yield harnessDone();
+          return;
+        }
+        const stopReason =
+          typeof final.result?.stopReason === "string"
+            ? final.result.stopReason
+            : "end_turn";
+        if (stopReason === "refusal" || stopReason === "max_tokens") {
+          yield harnessError(
+            "turn-failed",
+            `ACP turn ended with stop reason '${stopReason}'.`,
+          );
+          yield harnessDone();
+          return;
+        }
+        yield harnessDone();
+      } finally {
+        signal?.removeEventListener("abort", onAbort);
+        armIdle();
+      }
+    },
+  };
+
+  return connection;
 }

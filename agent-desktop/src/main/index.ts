@@ -200,16 +200,6 @@ import {
 } from "./renderer-file-read";
 import { hermesRendererCredentialPaths } from "./renderer-file-read-policy";
 import {
-  clearMooTasksSidecarLogs,
-  getMooTasksSidecarLogTail,
-  getMooTasksSidecarStatus,
-  restartMooTasksSidecar,
-  startMooTasksSidecar,
-  stopMooTasksSidecar,
-  stopAllMooTasksSidecars,
-  type MooTasksSidecarStartOptions,
-} from "./moo-tasks-sidecar";
-import {
   clearHeadroomSidecarLogs,
   getHeadroomSidecarLogTail,
   getHeadroomSidecarStatus,
@@ -2732,6 +2722,37 @@ function setupIPC(): void {
     "plans-get",
     (_event, id: string, profile?: string): Plan => getStoredPlan(id, profile),
   );
+
+  // Live Kanban status for a dispatched plan's tasks.
+  ipcMain.handle(
+    "plans-task-status",
+    async (
+      _event,
+      id: string,
+      profile?: string,
+    ): Promise<Record<string, string>> => {
+      try {
+        const plan = getStoredPlan(id, profile);
+        const taskIds = plan.taskIds ?? {};
+        const ids = Object.values(taskIds);
+        if (ids.length === 0) return {};
+        const res = await kanbanListTasks({ profile });
+        if (!res.success || !Array.isArray(res.data)) return {};
+        const statusById = new Map<string, string>();
+        for (const t of res.data) {
+          if (t && typeof t.id === "string") statusById.set(t.id, String(t.status ?? ""));
+        }
+        const out: Record<string, string> = {};
+        for (const [stepId, taskId] of Object.entries(taskIds)) {
+          const status = statusById.get(taskId);
+          if (status) out[stepId] = status;
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    },
+  );
   ipcMain.handle(
     "plans-delete",
     (
@@ -4316,30 +4337,6 @@ function setupIPC(): void {
   );
   ipcMain.handle("discover-last30days", () => discoverLast30Days());
 
-  // Moo Tasks sidecar (agent-native kanban board with MCP server).
-  // The desktop spawns the Nuxt server as a child process and
-  // manages its lifecycle. The MCP endpoint at /mcp is added
-  // to config.yaml via the MCP registry so Hermes can use the
-  // 14 task tools (list-tasks, create-task, accept-task, etc.).
-  ipcMain.handle("moo-tasks-sidecar-status", () => getMooTasksSidecarStatus());
-  ipcMain.handle("moo-tasks-sidecar-log-tail", () =>
-    getMooTasksSidecarLogTail(),
-  );
-  ipcMain.handle("moo-tasks-sidecar-clear-logs", () => {
-    clearMooTasksSidecarLogs();
-    return { success: true };
-  });
-  ipcMain.handle(
-    "moo-tasks-sidecar-start",
-    (_event, options?: MooTasksSidecarStartOptions) =>
-      startMooTasksSidecar(options ?? {}),
-  );
-  ipcMain.handle("moo-tasks-sidecar-stop", () => stopMooTasksSidecar());
-  ipcMain.handle(
-    "moo-tasks-sidecar-restart",
-    (_event, options?: MooTasksSidecarStartOptions) =>
-      restartMooTasksSidecar(options ?? {}),
-  );
 
   // Log viewer
   ipcMain.handle("read-logs", (_event, logFile?: string, lines?: number) => {
@@ -4709,10 +4706,4 @@ app.on("before-quit", () => {
     console.error("[headroom-mcp] stop on shutdown failed:", err);
   }
 
-  // Ask the Moo Tasks sidecar to stop. Same best-effort pattern.
-  try {
-    stopAllMooTasksSidecars();
-  } catch (err) {
-    console.error("[moo-tasks-sidecar] stop on shutdown failed:", err);
-  }
 });

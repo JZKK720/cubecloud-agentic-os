@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-20T12:09:21.706Z",
+  "generatedAt": "2026-12-20T13:00:23.729Z",
   "totals": {
-    "methods": 359,
-    "withChannel": 358,
+    "methods": 354,
+    "withChannel": 353,
     "withoutChannel": 1,
     "pushChannels": 16
   },
@@ -1538,36 +1538,6 @@
       "kind": "invoke"
     },
     {
-      "name": "mooTasksSidecarStatus",
-      "channel": "moo-tasks-sidecar-status",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarStart",
-      "channel": "moo-tasks-sidecar-start",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarStop",
-      "channel": "moo-tasks-sidecar-stop",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarRestart",
-      "channel": "moo-tasks-sidecar-restart",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarLogTail",
-      "channel": "moo-tasks-sidecar-log-tail",
-      "kind": "invoke"
-    },
-    {
-      "name": "mooTasksSidecarClearLogs",
-      "channel": "moo-tasks-sidecar-clear-logs",
-      "kind": "invoke"
-    },
-    {
       "name": "listMcpServers",
       "channel": "list-mcp-servers",
       "kind": "invoke"
@@ -1635,6 +1605,11 @@
     {
       "name": "plansDispatch",
       "channel": "plans-dispatch",
+      "kind": "invoke"
+    },
+    {
+      "name": "plansTaskStatus",
+      "channel": "plans-task-status",
       "kind": "invoke"
     },
     {

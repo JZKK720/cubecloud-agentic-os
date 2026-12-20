@@ -188,12 +188,6 @@ list-task-orchestrators
 list-thread-outputs
 list-vault-files
 media-file-exists
-moo-tasks-sidecar-clear-logs
-moo-tasks-sidecar-log-tail
-moo-tasks-sidecar-restart
-moo-tasks-sidecar-start
-moo-tasks-sidecar-status
-moo-tasks-sidecar-stop
 oauth-login
 oauth-login-cancel
 officecli-run
@@ -213,6 +207,7 @@ plans-get
 plans-list
 plans-parse
 plans-save
+plans-task-status
 probe-local-llm
 probe-local-model-health
 probe-mcp-server

@@ -19,6 +19,7 @@ interface PlanShape {
   steps: PlanStep[];
   createdAt: string;
   dispatchedAt: string | null;
+  taskIds?: Record<string, string>;
 }
 
 interface DispatchResult {
@@ -78,6 +79,8 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
     useState<DispatchResult | null>(null);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Live Kanban status per step id, refreshed when a dispatched plan is shown.
+  const [stepStatus, setStepStatus] = useState<Record<string, string>>({});
 
   // V2 — Briefs (autoplan) + careful precheck
   const [briefs, setBriefs] = useState<StepBriefs[] | null>(null);
@@ -102,6 +105,35 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
   useEffect(() => {
     if (visible) void reload();
   }, [visible, reload]);
+
+  // A dispatched plan remembers its Kanban task ids; read their live status
+  // so the step list shows real board state, not the dispatch-time snapshot.
+  useEffect(() => {
+    const selected = plans.find((pl) => pl.id === selectedId);
+    const taskIds = selected?.taskIds ?? {};
+    if (!selected || Object.keys(taskIds).length === 0) {
+      setStepStatus({});
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const api = window.hermesAPI as unknown as {
+          plansTaskStatus?: (
+            id: string,
+            profile?: string,
+          ) => Promise<Record<string, string>>;
+        };
+        const res = await api.plansTaskStatus?.(selected.id, profile);
+        if (!cancelled && res) setStepStatus(res);
+      } catch {
+        /* status is a nicety — never break the plan view */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [plans, selectedId, profile]);
 
   const handleParse = useCallback(async (): Promise<void> => {
     setBusy(true);
@@ -456,6 +488,11 @@ function Plans({ profile, visible }: PlansProps): React.JSX.Element {
                   <li key={s.id} className="plans-step">
                     <div className="plans-step-head">
                       <span className="plans-step-id">{s.id}</span>
+                      {stepStatus[s.id] && (
+                        <span className={`plans-step-status plans-step-status--${stepStatus[s.id]}`}>
+                          {stepStatus[s.id]}
+                        </span>
+                      )}
                       <span className="plans-step-title">{s.title}</span>
                       {s.owner && (
                         <span className="plans-step-owner">

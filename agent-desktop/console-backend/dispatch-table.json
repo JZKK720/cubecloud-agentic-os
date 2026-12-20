@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-20T12:09:01.213Z",
+  "generatedAt": "2026-12-20T13:00:23.660Z",
   "totals": {
-    "handlers": 344,
-    "delegate": 236,
+    "handlers": 339,
+    "delegate": 230,
     "desktopOnly": 11,
-    "manual": 97
+    "manual": 98
   },
   "entries": [
     {
@@ -1356,6 +1356,14 @@
       "sshDegrade": false
     },
     {
+      "channel": "plans-task-status",
+      "kind": "manual",
+      "calledFns": [
+        "getStoredPlan",
+        "kanbanListTasks"
+      ]
+    },
+    {
       "channel": "plans-delete",
       "kind": "delegate",
       "fn": "deletePlan",
@@ -2383,48 +2391,6 @@
       "kind": "delegate",
       "fn": "discoverLast30Days",
       "module": "./installer",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-status",
-      "kind": "delegate",
-      "fn": "getMooTasksSidecarStatus",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-log-tail",
-      "kind": "delegate",
-      "fn": "getMooTasksSidecarLogTail",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-clear-logs",
-      "kind": "delegate",
-      "fn": "clearMooTasksSidecarLogs",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-start",
-      "kind": "delegate",
-      "fn": "startMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-stop",
-      "kind": "delegate",
-      "fn": "stopMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-restart",
-      "kind": "delegate",
-      "fn": "restartMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
       "sshDegrade": false
     },
     {
