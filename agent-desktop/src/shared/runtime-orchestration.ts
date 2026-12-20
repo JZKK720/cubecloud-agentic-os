@@ -219,7 +219,7 @@ export const RUNTIME_PROVIDER_CATALOG = [
     preferredTaskOrchestratorIds: ["hermes"],
     notes: [
       "Raven is EverMind's self-improving agent harness built on EverOS. It provides memory, SkillForge skills, Sentinel proactivity, and 12 messaging gateways.",
-      "The desktop attaches to Raven's headless gateway on 18792. V2.10.84 — that gateway is WebSocket RPC, not an OpenAI-compatible HTTP surface: Raven serves `/health`, `/auth`, `/rpc` (263 RPC methods incl. `turn.send`) and the file/knowledge viewers, but no `/v1/chat/completions`. Raven is classified as an attached, health-visible lane rather than a chat-completions lane; its own WebUI on 18793 is the interactive surface.",
+      "The desktop attaches to Raven's headless gateway on 18792. That gateway is WebSocket RPC, not an OpenAI-compatible HTTP surface: Raven serves `/health`, `/auth`, `/rpc` (263 RPC methods incl. `turn.send`) and the file/knowledge viewers, but no `/v1/chat/completions`. The desktop's Raven harness adapter speaks `/rpc` directly (system.hello → turn.subscribe → turn.send, authenticated with the token from `~/.raven/serve.json`), so Raven is a chat-capable lane once a model provider is configured (`raven onboard`). Its own WebUI on 18793 is a separate interactive surface.",
       "Raven is actively developed upstream (0.2.x, Apache-2.0). The runtime slot is activated as 'optional' — the desktop probes the 18792 gateway and auto-detects it when the gateway is running. Users choose Raven for self-evolving memory; Hermes remains the default.",
       "EverOS (already integrated as a Tier 2 support surface) is Raven's memory backend — the two are complementary, not redundant.",
     ],

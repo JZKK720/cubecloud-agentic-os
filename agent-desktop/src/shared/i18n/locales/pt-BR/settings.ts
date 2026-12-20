@@ -279,7 +279,7 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} está instalado e continua sendo o runtime padrão do Cubecloud Foundry.", summaryMissing: "{{runtime}} é o runtime padrão e pode ser instalado localmente pela integração inicial." },
     raven: {
-      summaryAttached: "O {{runtime}} está conectado no momento pelo seu gateway headless (visível por health; RPC WebSocket, sem superfície OpenAI /v1).",
+      summaryAttached: "O {{runtime}} está conectado no momento pelo seu gateway headless (RPC WebSocket — o desktop fala /rpc diretamente, sem superfície OpenAI /v1).",
       summaryDetected: "A CLI do {{runtime}} foi detectada no PATH atual; conecte-a pelo fluxo de gateway da tela de boas-vindas.",
       summaryOptional: "O {{runtime}} é opcional. Instale-o externamente quando quiser memória auto-evolutiva; a via de gateway já está ligada.",
     },

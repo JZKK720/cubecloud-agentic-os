@@ -131,7 +131,7 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} 已安裝，仍是 Cubecloud Foundry 的預設執行環境。", summaryMissing: "{{runtime}} 是預設執行環境，可在引導流程中本機安裝。" },
     raven: {
-      summaryAttached: "{{runtime}} 目前已透過其無頭閘道接入（僅健康可見；WebSocket RPC，無 OpenAI /v1 介面）。",
+      summaryAttached: "{{runtime}} 目前已透過其無頭閘道接入（WebSocket RPC——桌面直接透過 /rpc 驅動，而非 OpenAI /v1 介面）。",
       summaryDetected: "已在目前 PATH 中偵測到 {{runtime}} CLI；請透過歡迎畫面的閘道流程接入。",
       summaryOptional: "{{runtime}} 為選用元件。需要自演化記憶時可在外部安裝；閘道通道已就緒。",
     },

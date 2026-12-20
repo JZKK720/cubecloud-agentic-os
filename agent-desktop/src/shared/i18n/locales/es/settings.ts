@@ -278,7 +278,7 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} está instalado y sigue siendo el entorno de ejecución predeterminado de Cubecloud Foundry.", summaryMissing: "{{runtime}} es el entorno de ejecución predeterminado y puede instalarse localmente desde la incorporación." },
     raven: {
-      summaryAttached: "{{runtime}} está conectado actualmente a través de su puerta de enlace sin interfaz (visible por salud; RPC WebSocket, sin superficie OpenAI /v1).",
+      summaryAttached: "{{runtime}} está conectado actualmente a través de su puerta de enlace sin interfaz (RPC WebSocket: el escritorio usa /rpc directamente, sin superficie OpenAI /v1).",
       summaryDetected: "Se detectó la CLI de {{runtime}} en el PATH actual; conéctala desde el flujo de puerta de enlace de la pantalla de bienvenida.",
       summaryOptional: "{{runtime}} es opcional. Instálalo externamente cuando quieras memoria auto-evolutiva; la vía de puerta de enlace ya está cableada.",
     },

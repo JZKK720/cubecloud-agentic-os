@@ -14,6 +14,7 @@
 /** Transport mechanism the harness uses to communicate with the runtime. */
 export type HarnessTransport =
   | "http"
+  | "websocket"
   | "stdio"
   | "subprocess"
   | "in-process";

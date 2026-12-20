@@ -38,9 +38,9 @@ export interface HarnessRegistry {
 /** Create the harness registry with all 4 runtime providers. */
 export function createHarnessRegistry(): HarnessRegistry {
   const adapters = new Map<string, Harness>([
-    ["hermes", createHermesHarness()],    // Raven's 18792 gateway is WebSocket RPC with no /v1 chat route, so this
-    // adapter is fail-open: it reports the raven-no-chat-completions code
-    // rather than streaming an empty turn. See raven-harness.ts.
+    ["hermes", createHermesHarness()],
+    // Raven's 18792 gateway is WebSocket RPC (no /v1 chat route); this
+    // adapter drives `turn.send` directly. See raven-harness.ts.
     ["raven", createRavenHarness()],
     // Fifth lane: dsh speaks JSON-RPC 2.0 over stdio, not HTTP. The MCP
     // inventory is projected into the runtime per turn, so a server the

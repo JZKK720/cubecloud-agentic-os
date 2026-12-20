@@ -135,7 +135,7 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} はインストール済みで、Cubecloud Foundry の既定ランタイムのままです。", summaryMissing: "{{runtime}} は既定のランタイムです。オンボーディングからローカルにインストールできます。" },
     raven: {
-      summaryAttached: "{{runtime}} は現在ヘッドレスゲートウェイ経由で接続されています（ヘルスのみ可視。WebSocket RPC で OpenAI /v1 サーフェスはありません）。",
+      summaryAttached: "{{runtime}} は現在ヘッドレスゲートウェイ経由で接続されています（WebSocket RPC — デスクトップは /rpc を直接利用し、OpenAI /v1 サーフェスはありません）。",
       summaryDetected: "{{runtime}} CLI が現在の PATH で検出されました。ウェルカム画面のゲートウェイ手順から接続してください。",
       summaryOptional: "{{runtime}} は任意です。自己進化するメモリが必要なときに外部でインストールしてください。ゲートウェイ経路は配線済みです。",
     },

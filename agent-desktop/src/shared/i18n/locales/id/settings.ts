@@ -275,7 +275,7 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} sudah terpasang dan tetap menjadi runtime bawaan Cubecloud Foundry.", summaryMissing: "{{runtime}} adalah runtime bawaan dan dapat dipasang secara lokal dari proses orientasi." },
     raven: {
-      summaryAttached: "{{runtime}} saat ini terhubung melalui gateway headless-nya (hanya terlihat lewat health; RPC WebSocket, tanpa permukaan OpenAI /v1).",
+      summaryAttached: "{{runtime}} saat ini terhubung melalui gateway headless-nya (RPC WebSocket — desktop memanggil /rpc langsung, bukan permukaan OpenAI /v1).",
       summaryDetected: "CLI {{runtime}} terdeteksi di PATH saat ini; hubungkan melalui alur gateway di layar selamat datang.",
       summaryOptional: "{{runtime}} bersifat opsional. Pasang secara eksternal saat Anda ingin memori yang berevolusi sendiri; jalur gateway sudah terpasang.",
     },

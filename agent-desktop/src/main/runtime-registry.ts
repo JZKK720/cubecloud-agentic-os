@@ -75,12 +75,12 @@ export async function listRuntimeProviders(): Promise<
             },
           ],
           summary: ravenConnected
-            ? `${definition.displayName} is currently attached through its headless gateway (health-visible; WebSocket RPC, no OpenAI /v1 surface).`
+            ? `${definition.displayName} is attached on 18792 and can serve turns: its gateway is WebSocket RPC, which the desktop's Raven harness adapter drives directly (/rpc, turn.send).`
             : ravenCommand
-              ? `${definition.displayName} CLI was detected on the current PATH; attach it through the Welcome screen gateway flow.`
+              ? `${definition.displayName} CLI was detected on the current PATH; start \`raven serve --port 18792\` and attach it.`
               : `${definition.displayName} is optional. Install it externally when you want self-evolving memory; the gateway lane is already wired.`,
           detail:
-            "Raven (EverMind) is Apache-2.0 and ships its own four built-in agents plus an Evolver. V2.10.84 — the desktop attaches to the headless gateway on port 18792, which is WebSocket RPC: it exposes /health ({\"ok\":true,\"service\":\"raven-serve\"}) but NO OpenAI-compatible /v1/chat/completions, so the lane is health-visible rather than chat-capable through /v1. Raven's own WebUI on 18793 is the interactive surface. Hermes remains the default runtime.",
+            "Raven (EverMind) is Apache-2.0 and ships its own four built-in agents plus an Evolver. The desktop attaches to the headless gateway on port 18792, which is WebSocket RPC: it exposes /health ({\"ok\":true,\"service\":\"raven-serve\"}) and /rpc (turn.send, turn.subscribe, turn.cancel) but NO OpenAI-compatible /v1/chat/completions. The Raven harness adapter speaks /rpc directly, authenticated with the token raven serve writes to ~/.raven/serve.json. Raven needs a model provider configured (`raven onboard`) before a turn can run. Its own WebUI on 18793 is a separate interactive surface. Hermes remains the default runtime.",
         } satisfies RuntimeProviderSnapshot;
       }
       case "deepseek-harness": {

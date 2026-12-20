@@ -55,9 +55,10 @@ surface assumptions into Cubecloud-original code paths.
    V2.10.84 — Raven's 18792 gateway is **WebSocket RPC**, not an
    OpenAI-compatible surface: it serves `/health`, `/auth`, `/rpc`
    and the file/knowledge viewers, but no `/v1/chat/completions`.
-   The desktop therefore auto-detects Raven as a health-visible 4th
-   runtime on the Welcome screen rather than a chat-completions lane;
-   the interactive surface is Raven's own WebUI on 18793. (An earlier
+   The desktop auto-detects Raven as a 4th runtime and drives /rpc
+   through its harness adapter (WebSocket RPC, not an OpenAI /v1
+   lane); Raven needs a provider configured via `raven onboard` before
+   a turn can run. Raven's own WebUI on 18793 is a separate surface. (An earlier
    "port 8855" claim never existed upstream — verified against the
    raven 0.2.8 wheel and the repo history.)
 2. **Integrated support surfaces** — CodeGraph, EverOS, Headroom,
