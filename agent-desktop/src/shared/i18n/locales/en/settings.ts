@@ -277,10 +277,12 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} is installed and remains the default Cubecloud Foundry runtime.", summaryMissing: "{{runtime}} is the default runtime and can be installed locally from onboarding." },
     raven: {
-      summaryAttached: "{{runtime}} is currently attached through its headless gateway (health-visible; WebSocket RPC, no OpenAI /v1 surface).",
+      summaryAttached: "{{runtime}} is attached through its headless gateway (WebSocket RPC — the desktop drives /rpc directly, not an OpenAI /v1 surface).",
       summaryDetected: "{{runtime}} CLI was detected on the current PATH; attach it through the Welcome screen gateway flow.",
       summaryOptional: "{{runtime}} is optional. Install it externally when you want self-evolving memory; the gateway lane is already wired.",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} is attached to a workspace session server and can serve turns.", summaryMissing: "{{runtime}} is optional. Start a cubecloud-agent server (default port 6767) to use it as a runtime lane." },
+    acp: { summaryInstalled: "{{runtime}} is ready: an ACP agent is configured and paired.", summaryMissing: "{{runtime}} is optional. Add an agent under acp.agents in config.yaml to pair it." },
   },
   carefulAlternatives: {
       "rm-recursive": "Use `rm -i` (interactive) or move the directory to trash.",
@@ -330,5 +332,15 @@ export default {
       remoteHint: "Use the Raven gateway base URL. If auth is enabled, provide the token for that remote gateway.",
       sshSecretHint: "Optional for SSH unless the remote Raven gateway expects a token for tunneled requests.",
     },
+  },
+
+  acpPairing: {
+    title: "ACP pairing",
+    hint: "Agents the desktop drives over the Agent Client Protocol. Add an agent command (for example raven acp) and select the ACP agent runtime lane.",
+    namePlaceholder: "Agent name",
+    commandPlaceholder: "Command (e.g. raven acp)",
+    add: "Add agent",
+    remove: "Remove",
+    cubecloudHint: "Also paired in cubecloud-agent — edited through its own CLI (cubecloud-agent acp-agent), never by writing its config:",
   },
 } as const;

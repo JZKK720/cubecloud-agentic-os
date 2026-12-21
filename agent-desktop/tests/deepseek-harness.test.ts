@@ -217,6 +217,12 @@ describe("createDeepSeekHarness", () => {
       harness.turns.runTurn({ sessionId: "s1", message: "hello" }),
     );
 
+    // A provider-side abort is reported as a canonical failure delta, not a
+    // clean completion, and a failed turn reports no resolved session id.
+    const error = deltas.find((d) => d.type === "error") as
+      | { code?: string }
+      | undefined;
+    expect(error?.code).toBe("turn-failed");
     const done = deltas[deltas.length - 1] as { type: string; sessionId?: string };
     expect(done.type).toBe("done");
     expect(done.sessionId).toBeUndefined();
@@ -237,10 +243,10 @@ describe("createDeepSeekHarness", () => {
       | { message: string; code?: string }
       | undefined;
     expect(error).toBeDefined();
-    expect(error?.code).toBe("ACCOUNT_SIGN_IN_REQUIRED");
+    expect(error?.code).toBe("auth-required");
     expect(error?.message).toContain("Sign in to DeepSeek");
 
-    // And the turn must not claim success.
+    // And the turn must not claim success: a failed turn reports no session id.
     const done = deltas[deltas.length - 1] as { type: string; sessionId?: string };
     expect(done.sessionId).toBeUndefined();
   });

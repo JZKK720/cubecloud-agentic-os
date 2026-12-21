@@ -277,10 +277,12 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} está instalado e continua a ser o runtime predefinido do Cubecloud Foundry.", summaryMissing: "{{runtime}} é o runtime predefinido e pode ser instalado localmente a partir da integração inicial." },
     raven: {
-      summaryAttached: "O {{runtime}} está atualmente ligado através do seu gateway headless (visível por health; RPC WebSocket, sem superfície OpenAI /v1).",
+      summaryAttached: "O {{runtime}} está atualmente ligado através do seu gateway headless (RPC WebSocket — o desktop usa /rpc diretamente, sem superfície OpenAI /v1).",
       summaryDetected: "A CLI do {{runtime}} foi detetada no PATH atual; ligue-a pelo fluxo de gateway do ecrã de boas-vindas.",
       summaryOptional: "O {{runtime}} é opcional. Instale-o externamente quando quiser memória auto-evolutiva; a via de gateway já está ligada.",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} está ligado a um servidor de sessões do espaço de trabalho e pode servir turnos.", summaryMissing: "{{runtime}} é opcional. Inicie um servidor cubecloud-agent (porta 6767) para o usar como via de execução." },
+    acp: { summaryInstalled: "{{runtime}} está pronto: um agente ACP está configurado e emparelhado.", summaryMissing: "{{runtime}} é opcional. Adicione um agente em acp.agents no config.yaml para o emparelhar." },
   },
   carefulAlternatives: {
       "rm-recursive": "Utilize `rm -i` (interativo) ou mova o diretório para o lixo.",
@@ -330,5 +332,15 @@ export default {
       remoteHint: "Utilize o URL base do gateway do Raven. Se a autenticação estiver ativa, forneça o token desse gateway remoto.",
       sshSecretHint: "Opcional para SSH, exceto se o gateway remoto do Raven exigir um token nos pedidos por túnel.",
     },
+  },
+
+  acpPairing: {
+    title: "Emparelhamento ACP",
+    hint: "Agentes que o desktop controla via Agent Client Protocol. Adicione um comando de agente (ex.: raven acp) e selecione a via de execução ACP.",
+    namePlaceholder: "Nome do agente",
+    commandPlaceholder: "Comando (ex.: raven acp)",
+    add: "Adicionar agente",
+    remove: "Remover",
+    cubecloudHint: "Também emparelhados no cubecloud-agent — editados pela sua própria CLI (cubecloud-agent acp-agent), nunca escrevendo a sua configuração:",
   },
 } as const;

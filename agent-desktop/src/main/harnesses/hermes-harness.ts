@@ -1,12 +1,23 @@
-// hermes-harness.ts — P1 part 2: HermesHarness adapter.
+// hermes-harness.ts — the Hermes runtime adapter.
 //
-// Wraps the existing hermes.ts#sendMessage() callback-based API
-// behind the Harness interface's AsyncIterable<HarnessTurnDelta>.
-// This is a thin adapter — it doesn't change any existing behavior,
-// just translates the callback contract to the async iterable contract.
+// Bridges the existing `hermes.ts#sendMessage()` callback API onto the
+// `Harness` contract's `AsyncIterable<HarnessTurnDelta>`. The adapter is a
+// thin translation: Hermes remains the gateway owner, this only re-shapes its
+// callbacks into the semantic deltas every runtime speaks (see `semantics.ts`).
 //
-// The adapter is created via createHermesHarness() so tests can
-// mock the sendMessage dependency.
+// Contract notes:
+//   - `runTurn` never throws. A failure becomes an `error` delta with a
+//     canonical code, followed by the terminal `done`.
+//   - The terminal `done` is always emitted exactly once, even when the
+//     provider never called `onDone`.
+//   - Approval telemetry (`onToolApprovalObserved`) is NOT a harness delta —
+//     it is post-hoc observation with no variant in the delta union. It is
+//     never injected into the delta stream (doing so used to break the stream
+//     mapper's exhaustiveness guard).
+//   - `oneShot` runs a real non-streaming turn by draining a single `runTurn`.
+//
+// Cubecloud original work (2026). Distributed under the repo's dual license
+// per `LICENSE`; see `BRANDING_AND_LICENSE.md` for provenance.
 
 import { sendMessage, type ChatCallbacks } from "../hermes";
 import type {
@@ -19,6 +30,14 @@ import type {
   HarnessToolPresentation,
   CompactionResult,
 } from "@cubecloud/platform-core";
+import {
+  codeFromMessage,
+  harnessDone,
+  harnessError,
+  safeDelta,
+} from "./semantics";
+
+const ADAPTER = "hermes";
 
 /** Create a Hermes harness adapter. */
 export function createHermesHarness(): Harness {
@@ -26,7 +45,7 @@ export function createHermesHarness(): Harness {
     transport: "http",
     supportsStreaming: true,
     supportsToolCalls: true,
-    supportsCompaction: false, // P5 will enable this
+    supportsCompaction: false,
     supportsSessionReset: true,
     supportsTurnExecution: true,
     providerId: "hermes",
@@ -35,23 +54,17 @@ export function createHermesHarness(): Harness {
 
   const turns: HarnessTurnController = {
     async *runTurn(input: HarnessTurnInput): AsyncIterable<HarnessTurnDelta> {
-      // Bridge the callback-based sendMessage to an async iterable.
-      // We accumulate deltas in a queue and yield them as they arrive.
-      const queue: HarnessTurnDelta[] = [];
-      let resolveNext: (() => void) | null = null;
-      let isDone = false;
-      let error: Error | null = null;
-      let sawDone = false;
-      let abortRequested = input.signal?.aborted === true;
-      let handle:
-        | Awaited<ReturnType<typeof sendMessage>>
-        | null = null;
-      let handleAborted = false;
-
-      if (abortRequested) {
-        yield { type: "done", sessionId: input.sessionId };
+      if (input.signal?.aborted) {
+        yield harnessDone(input.sessionId);
         return;
       }
+
+      const queue: HarnessTurnDelta[] = [];
+      let resolveNext: (() => void) | null = null;
+      let settled = false;
+      let abortRequested = false;
+      let handle: Awaited<ReturnType<typeof sendMessage>> | null = null;
+      let handleAborted = false;
 
       const flush = (): void => {
         if (resolveNext) {
@@ -60,7 +73,10 @@ export function createHermesHarness(): Harness {
           fn();
         }
       };
-
+      const push = (delta: HarnessTurnDelta): void => {
+        queue.push(safeDelta(delta, ADAPTER));
+        flush();
+      };
       const abortHandle = (): void => {
         if (handle && !handleAborted) {
           handleAborted = true;
@@ -69,64 +85,45 @@ export function createHermesHarness(): Harness {
       };
       const onAbort = (): void => {
         abortRequested = true;
-        isDone = true;
         abortHandle();
         flush();
       };
       input.signal?.addEventListener("abort", onAbort, { once: true });
 
       const callbacks: ChatCallbacks = {
-        onChunk: (text: string) => {
-          queue.push({ type: "text", content: text });
-          flush();
-        },
-        onReasoningChunk: (text: string) => {
-          queue.push({ type: "reasoning", content: text });
-          flush();
-        },
+        onChunk: (text: string) => push({ type: "text", content: text }),
+        onReasoningChunk: (text: string) =>
+          push({ type: "reasoning", content: text }),
         onDone: (sessionId?: string) => {
-          queue.push({ type: "done", sessionId });
-          sawDone = true;
-          isDone = true;
+          push(harnessDone(sessionId ?? input.sessionId));
+          settled = true;
           flush();
         },
         onError: (err: string) => {
-          error = new Error(err);
-          // Surface the failure. This used to push only a `done`, which the
-          // AG-UI encoder turned into RUN_FINISHED{success} — the caller saw
-          // a successful run that produced no text, which is
-          // indistinguishable from "the model said nothing". The
-          // HarnessTurnDelta contract has an `error` variant for exactly
-          // this case; use it.
-          queue.push({ type: "error", message: err, code: "hermes-turn-error" });
-          queue.push({ type: "done", sessionId: undefined });
-          sawDone = true;
-          isDone = true;
+          push(harnessError(codeFromMessage(err), err));
+          push(harnessDone(undefined));
+          settled = true;
           flush();
         },
         onUsage: (usage) => {
-          queue.push({
+          push({
             type: "usage",
             promptTokens: usage.promptTokens,
             completionTokens: usage.completionTokens,
           });
-          flush();
         },
-        onToolProgress: undefined,
-        // The gateway reports tool progress after it has run the tool. We
-        // forward it as an observation event; approval decisions happen in the
-        // preflight policy chain, not here.
-        onToolApprovalObserved: (toolName: string, command: string) => {
-          queue.push({
-            type: "approval_observed",
-            toolName,
-            command,
-          } as never);
-          flush();
+        onToolProgress: (tool: string) => {
+          // Hermes reports tool progress after the tool has run — the delta
+          // contract has no progress variant, so this stays a no-op rather
+          // than inventing one.
+          void tool;
         },
+        // Post-hoc telemetry, not a delta. Deliberately not forwarded into the
+        // delta stream: there is no variant for it, and the stream mapper's
+        // exhaustiveness guard would throw.
+        onToolApprovalObserved: undefined,
       };
 
-      // Call sendMessage — it returns a Promise<ChatHandle> with abort()
       const handlePromise = (async (): Promise<void> => {
         try {
           handle = await sendMessage(
@@ -134,7 +131,7 @@ export function createHermesHarness(): Harness {
             callbacks,
             undefined, // profile — use default
             input.sessionId, // resumeSessionId
-            input.history, // history
+            input.history,
           );
           if (abortRequested) abortHandle();
         } catch (err) {
@@ -143,50 +140,38 @@ export function createHermesHarness(): Harness {
       })();
 
       try {
-        // Yield deltas as they arrive
-        while (!isDone && !error) {
+        while (!settled) {
           if (queue.length > 0) {
             yield queue.shift()!;
-          } else {
-            // Wait for the next delta
-            await new Promise<void>((resolve) => {
-              resolveNext = resolve;
-            });
+            continue;
           }
+          if (abortRequested) break;
+          await new Promise<void>((resolve) => {
+            resolveNext = resolve;
+          });
         }
-
-        // Drain any remaining deltas.
-        //
-        // The terminal `done` is always queued alongside any `error`, and
-        // callers rely on it: HermesTurnDelta says a turn ends with `done`,
-        // and the router treats its absence as a stream that was cut off.
-        // Exiting the loop on `isDone` without draining dropped it.
+        // Drain whatever arrived with the terminal event.
         while (queue.length > 0) {
           yield queue.shift()!;
         }
-        // Guarantee a terminal `done` even if the provider never sent one.
-        if (!sawDone) {
-          yield { type: "done", sessionId: undefined };
+        // An abort mid-stream still owes the caller one terminal `done`.
+        if (abortRequested) {
+          yield harnessDone(input.sessionId);
         }
       } finally {
         input.signal?.removeEventListener("abort", onAbort);
-        if (!sawDone) {
-          abortRequested = true;
-          abortHandle();
-        }
+        if (!settled) abortHandle();
         void handlePromise;
       }
     },
 
     async resetSession(_sessionId: string): Promise<void> {
-      // Hermes uses session IDs embedded in the request — no
-      // explicit reset needed. The next runTurn with a new
-      // sessionId will start a fresh session.
+      // Hermes embeds its session id in the request — the next runTurn with a
+      // new sessionId starts a fresh session.
     },
 
     async close(): Promise<void> {
-      // No persistent resources to clean up — the gateway
-      // process lifecycle is managed elsewhere.
+      // The gateway process lifecycle is managed elsewhere.
     },
   };
 
@@ -197,13 +182,24 @@ export function createHermesHarness(): Harness {
       history: unknown[],
       _budget: number,
     ): Promise<CompactionResult> {
-      // P5 will implement auto-compaction. For now, no-op.
+      // Profile-truthful: supportsCompaction is false.
       return { compacted: false, history };
     },
 
-    async oneShot(_prompt: string, _model?: string): Promise<string> {
-      // Not yet implemented — P2 (provider routing) will enable this.
-      return "";
+    async oneShot(prompt: string, model?: string): Promise<string> {
+      let text = "";
+      let failure: string | null = null;
+      for await (const raw of turns.runTurn({
+        sessionId: "",
+        message: prompt,
+        ...(model ? { model } : {}),
+      })) {
+        const delta = safeDelta(raw, ADAPTER);
+        if (delta.type === "text") text += delta.content;
+        if (delta.type === "error") failure = delta.message;
+      }
+      if (failure) throw new Error(failure);
+      return text;
     },
   };
 

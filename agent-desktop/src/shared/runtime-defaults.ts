@@ -7,8 +7,7 @@ export const DEFAULT_LOCAL_GATEWAY_PORT = 8642;
 // repo's own history contains no 8855 port (only an embedding float).
 // Raven exposes NO OpenAI-compatible /v1 surface — its inbound HTTP is
 // `/health`, `/auth`, /rpc and the file/knowledge viewers. The desktop
-// therefore probes `/health` here and classifies it as attached
-// (read-only), not as a chat-completions lane.
+// probes `/health` here and drives `/rpc` through the Raven harness adapter.
 export const RAVEN_DEFAULT_PORT = 18792;
 
 /**

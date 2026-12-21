@@ -18,6 +18,7 @@ import {
 import { resolveWorkspaceTarget } from "../src/main/workspace-target.ts";
 import { startHelixFoundryMcpServer } from "../src/main/mcp/helix-foundry-mcp-server.ts";
 import { startOpenVikingMcpServer } from "../src/main/mcp/openviking-mcp-server.ts";
+import { startConsoleMcpServer } from "../src/main/mcp/console-mcp-server.ts";
 import {
   getWorkspaceHelixMcpStatus,
   getWorkspaceOpenVikingMcpStatus,
@@ -192,6 +193,47 @@ async function main(): Promise<void> {
     });
     console.log(
       `OpenViking MCP broker listening on ${openVikingMcpHost}:${openVikingMcpPort}`,
+    );
+  }
+
+  // Read-only console control-plane broker — the operator assistant's tool
+  // surface over the console's own state (runtime lanes, plans, MCP inventory,
+  // kanban, approvals). Read-only on purpose: write actions stay
+  // operator-gated. Same shape as the two brokers above; disable with
+  // CONSOLE_MCP_PORT=0 on a lane that does not want it.
+  const consoleMcpPortRaw = process.env.CONSOLE_MCP_PORT?.trim();
+  const consoleMcpPort = Number(consoleMcpPortRaw || 6788);
+  if (
+    !Number.isInteger(consoleMcpPort) ||
+    consoleMcpPort < 0 ||
+    consoleMcpPort > 65_535
+  ) {
+    throw new Error(`invalid CONSOLE_MCP_PORT: ${process.env.CONSOLE_MCP_PORT}`);
+  }
+  const consoleMcpHostPort = Number(
+    process.env.CONSOLE_MCP_HOST_PORT?.trim() || consoleMcpPort,
+  );
+  if (
+    !Number.isInteger(consoleMcpHostPort) ||
+    consoleMcpHostPort < 1 ||
+    consoleMcpHostPort > 65_535
+  ) {
+    throw new Error(
+      `invalid CONSOLE_MCP_HOST_PORT: ${process.env.CONSOLE_MCP_HOST_PORT}`,
+    );
+  }
+  const consoleMcpHost = process.env.CONSOLE_MCP_HOST?.trim() || "0.0.0.0";
+  if (consoleMcpPort !== 0) {
+    await startConsoleMcpServer({
+      host: consoleMcpHost,
+      port: consoleMcpPort,
+      advertisedHost:
+        process.env.CONSOLE_MCP_ADVERTISED_HOST?.trim() ||
+        "host.docker.internal",
+      advertisedPort: consoleMcpHostPort,
+    });
+    console.log(
+      `Console control-plane MCP broker listening on ${consoleMcpHost}:${consoleMcpPort}`,
     );
   }
 

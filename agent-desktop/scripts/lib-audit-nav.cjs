@@ -1,10 +1,10 @@
 /**
  * Shared navigation driver for the browser audits.
  *
- * The shell went two-level when the rail was reduced to six entries: the
- * primary views (home, chat, sessions, plans, runtime, settings) are reachable
- * directly with `[data-testid="nav-<id>"]`; every other screen is a capability
- * card on the Runtime hub, opened via `[data-testid="runtime-card-<id>"]`.
+ * The shell went two-level when the rail was reduced to four entries: the
+ * primary views (chat, plans, runtime, settings) are reachable directly with
+ * `[data-testid="nav-<id>"]`; Sessions live in the sidebar history section and
+ * every other screen is a capability card on the Runtime hub.
  *
  * Both selectors double as tests for the shell contract: if either disappears
  * the audit fails loudly instead of measuring nothing.
@@ -17,7 +17,7 @@
  * IronClaw cleanup and no runtime entry remains.
  */
 
-const RAIL_VIEWS = ["home", "chat", "sessions", "plans", "runtime", "settings"];
+const RAIL_VIEWS = ["chat", "plans", "runtime", "settings"];
 
 const HUB_VIEWS = [
   "agents",
@@ -98,6 +98,15 @@ async function openView(page, view) {
   await page
     .waitForSelector('[data-testid^="nav-"]', { timeout: 30000 })
     .catch(() => {});
+  if (view === "sessions") {
+    const btn = page.locator('[data-testid="nav-sessions"]').first();
+    if ((await btn.count()) === 0) {
+      throw new Error('history item [data-testid="nav-sessions"] not found');
+    }
+    await btn.click({ timeout: 15000 });
+    return;
+  }
+
   if (RAIL_VIEWS.includes(view)) {
     const btn = page.locator(`[data-testid="nav-${view}"]`).first();
     if ((await btn.count()) === 0) {
@@ -142,7 +151,7 @@ async function openView(page, view) {
 /** False when the app is sitting on the first-run gate rather than the rail. */
 async function railVisible(page) {
   return (
-    (await page.locator('[data-testid="nav-home"]').count()) > 0 ||
+    (await page.locator('[data-testid="nav-chat"]').count()) > 0 ||
     (await page.locator('[data-testid^="nav-"]').count()) > 0
   );
 }
@@ -157,13 +166,13 @@ async function maybeWalkFirstRunGate(page) {
   if ((await connect.count()) > 0) {
     await connect.first().click({ timeout: 15000 }).catch(() => {});
     await page
-      .waitForSelector('[data-testid="nav-home"]', { timeout: 20000 })
+      .waitForSelector('[data-testid="nav-chat"]', { timeout: 20000 })
       .catch(() => {});
     if (!(await railVisible(page))) {
       // second step of the gate
       await connect.first().click({ timeout: 15000 }).catch(() => {});
       await page
-        .waitForSelector('[data-testid="nav-home"]', { timeout: 60000 })
+        .waitForSelector('[data-testid="nav-chat"]', { timeout: 60000 })
         .catch(() => {});
     }
     return "connect";

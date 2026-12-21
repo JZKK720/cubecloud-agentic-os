@@ -34,7 +34,7 @@ async function isOnWelcome(page) {
 }
 
 async function isOnMain(page) {
-  return (await page.locator(".sidebar-nav").count()) > 0;
+  return (await page.locator(".cc-sidenav, .sidebar-nav").count()) > 0;
 }
 
 async function connectToMockGateway(page) {
@@ -75,7 +75,7 @@ async function connectToMockGateway(page) {
 }
 
 async function clickTab(page, label) {
-  const scope = page.locator(".sidebar-nav, .sidebar");
+  const scope = page.locator(".cc-sidenav, .sidebar-nav, .sidebar");
   const exact = scope
     .getByRole("button", { name: new RegExp(`^${label}$`) })
     .first();
@@ -87,6 +87,24 @@ async function clickTab(page, label) {
   if (await fallback.count()) {
     await fallback.click({ timeout: 5000 });
     return true;
+  }
+
+  // CodeGraph and EverOS live behind the Runtime hub, not as rail peers.
+  const runtime = scope
+    .getByRole("button", { name: /^Runtime$/ })
+    .first();
+  if (await runtime.count()) {
+    await runtime.click({ timeout: 5000 });
+    const hub = page.locator(".runtime-hub");
+    await hub.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    const card =
+      (await hub.locator(`[data-testid="runtime-card-${label.toLowerCase()}"]`).count()) > 0
+        ? hub.locator(`[data-testid="runtime-card-${label.toLowerCase()}"]`).first()
+        : hub.getByText(label, { exact: true }).first();
+    if (await card.count()) {
+      await card.click({ timeout: 5000 });
+      return true;
+    }
   }
   return false;
 }
@@ -120,9 +138,14 @@ async function main() {
 
     await connectToMockGateway(page);
 
-    // Capture the two new screens.
-    await captureTab(page, "CodeGraph", "codegraph.png");
-    await captureTab(page, "EverOS", "everos.png");
+    // Capture the two new screens. Both are Runtime hub cards, so return to
+    // the rail between captures rather than assuming they are rail peers.
+    for (const [label, out] of [
+      ["CodeGraph", "codegraph.png"],
+      ["EverOS", "everos.png"],
+    ]) {
+      await captureTab(page, label, out);
+    }
 
     console.log("[done] both previews captured");
   } finally {

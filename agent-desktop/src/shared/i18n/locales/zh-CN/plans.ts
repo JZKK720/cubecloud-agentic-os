@@ -59,4 +59,13 @@ Depends on: 搭建欢迎界面
 ## 把欢迎弹窗并入整体布局
 这个弹窗应当成为用户可按配置忽略并记住的界面之一。
 `,
+
+  kanban: {
+    title: "看板",
+    placeholder: "新任务标题",
+    add: "添加任务",
+    empty: "此列暂无任务。",
+    complete: "完成",
+    block: "阻塞",
+  },
 } as const;

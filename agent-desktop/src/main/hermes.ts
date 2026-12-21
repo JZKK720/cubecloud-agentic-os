@@ -1871,7 +1871,7 @@ let apiServerAvailable: boolean | null = null; // cached after first check
 let _harnessRegistry: ReturnType<typeof createHarnessRegistry> | null = null;
 
 /** Lazily create the harness registry (shared by the policy chain and chat). */
-function getHarnessRegistry(): ReturnType<typeof createHarnessRegistry> {
+export function getHarnessRegistry(): ReturnType<typeof createHarnessRegistry> {
   if (!_harnessRegistry) {
     _harnessRegistry = createHarnessRegistry();
   }

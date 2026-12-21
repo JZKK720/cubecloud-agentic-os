@@ -275,10 +275,12 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} sudah terpasang dan tetap menjadi runtime bawaan Cubecloud Foundry.", summaryMissing: "{{runtime}} adalah runtime bawaan dan dapat dipasang secara lokal dari proses orientasi." },
     raven: {
-      summaryAttached: "{{runtime}} saat ini terhubung melalui gateway headless-nya (hanya terlihat lewat health; RPC WebSocket, tanpa permukaan OpenAI /v1).",
+      summaryAttached: "{{runtime}} saat ini terhubung melalui gateway headless-nya (RPC WebSocket — desktop memanggil /rpc langsung, bukan permukaan OpenAI /v1).",
       summaryDetected: "CLI {{runtime}} terdeteksi di PATH saat ini; hubungkan melalui alur gateway di layar selamat datang.",
       summaryOptional: "{{runtime}} bersifat opsional. Pasang secara eksternal saat Anda ingin memori yang berevolusi sendiri; jalur gateway sudah terpasang.",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} terhubung ke server sesi ruang kerja dan dapat melayani giliran.", summaryMissing: "{{runtime}} bersifat opsional. Jalankan server cubecloud-agent (port 6767) untuk memakainya sebagai jalur runtime." },
+    acp: { summaryInstalled: "{{runtime}} siap: agen ACP telah dikonfigurasi dan dipasangkan.", summaryMissing: "{{runtime}} bersifat opsional. Tambahkan agen di acp.agents pada config.yaml untuk memasangkannya." },
   },
   carefulAlternatives: {
       "rm-recursive": "Gunakan `rm -i` (interaktif) atau pindahkan direktori ke tempat sampah.",
@@ -328,5 +330,15 @@ export default {
       remoteHint: "Gunakan URL dasar gateway Raven. Jika autentikasi aktif, sertakan token untuk gateway jarak jauh tersebut.",
       sshSecretHint: "Opsional untuk SSH kecuali gateway Raven jarak jauh meminta token pada permintaan melalui tunnel.",
     },
+  },
+
+  acpPairing: {
+    title: "Pemasangan ACP",
+    hint: "Agen yang dikendalikan desktop melalui Agent Client Protocol. Tambahkan perintah agen (mis. raven acp) lalu pilih jalur runtime agen ACP.",
+    namePlaceholder: "Nama agen",
+    commandPlaceholder: "Perintah (mis. raven acp)",
+    add: "Tambah agen",
+    remove: "Hapus",
+    cubecloudHint: "Juga dipasangkan di cubecloud-agent — diubah melalui CLI-nya sendiri (cubecloud-agent acp-agent), bukan dengan menulis konfigurasinya:",
   },
 } as const;

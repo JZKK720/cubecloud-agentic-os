@@ -788,6 +788,43 @@ interface CredentialPoolEntry {
   key?: string;
 }
 
+interface KanbanBoard {
+  slug: string;
+  name?: string;
+  description?: string;
+  current?: boolean;
+  archived?: boolean;
+  task_count?: number;
+  [key: string]: unknown;
+}
+
+interface KanbanTask {
+  id: string;
+  title: string;
+  status?: string;
+  assignee?: string | null;
+  priority?: number;
+  body?: string;
+  tenant?: string;
+  created_at?: string;
+  updated_at?: string;
+  [key: string]: unknown;
+}
+
+interface KanbanTaskDetail {
+  task?: KanbanTask;
+  comments?: unknown[];
+  events?: unknown[];
+  runs?: unknown[];
+  [key: string]: unknown;
+}
+
+interface KanbanResult<T = unknown> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
 interface KanbanCreateTaskInput {
   title: string;
   body?: string;
@@ -1053,6 +1090,19 @@ interface HermesAPI {
   approvalHasPending: () => Promise<boolean>;
 
   listRuntimeProviders: () => Promise<RuntimeProviderSnapshot[]>;
+  listAcpAgents: (profile?: string) => Promise<{
+    desktop: Array<{ name: string; command: string }>;
+    cubecloud: Array<{ name: string; command: string }>;
+  }>;
+  saveAcpAgents: (
+    agents: Array<{ name: string; command: string }>,
+    profile?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  mutateCubecloudAcpAgent: (
+    action: "add" | "remove",
+    agent: { name: string; command?: string },
+  ) => Promise<{ ok: boolean; error?: string }>;
+
   runRuntimeProviderAction: (
     providerId: RuntimeProviderId,
     actionId: RuntimeProviderActionId,
@@ -1689,6 +1739,23 @@ interface HermesAPI {
     dryRun?: boolean,
     profile?: string,
   ) => Promise<{ success: boolean; data?: unknown; error?: string }>;
+
+  // Kanban board methods (restored)
+  kanbanListBoards: (includeArchived?: boolean, profile?: string) => Promise<KanbanResult<KanbanBoard[]>>;
+  kanbanCurrentBoard: (profile?: string) => Promise<KanbanResult<string>>;
+  kanbanSwitchBoard: (slug: string, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanCreateBoard: (slug: string, name?: string, switchAfter?: boolean, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanRemoveBoard: (slug: string, hardDelete?: boolean, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanListTasks: (opts?: { status?: string; assignee?: string; tenant?: string; includeArchived?: boolean; profile?: string }) => Promise<KanbanResult<KanbanTask[]>>;
+  kanbanGetTask: (taskId: string, profile?: string) => Promise<KanbanResult<KanbanTaskDetail>>;
+  kanbanAssignTask: (taskId: string, assignee: string | null, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanCompleteTask: (taskId: string, result?: string, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanBlockTask: (taskId: string, reason?: string, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanUnblockTask: (taskId: string, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanArchiveTask: (taskId: string, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanSpecifyTask: (taskId: string, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanReclaimTask: (taskId: string, reason?: string, profile?: string) => Promise<KanbanResult<void>>;
+  kanbanCommentTask: (taskId: string, body: string, profile?: string) => Promise<KanbanResult<void>>;
   codegraphCliStatus: () => Promise<CodeGraphCliStatus>;
   codegraphInstallCli: () => Promise<{
     success: boolean;
@@ -1905,38 +1972,7 @@ interface HermesAPI {
     env: Record<string, string>;
     toolNames: string[];
     description: string;
-  }>;
-  // Moo Tasks sidecar (agent-native kanban with an MCP server).
-  mooTasksSidecarStatus: () => Promise<{
-    state: string;
-    running: boolean;
-    pid: number | null;
-    port: number | null;
-    baseUrl: string;
-    mcpUrl: string;
-    lastError: string | null;
-    crashCount: number;
-    startedAt: number | null;
-    uptimeMs: number | null;
-    reason: string | null;
-  }>;
-  mooTasksSidecarStart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => Promise<unknown>;
-  mooTasksSidecarStop: () => Promise<unknown>;
-  mooTasksSidecarRestart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => Promise<unknown>;
-  mooTasksSidecarLogTail: () => Promise<{
-    lines: string[];
-    totalBytes: number;
-  }>;
-  mooTasksSidecarClearLogs: () => Promise<unknown>;
-  // Knowledge surface tool manifest.
+  }>;  // Knowledge surface tool manifest.
   knowledgeToolManifest: () => Promise<unknown>;
   xerjConfigRead: () => Promise<XerjPublicConfig>;
   xerjConfigSave: (
@@ -2440,6 +2476,10 @@ interface HermesAPI {
     id: string,
     profile?: string,
   ) => Promise<DispatchResultShape>;
+  plansTaskStatus: (
+    id: string,
+    profile?: string,
+  ) => Promise<Record<string, string>>;
 
   // Careful (Step 9 of the V2 rollout, ported from gstack's
   // /careful). Verdict is `safe | warn | block`. In V1 only `warn`

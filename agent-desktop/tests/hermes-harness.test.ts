@@ -131,7 +131,8 @@ describe("HermesHarness", () => {
 
     expect(deltas[0]).toEqual({ type: "reasoning", content: "thinking..." });
     expect(deltas[1]).toEqual({ type: "text", content: "answer" });
-    expect(deltas[2]).toEqual({ type: "done", sessionId: undefined });
+    // The provider reported no session id, so done echoes the desktop's key.
+    expect(deltas[2]).toEqual({ type: "done", sessionId: "test-3" });
   });
 
   it("runTurn yields usage delta when onUsage is called", async () => {

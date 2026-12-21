@@ -1,6 +1,8 @@
 export type RuntimeProviderId =
   | "hermes"  | "raven"
-  | "deepseek-harness";
+  | "deepseek-harness"
+  | "cubecloud-agent"
+  | "acp";
 
 export type TaskOrchestratorId = "hermes";
 
@@ -219,9 +221,60 @@ export const RUNTIME_PROVIDER_CATALOG = [
     preferredTaskOrchestratorIds: ["hermes"],
     notes: [
       "Raven is EverMind's self-improving agent harness built on EverOS. It provides memory, SkillForge skills, Sentinel proactivity, and 12 messaging gateways.",
-      "The desktop attaches to Raven's headless gateway on 18792. V2.10.84 — that gateway is WebSocket RPC, not an OpenAI-compatible HTTP surface: Raven serves `/health`, `/auth`, `/rpc` (263 RPC methods incl. `turn.send`) and the file/knowledge viewers, but no `/v1/chat/completions`. Raven is classified as an attached, health-visible lane rather than a chat-completions lane; its own WebUI on 18793 is the interactive surface.",
+      "The desktop attaches to Raven's headless gateway on 18792. That gateway is WebSocket RPC, not an OpenAI-compatible HTTP surface: Raven serves `/health`, `/auth`, `/rpc` (263 RPC methods incl. `turn.send`) and the file/knowledge viewers, but no `/v1/chat/completions`. The desktop's Raven harness adapter speaks `/rpc` directly (system.hello → turn.subscribe → turn.send, authenticated with the token from `~/.raven/serve.json`), so Raven is a chat-capable lane once a model provider is configured (`raven onboard`). Its own WebUI on 18793 is a separate interactive surface.",
       "Raven is actively developed upstream (0.2.x, Apache-2.0). The runtime slot is activated as 'optional' — the desktop probes the 18792 gateway and auto-detects it when the gateway is running. Users choose Raven for self-evolving memory; Hermes remains the default.",
       "EverOS (already integrated as a Tier 2 support surface) is Raven's memory backend — the two are complementary, not redundant.",
+    ],
+  },
+  {
+    id: "cubecloud-agent",
+    displayName: "AI Workspace (cubecloud-agent)",
+    role: "primary-runtime",
+    integrationStatus: "optional",
+    onboardingSurface: "settings",
+    connectionModes: ["local-gateway", "remote-gateway"],
+    capabilities: {
+      canInstallLocally: true,
+      canAttachToExistingLocalGateway: true,
+      canAttachToRemoteGateway: true,
+      canAttachViaSshTunnel: false,
+      canDiscoverViaDocker: true,
+      canImportExistingState: false,
+      canDiscoverLocalCli: true,
+      exposesChatGateway: false,
+      supportsTaskExecution: true,
+      supportsWorkflowDispatch: false,
+    },
+    preferredTaskOrchestratorIds: ["hermes"],
+    notes: [
+      "AI Workspace is cubecloud-agent's session server (POST /v1/sessions, SSE /stream, /events). The desktop is normally a read-only viewer of it; the cubecloud-agent harness adapter is the one place a chat turn drives a session.",
+      "The adapter creates a session when the desktop has none, opens the SSE stream before posting the user message, and maps response.output_text.delta, reasoning and tool items onto the shared harness deltas.",
+      "It runs over the same origin/credential path the Workspace console already uses, so it needs no separate secret.",
+    ],
+  },
+  {
+    id: "acp",
+    displayName: "ACP agent",
+    role: "primary-runtime",
+    integrationStatus: "optional",
+    onboardingSurface: "settings",
+    connectionModes: ["embedded-local"],
+    capabilities: {
+      canInstallLocally: false,
+      canAttachToExistingLocalGateway: false,
+      canAttachToRemoteGateway: false,
+      canAttachViaSshTunnel: false,
+      canDiscoverViaDocker: false,
+      canImportExistingState: false,
+      canDiscoverLocalCli: true,
+      exposesChatGateway: false,
+      supportsTaskExecution: true,
+      supportsWorkflowDispatch: false,
+    },
+    preferredTaskOrchestratorIds: ["hermes"],
+    notes: [
+      "ACP (Agent Client Protocol) is the vendor-neutral stdio protocol for driving an agent process. The desktop is itself an ACP client: configure one or more agents under `acp.agents` in config.yaml and this lane spawns and drives them.",
+      "One list pairs every agent: Raven (`raven acp`), Hermes (`hermes acp --accept-hooks`), or a cubecloud-agent `acp:<slug>` command. The adapter spawns the agent per turn and maps session/update onto the shared harness deltas.",
     ],
   },
 ] as const satisfies readonly RuntimeProviderDefinition[];
@@ -243,7 +296,7 @@ export const TASK_ORCHESTRATOR_CATALOG = [
     },
     notes: [
       "Hermes is the native task dispatch backend. The Plans screen's Dispatch button creates tasks via the Hermes CLI kanban subcommand.",
-      "The board UI is provided by moo-tasks (agent-native kanban with 14 MCP tools). Hermes dispatch creates the tasks; moo-tasks provides the visual board.",
+      "The board UI is the Kanban board on the Plans screen (backed by the same `hermes kanban` CLI).",
     ],
   },
 ] as const satisfies readonly TaskOrchestratorDefinition[];
@@ -314,6 +367,18 @@ const DOCKER_DISCOVERY_TARGETS: Record<
     // no chat port, so these exist only so a container match can be reported
     // honestly rather than left undiscoverable.
     preferredPorts: [],
+  },
+  acp: {
+    id: "acp",
+    displayName: "ACP agent",
+    keywords: ["acp"],
+    preferredPorts: [],
+  },
+  "cubecloud-agent": {
+    id: "cubecloud-agent",
+    displayName: "AI Workspace (cubecloud-agent)",
+    keywords: ["cubecloud-agent", "cubecloud_agent", "ai-workspace"],
+    preferredPorts: [6767, 8000],
   },
 };
 

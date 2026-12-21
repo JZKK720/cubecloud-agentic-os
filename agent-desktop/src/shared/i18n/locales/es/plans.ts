@@ -63,4 +63,13 @@ inyectamos en el prompt del sistema.
 El modal debe ser una de las superficies que el usuario puede descartar y
 recordar por perfil.
 `,
+
+  kanban: {
+    title: "Tablero Kanban",
+    placeholder: "Título de la nueva tarea",
+    add: "Añadir tarea",
+    empty: "Aún no hay tareas en esta columna.",
+    complete: "Completar",
+    block: "Bloquear",
+  },
 } as const;

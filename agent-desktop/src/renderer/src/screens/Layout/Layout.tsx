@@ -5,7 +5,9 @@ import { useState, useCallback, useEffect, lazy, Suspense } from "react";
 // pulling the implementation into the entry chunk.
 import type { ChatMessage } from "../Chat/types";
 import type { WorkspaceChatDraft } from "../Workspace/Workspace";
+import type { AgentChatSession } from "@cubecloud/platform-core";
 import type { Attachment } from "../../../../shared/attachments";
+import { useApprovalInbox } from "../../hooks/useApprovalInbox";
 import {
   dbItemsToChatMessages,
   type DbHistoryItem,
@@ -14,10 +16,8 @@ import VerifyWarningBanner from "../../components/VerifyWarningBanner";
 import cubecloudMark from "../../assets/cubecloud-mark-ondark.svg";
 import {
   ChatBubble,
-  Clock,
   Settings as SettingsIcon,
   Download,
-  Home as HomeIcon,
   Plans as PlansIcon,
   Boxes,
 } from "../../assets/icons";
@@ -36,15 +36,13 @@ import {
 } from "@astryxdesign/core";
 import { FileText as LicensingIcon } from "lucide-react";
 import { useI18n } from "../../components/useI18n";
-import HomeScreen from "../Home/Home";
 import RuntimeHub from "../RuntimeHub/Runtime";
 import { RUNTIME_CARD_BY_VIEW, RUNTIME_GROUPS } from "../RuntimeHub/catalog";
 import { useRuntimePins } from "../RuntimeHub/useRuntimePins";
 
 // Lazy screen imports — keep the entry chunk small. Each screen becomes its
-// own chunk. Chat loads on mount (it is the primary surface); the rest load
-// on first visit. Home/RuntimeHub stay eager because they are the default
-// landing surface and the pinned-rail target.
+// own chunk. Chat is the default workbench surface; the rest load on first
+// visit. RuntimeHub stays eager because it is the pinned-rail target.
 const Chat = lazy(() => import("../Chat/Chat"));
 const Sessions = lazy(() => import("../Sessions/Sessions"));
 const Agents = lazy(() => import("../Agents/Agents"));
@@ -70,7 +68,6 @@ const Foundry = lazy(() => import("../Foundry/Foundry"));
 const Swarm = lazy(() => import("../Swarm/Swarm"));
 const Knowledge = lazy(() => import("../Knowledge/Knowledge"));
 type View =
-  | "home"
   | "chat"
   | "sessions"
   | "plans"
@@ -98,15 +95,13 @@ type View =
   | "settings";
 
 const NAV_ITEMS = [
-  { view: "home", icon: HomeIcon, labelKey: "navigation.home" },
   { view: "chat", icon: ChatBubble, labelKey: "navigation.chat" },
-  { view: "sessions", icon: Clock, labelKey: "navigation.sessions" },
   { view: "plans", icon: PlansIcon, labelKey: "navigation.plans" },
   { view: "runtime", icon: Boxes, labelKey: "navigation.runtime" },
   { view: "settings", icon: SettingsIcon, labelKey: "navigation.settings" },
 ] as const satisfies readonly {
   view: View;
-  icon: typeof HomeIcon;
+  icon: typeof ChatBubble;
   labelKey: string;
 }[];
 
@@ -150,7 +145,7 @@ function Layout({
   onDismissVerifyWarning,
 }: LayoutProps = {}): React.JSX.Element {
   const { t } = useI18n();
-  const [view, setView] = useState<View>("home");
+  const [view, setView] = useState<View>("chat");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(
     () => {
@@ -171,8 +166,11 @@ function Layout({
   // Tabs lazy-mount on first visit, then stay mounted (display:none toggle).
   // Keeps IPC refetch / DOM rebuild off the tab-switch hot path.
   const [visitedViews, setVisitedViews] = useState<Set<View>>(
-    () => new Set<View>(["home"]),
+    () => new Set<View>(["chat"]),
   );
+  const [recentSessions, setRecentSessions] = useState<AgentChatSession[]>([]);
+  const [approvalRequest, setApprovalRequest] = useState(0);
+  const approvals = useApprovalInbox();
   // MCP sidebar badge — shows enabled/total next to the MCP nav item.
   // null means "unknown / not loaded yet"; 0 is a real value.
   const [mcpCount, setMcpCount] = useState<{
@@ -379,23 +377,22 @@ function Layout({
     goTo("chat");
   }, [goTo]);
 
-  // Home composer: clear the conversation, prime the composer with the
-  // typed text (if any) and land on chat. An empty string is allowed —
-  // it behaves exactly like a plain "new chat".
-  const handleStartChatFromHome = useCallback(
-    (text: string) => {
-      window.hermesAPI.abortChat();
-      setMessages([]);
-      setCurrentSessionId(null);
-      setWorkspaceDraft({
-        nonce: `${Date.now()}`,
-        text,
-        attachments: [],
-      });
-      goTo("chat");
-    },
-    [goTo],
-  );
+  // Sidebar history stays one click away without a peer Sessions destination.
+  useEffect(() => {
+    let cancelled = false;
+    const load = async (): Promise<void> => {
+      try {
+        const rows = await window.hermesAPI.listCachedSessions(5);
+        if (!cancelled) setRecentSessions(Array.isArray(rows) ? rows : []);
+      } catch {
+        // Keep the previous list on transient IPC failure.
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSessionId]);
 
   // Listen for menu IPC events (Cmd+N, Cmd+K from app menu)
   useEffect(() => {
@@ -512,6 +509,51 @@ function Layout({
           }
         />
       ))}
+      <div className="cc-sidenav-history" data-testid="side-session-history">
+        <button
+          type="button"
+          className={`cc-sidenav-history-head ${view === "sessions" ? "active" : ""}`}
+          onClick={() => goTo("sessions")}
+          data-testid="nav-sessions"
+          aria-label={t("sessions.title")}
+        >
+          <span>{t("sessions.title")}</span>
+          <span className="cc-sidenav-history-count">
+            {recentSessions.length}
+          </span>
+        </button>
+        {recentSessions.length === 0 ? (
+          <p className="cc-sidenav-history-empty">{t("sessions.empty")}</p>
+        ) : (
+          <ul className="cc-sidenav-history-list">
+            {recentSessions.map((session) => (
+              <li key={session.id}>
+                <button
+                  type="button"
+                  className={`cc-sidenav-session ${currentSessionId === session.id ? "active" : ""}`}
+                  onClick={() => void handleResumeSession(session.id)}
+                  title={session.title}
+                >
+                  {session.title || t("sessions.newConversation")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {approvals.pendingCount > 0 && (
+          <button
+            type="button"
+            className="cc-sidenav-approvals"
+            onClick={() => {
+              setApprovalRequest((n) => n + 1);
+              goTo("chat");
+            }}
+            data-testid="nav-approvals"
+          >
+            {t("navigation.approvals")} · {approvals.pendingCount}
+          </button>
+        )}
+      </div>
       {pinnedCards.length > 0 && (
         <div className="cc-sidenav-pins" role="group" aria-label={t("runtime.pinned")}>
           {pinnedCards.map((card) => (
@@ -533,15 +575,6 @@ function Layout({
     <AppShell variant="section" className="cc-shell" sideNav={sideNav} contentPadding={0}>
       <main className="content">
         <Suspense fallback={<div className="cc-pane-loading" aria-busy="true" />}>
-        {visitedViews.has("home") && (
-          <div data-pane="home" style={paneStyle("home")}>
-            <HomeScreen
-              onNavigate={(dest) => goTo(dest as View)}
-              onStartChat={handleStartChatFromHome}
-              onResumeSession={handleResumeSession}
-            />
-          </div>
-        )}
         {verifyWarning && onReinstall && onDismissVerifyWarning && (
           <VerifyWarningBanner
             onReinstall={onReinstall}
@@ -553,8 +586,15 @@ function Layout({
             messages={messages}
             setMessages={setMessages}
             sessionId={currentSessionId}
+            sessionTitle={
+              recentSessions.find((session) => session.id === currentSessionId)
+                ?.title ?? null
+            }
             profile={activeProfile}
-            
+            approvalEntries={approvals.entries}
+            pendingApprovals={approvals.pendingCount}
+            onRefreshApprovals={approvals.refresh}
+            openApprovalRequest={approvalRequest}
             composerPrefill={workspaceDraft}
             onNewChat={handleNewChat}
           />

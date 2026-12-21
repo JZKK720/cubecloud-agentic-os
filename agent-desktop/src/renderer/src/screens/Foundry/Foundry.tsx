@@ -32,6 +32,42 @@ import {
 
 type Workspace = { workspaceId: string; role: string };
 
+export interface FoundryOntologySummary {
+  id: string;
+  name: string;
+  goal: string;
+  version: string | null;
+}
+
+function summarizeOntology(raw: unknown, index: number): FoundryOntologySummary {
+  if (!raw || typeof raw !== "object") {
+    return {
+      id: `ontology-${index}`,
+      name: String(raw ?? `Ontology ${index + 1}`),
+      goal: "",
+      version: null,
+    };
+  }
+  const record = raw as Record<string, unknown>;
+  const readString = (...keys: string[]): string => {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+      if (typeof value === "number") return String(value);
+    }
+    return "";
+  };
+  const id =
+    readString("id", "ontologyId", "ontology_id") || `ontology-${index}`;
+  const name =
+    readString("name", "title", "displayName", "slug") || `Ontology ${index + 1}`;
+  const goal = readString("goal", "description", "summary");
+  const version =
+    readString("version", "currentVersion", "current_version", "versionId") ||
+    null;
+  return { id, name, goal, version };
+}
+
 type State =
   | { kind: "idle" }
   | { kind: "loading" }
@@ -61,7 +97,9 @@ export default function Foundry(): React.JSX.Element {
   const [discoveryLoading, setDiscoveryLoading] = useState(true);
   const [state, setState] = useState<State>({ kind: "idle" });
   const [selected, setSelected] = useState<string | null>(null);
-  const [ontologies, setOntologies] = useState<unknown[] | null>(null);
+  const [ontologies, setOntologies] = useState<FoundryOntologySummary[] | null>(
+    null,
+  );
   const [kinds, setKinds] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -145,7 +183,11 @@ export default function Foundry(): React.JSX.Element {
         window.hermesAPI.foundryConnectorKinds(selected).catch(() => null),
       ]);
       if (cancelled) return;
-      setOntologies(onto && onto.ok ? onto.ontologies : []);
+      setOntologies(
+        onto && onto.ok
+          ? onto.ontologies.map((row, index) => summarizeOntology(row, index))
+          : [],
+      );
       setKinds(kind && kind.ok ? kind.kinds : []);
       if (onto && !onto.ok) setError(onto.error);
     })();
@@ -477,12 +519,26 @@ export default function Foundry(): React.JSX.Element {
               </p>
             ) : (
               <ul className="foundry-list mcp-list">
-                {ontologies.map((o, i) => (
-                  <li key={i} className="foundry-list-item mcp-row">
+                {ontologies.map((ontology) => (
+                  <li key={ontology.id} className="foundry-list-item mcp-row">
                     <Database size={14} />
-                    <code className="mcp-row-detail">
-                      {JSON.stringify(o).slice(0, 120)}
-                    </code>
+                    <span className="mcp-row-detail">
+                      <span className="foundry-ontology-name">
+                        {ontology.name}
+                      </span>
+                      {ontology.version ? (
+                        <span className="foundry-ontology-version">
+                          {" "}
+                          · v{ontology.version}
+                        </span>
+                      ) : null}
+                      {ontology.goal ? (
+                        <span className="foundry-ontology-goal">
+                          {" "}
+                          — {ontology.goal}
+                        </span>
+                      ) : null}
+                    </span>
                   </li>
                 ))}
               </ul>

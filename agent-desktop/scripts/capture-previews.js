@@ -7,7 +7,7 @@ const rootDir = path.resolve(__dirname, "..");
 const previewsDir = path.join(rootDir, "previews");
 
 const tabScreens = [
-  ["chat.png", "Chat"],
+  ["chat.png", "Foundry Assistant"],
   ["sessions.png", "Sessions"],
   ["agents.png", "Profiles"],
   ["persona.png", "Persona"],
@@ -175,7 +175,7 @@ async function captureUiPreviews() {
     // sidebar should already be in English when we reach this point.
     // As a defensive check, bail out if the sidebar text isn't English.
     const sidebarText = await page
-      .locator(".sidebar-nav")
+      .locator(".cc-sidenav, .sidebar-nav")
       .innerText()
       .catch(() => "");
     if (/[一-鿿]/.test(sidebarText)) {
@@ -260,8 +260,8 @@ async function captureUiPreviews() {
 async function isOnboardingScreen(page) {
   // The main layout always renders a sidebar; if we don't see one the
   // app is still on Welcome / Setup / Install.
-  if (await page.locator(".sidebar").count()) return false;
-  if (await page.locator(".sidebar-nav").count()) return false;
+  if (await page.locator(".cc-sidenav, .sidebar").count()) return false;
+  if (await page.locator(".cc-sidenav, .sidebar-nav").count()) return false;
   if (await page.locator(".layout").count()) return false;
   return true;
 }

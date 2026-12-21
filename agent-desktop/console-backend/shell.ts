@@ -47,17 +47,20 @@ export function renderConsoleLoginHtml(): string {
     <meta name="robots" content="noindex, nofollow">
     <title>Cubecloud Console sign in</title>
     <style>
+      /* Mirrors src/renderer/src/assets/cubecloud-theme.css (the Foundry
+         design system). Keep these in sync when brand tokens move. */
       :root {
         color-scheme: light dark;
         font-family: "Fira Sans", "Aptos", "Segoe UI", sans-serif;
-        --page: light-dark(#f2f5f3, #111714);
-        --panel: light-dark(#fbfdfc, #18201c);
-        --text: light-dark(#18201c, #edf4f0);
-        --muted: light-dark(#56635c, #aebcb4);
-        --line: light-dark(#cbd5cf, #3b4841);
-        --accent: light-dark(#12683b, #62d99a);
-        --accent-text: light-dark(#f7fbf9, #0d2418);
-        --danger: light-dark(#a12626, #ff9e9e);
+        --page: light-dark(#f4f5f7, #14171d);          /* background-body */
+        --panel: light-dark(#ffffff, #1b1f27);         /* background-card */
+        --text: light-dark(#0f1722, #e8edf4);          /* text-primary */
+        --muted: light-dark(#46505f, #9aa6b8);         /* text-secondary */
+        --line: light-dark(#c3ccd8, #3a4356);          /* border-emphasized */
+        --accent: light-dark(#003f7a, #2563eb);        /* accent */
+        --accent-hover: light-dark(#002d58, #53a2ff);  /* accent-hover */
+        --accent-text: light-dark(#ffffff, #ffffff);  /* on-accent */
+        --danger: light-dark(#7b0210, #ffb2b8);        /* text-red */
       }
       * { box-sizing: border-box; }
       body {
@@ -136,7 +139,7 @@ export function renderConsoleLoginHtml(): string {
         cursor: pointer;
         transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
       }
-      button:hover { transform: translateY(-1px); }
+      button:hover { transform: translateY(-1px); background: var(--accent-hover); }
       button:active { transform: translateY(0); }
       button:disabled { cursor: wait; opacity: 0.7; }
       button:focus-visible {

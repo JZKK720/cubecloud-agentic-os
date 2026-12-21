@@ -18,6 +18,8 @@ import {
 import { createHermesHarness } from "./hermes-harness";
 import { createRavenHarness } from "./raven-harness";
 import { createDeepSeekHarness } from "./deepseek-harness";
+import { createCubecloudAgentHarness } from "./cubecloud-agent-harness";
+import { createAcpHarness } from "./acp-harness";
 import { listMcpServers } from "../mcp-config";
 import { getConfigValue } from "../config";
 
@@ -38,9 +40,9 @@ export interface HarnessRegistry {
 /** Create the harness registry with all 4 runtime providers. */
 export function createHarnessRegistry(): HarnessRegistry {
   const adapters = new Map<string, Harness>([
-    ["hermes", createHermesHarness()],    // Raven's 18792 gateway is WebSocket RPC with no /v1 chat route, so this
-    // adapter is fail-open: it reports the raven-no-chat-completions code
-    // rather than streaming an empty turn. See raven-harness.ts.
+    ["hermes", createHermesHarness()],
+    // Raven's 18792 gateway is WebSocket RPC (no /v1 chat route); this
+    // adapter drives `turn.send` directly. See raven-harness.ts.
     ["raven", createRavenHarness()],
     // Fifth lane: dsh speaks JSON-RPC 2.0 over stdio, not HTTP. The MCP
     // inventory is projected into the runtime per turn, so a server the
@@ -51,6 +53,11 @@ export function createHarnessRegistry(): HarnessRegistry {
         mcpServers: () => listMcpServers(),
       }),
     ],
+    // AI Workspace (cubecloud-agent) — its own session turn lane
+    // (`/v1/sessions` + SSE). The console is otherwise a read-only viewer.
+    ["cubecloud-agent", createCubecloudAgentHarness()],
+    // First-class ACP pairing: one adapter drives any agent under `acp.agents`.
+    ["acp", createAcpHarness()],
   ]);
 
   const resolve: HarnessResolver = async (_sessionId: string) => {

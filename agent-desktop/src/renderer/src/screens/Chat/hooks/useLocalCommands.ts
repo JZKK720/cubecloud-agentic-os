@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useI18n } from "../../../components/useI18n";
 import { SLASH_COMMANDS } from "../slashCommands";
+import { loadOperatorPosture } from "../operatorPosture";
 import type { UsageState } from "../types";
 
 interface UseLocalCommandsArgs {
@@ -51,6 +52,93 @@ export function useLocalCommands({
       const cmd = cmdText.trim().split(/\s+/)[0].toLowerCase();
 
       switch (cmd) {
+        case "/console": {
+          const posture = await loadOperatorPosture(profile);
+          const lines = [
+            `**Foundry Console Posture**\n`,
+            `- **Runtimes:** ${posture.runtimesReady}/${posture.runtimesTotal} available`,
+            `- **Plans:** ${posture.plansActive} dispatched`,
+            `- **Swarm:** ${posture.swarmActive} active subagent(s)`,
+            `- **MCP:** ${posture.mcpEnabled}/${posture.mcpServers} enabled`,
+            `- **Approvals:** ${posture.approvalsPending} waiting`,
+          ];
+          addAgentMessage(lines.join("\n"));
+          return true;
+        }
+
+        case "/runtimes": {
+          const runtimes = await window.hermesAPI.listRuntimeProviders();
+          const rows = (Array.isArray(runtimes) ? runtimes : [])
+            .map(
+              (r) =>
+                `- **${r.definition?.displayName ?? r.definition?.id ?? "runtime"}** — ${r.available ? "available" : r.status}`,
+            )
+            .join("\n");
+          addAgentMessage(
+            rows ? `**Runtime Lanes**\n\n${rows}` : "_No runtime lanes reported._",
+          );
+          return true;
+        }
+
+        case "/workspaces": {
+          const result = await window.hermesAPI.foundryWorkspaces();
+          if (!result || result.ok === false) {
+            addAgentMessage(
+              `**Workspaces**\n\n_Could not read workspaces: ${(result as { error?: string })?.error ?? "unavailable"}._`,
+            );
+            return true;
+          }
+          const rows = result.workspaces
+            .map((w) => `- **${w.workspaceId}** (${w.role})`)
+            .join("\n");
+          addAgentMessage(
+            rows
+              ? `**Workspaces** (owner: ${result.owner})\n\n${rows}`
+              : "_No workspaces visible._",
+          );
+          return true;
+        }
+
+        case "/plans": {
+          const plans = await window.hermesAPI.plansList(profile);
+          const rows = (Array.isArray(plans) ? plans : [])
+            .map(
+              (p) =>
+                `- **${p.title}** — ${p.dispatchedAt ? "dispatched" : "not dispatched"}`,
+            )
+            .join("\n");
+          addAgentMessage(
+            rows ? `**Plans**\n\n${rows}` : "_No plans yet._",
+          );
+          return true;
+        }
+
+        case "/swarm": {
+          const agents = await window.hermesAPI.listSwarmAgents();
+          const rows = (Array.isArray(agents) ? agents : [])
+            .map((a) => `- \`${a.id.slice(-6)}\` — ${a.status}: ${a.message}`)
+            .join("\n");
+          addAgentMessage(
+            rows ? `**Swarm Subagents**\n\n${rows}` : "_No swarm subagents._",
+          );
+          return true;
+        }
+
+        case "/agents": {
+          const pairing = await window.hermesAPI.listAcpAgents(profile);
+          const desktop = pairing?.desktop ?? [];
+          const cubecloud = pairing?.cubecloud ?? [];
+          const section = (label: string, rows: typeof desktop): string =>
+            `**${label}**\n` +
+            (rows.length
+              ? rows.map((a) => `- **${a.name}** — \`${a.command}\``).join("\n")
+              : "_none configured_");
+          addAgentMessage(
+            `${section("Desktop ACP agents", desktop)}\n\n${section("Cubecloud ACP agents", cubecloud)}`,
+          );
+          return true;
+        }
+
         case "/new":
           onNewChat?.();
           return true;
@@ -177,6 +265,7 @@ export function useLocalCommands({
 
         case "/help": {
           const categoryLabels: Record<string, string> = {
+            operator: t("chat.categoryOperator"),
             chat: t("chat.categoryChat"),
             agent: t("chat.categoryAgent"),
             tools: t("chat.categoryTools"),
@@ -189,7 +278,7 @@ export function useLocalCommands({
             grouped.set(c.category, arr);
           }
           let md = `**${t("chat.availableCommands")}**\n`;
-          for (const cat of ["chat", "agent", "tools", "info"] as const) {
+          for (const cat of ["operator", "chat", "agent", "tools", "info"] as const) {
             const cmds = grouped.get(cat);
             if (!cmds) continue;
             md += `\n**${categoryLabels[cat]}**\n`;

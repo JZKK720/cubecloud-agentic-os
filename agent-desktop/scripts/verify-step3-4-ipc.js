@@ -52,7 +52,7 @@ async function isOnWelcome(page) {
 }
 
 async function isOnMain(page) {
-  return (await page.locator(".sidebar-nav").count()) > 0;
+  return (await page.locator(".cc-sidenav, .sidebar-nav").count()) > 0;
 }
 
 async function connectToMockGateway(page) {

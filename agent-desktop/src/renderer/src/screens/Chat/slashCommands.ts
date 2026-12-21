@@ -1,12 +1,49 @@
 export interface SlashCommand {
   name: string;
   description: string;
-  category: "chat" | "agent" | "tools" | "info";
+  category: "chat" | "agent" | "tools" | "info" | "operator";
   /** If true, the command is handled locally instead of sent to the backend */
   local?: boolean;
 }
 
 export const SLASH_COMMANDS: SlashCommand[] = [
+  // Operator control plane — the assistant's reason for being.
+  {
+    name: "/console",
+    description: "Report the Foundry console posture (runtimes, workspaces, plans, swarm, MCP, approvals)",
+    category: "operator",
+    local: true,
+  },
+  {
+    name: "/runtimes",
+    description: "List the runtime lanes and which are available",
+    category: "operator",
+    local: true,
+  },
+  {
+    name: "/workspaces",
+    description: "List the Foundry workspaces this console can see",
+    category: "operator",
+    local: true,
+  },
+  {
+    name: "/plans",
+    description: "List plans and which are dispatched",
+    category: "operator",
+    local: true,
+  },
+  {
+    name: "/swarm",
+    description: "List the swarm subagents and their status",
+    category: "operator",
+    local: true,
+  },
+  {
+    name: "/agents",
+    description: "List the configured ACP agents (desktop + workspace)",
+    category: "operator",
+    local: true,
+  },
   // Chat control
   {
     name: "/new",

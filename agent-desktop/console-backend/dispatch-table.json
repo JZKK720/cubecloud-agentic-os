@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-18T08:47:29.302Z",
+  "generatedAt": "2026-12-20T14:11:37.991Z",
   "totals": {
-    "handlers": 329,
-    "delegate": 221,
+    "handlers": 342,
+    "delegate": 232,
     "desktopOnly": 11,
-    "manual": 97
+    "manual": 99
   },
   "entries": [
     {
@@ -408,6 +408,29 @@
       "kind": "delegate",
       "fn": "listRuntimeProviders",
       "module": "./runtime-registry",
+      "sshDegrade": false
+    },
+    {
+      "channel": "list-acp-agents",
+      "kind": "manual",
+      "calledFns": [
+        "readAcpAgents",
+        "readCubecloudAcpAgentsViaCli",
+        "readCubecloudAcpAgents"
+      ]
+    },
+    {
+      "channel": "save-acp-agents",
+      "kind": "delegate",
+      "fn": "writeAcpAgents",
+      "module": "./harnesses/acp-harness",
+      "sshDegrade": false
+    },
+    {
+      "channel": "mutate-cubecloud-acp-agent",
+      "kind": "delegate",
+      "fn": "mutateCubecloudAcpAgentsViaCli",
+      "module": "./harnesses/acp-harness",
       "sshDegrade": false
     },
     {
@@ -1223,6 +1246,111 @@
       "sshDegrade": false
     },
     {
+      "channel": "kanban-list-boards",
+      "kind": "delegate",
+      "fn": "listBoards",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-current-board",
+      "kind": "delegate",
+      "fn": "currentBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-switch-board",
+      "kind": "delegate",
+      "fn": "switchBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-create-board",
+      "kind": "delegate",
+      "fn": "createBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-remove-board",
+      "kind": "delegate",
+      "fn": "removeBoard",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-list-tasks",
+      "kind": "delegate",
+      "fn": "listTasks",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-get-task",
+      "kind": "delegate",
+      "fn": "getTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-assign-task",
+      "kind": "delegate",
+      "fn": "assignTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-complete-task",
+      "kind": "delegate",
+      "fn": "completeTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-block-task",
+      "kind": "delegate",
+      "fn": "blockTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-unblock-task",
+      "kind": "delegate",
+      "fn": "unblockTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-archive-task",
+      "kind": "delegate",
+      "fn": "archiveTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-specify-task",
+      "kind": "delegate",
+      "fn": "specifyTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-reclaim-task",
+      "kind": "delegate",
+      "fn": "reclaimTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
+      "channel": "kanban-comment-task",
+      "kind": "delegate",
+      "fn": "commentTask",
+      "module": "./kanban",
+      "sshDegrade": false
+    },
+    {
       "channel": "plans-parse",
       "kind": "delegate",
       "fn": "parsePlan",
@@ -1249,6 +1377,14 @@
       "fn": "getPlan",
       "module": "./plans",
       "sshDegrade": false
+    },
+    {
+      "channel": "plans-task-status",
+      "kind": "manual",
+      "calledFns": [
+        "getStoredPlan",
+        "kanbanListTasks"
+      ]
     },
     {
       "channel": "plans-delete",
@@ -2278,48 +2414,6 @@
       "kind": "delegate",
       "fn": "discoverLast30Days",
       "module": "./installer",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-status",
-      "kind": "delegate",
-      "fn": "getMooTasksSidecarStatus",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-log-tail",
-      "kind": "delegate",
-      "fn": "getMooTasksSidecarLogTail",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-clear-logs",
-      "kind": "delegate",
-      "fn": "clearMooTasksSidecarLogs",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-start",
-      "kind": "delegate",
-      "fn": "startMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-stop",
-      "kind": "delegate",
-      "fn": "stopMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
-      "sshDegrade": false
-    },
-    {
-      "channel": "moo-tasks-sidecar-restart",
-      "kind": "delegate",
-      "fn": "restartMooTasksSidecar",
-      "module": "./moo-tasks-sidecar",
       "sshDegrade": false
     },
     {

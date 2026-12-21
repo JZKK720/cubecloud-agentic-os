@@ -611,6 +611,18 @@ const hermesAPI = {
   listRuntimeProviders: (): Promise<RuntimeProviderSnapshot[]> =>
     ipcRenderer.invoke("list-runtime-providers"),
 
+  // ACP pairing (desktop-owned list; cubecloud-agent list is read-only).
+  listAcpAgents: (profile?: string) =>
+    ipcRenderer.invoke("list-acp-agents", profile),
+  saveAcpAgents: (
+    agents: Array<{ name: string; command: string }>,
+    profile?: string,
+) => ipcRenderer.invoke("save-acp-agents", agents, profile),
+  mutateCubecloudAcpAgent: (
+    action: "add" | "remove",
+    agent: { name: string; command?: string },
+  ) => ipcRenderer.invoke("mutate-cubecloud-acp-agent", action, agent),
+
   runRuntimeProviderAction: (
     providerId: RuntimeProviderId,
     actionId: RuntimeProviderActionId,
@@ -1529,6 +1541,38 @@ const hermesAPI = {
   ) => ipcRenderer.invoke("kanban-create-task", input, profile),
   kanbanDispatchOnce: (dryRun?: boolean, profile?: string) =>
     ipcRenderer.invoke("kanban-dispatch-once", dryRun, profile),
+
+  // Kanban board read/write methods (restored; hermes kanban CLI backend)
+  kanbanListBoards: (includeArchived?: boolean, profile?: string) =>
+    ipcRenderer.invoke("kanban-list-boards", includeArchived, profile),
+  kanbanCurrentBoard: (profile?: string) =>
+    ipcRenderer.invoke("kanban-current-board", profile),
+  kanbanSwitchBoard: (slug: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-switch-board", slug, profile),
+  kanbanCreateBoard: (slug: string, name?: string, switchAfter?: boolean, profile?: string) =>
+    ipcRenderer.invoke("kanban-create-board", slug, name, switchAfter, profile),
+  kanbanRemoveBoard: (slug: string, hardDelete?: boolean, profile?: string) =>
+    ipcRenderer.invoke("kanban-remove-board", slug, hardDelete, profile),
+  kanbanListTasks: (opts?: { status?: string; assignee?: string; tenant?: string; includeArchived?: boolean; profile?: string }) =>
+    ipcRenderer.invoke("kanban-list-tasks", opts),
+  kanbanGetTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-get-task", taskId, profile),
+  kanbanAssignTask: (taskId: string, assignee: string | null, profile?: string) =>
+    ipcRenderer.invoke("kanban-assign-task", taskId, assignee, profile),
+  kanbanCompleteTask: (taskId: string, result?: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-complete-task", taskId, result, profile),
+  kanbanBlockTask: (taskId: string, reason?: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-block-task", taskId, reason, profile),
+  kanbanUnblockTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-unblock-task", taskId, profile),
+  kanbanArchiveTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-archive-task", taskId, profile),
+  kanbanSpecifyTask: (taskId: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-specify-task", taskId, profile),
+  kanbanReclaimTask: (taskId: string, reason?: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-reclaim-task", taskId, reason, profile),
+  kanbanCommentTask: (taskId: string, body: string, profile?: string) =>
+    ipcRenderer.invoke("kanban-comment-task", taskId, body, profile),
 
   // CodeGraph
   codegraphCliStatus: (): Promise<CodeGraphCliStatus> =>
@@ -2706,37 +2750,6 @@ const hermesAPI = {
     version: string | null;
   }> => ipcRenderer.invoke("discover-last30days"),
 
-  // Moo Tasks sidecar (agent-native kanban board)
-  mooTasksSidecarStatus: (): Promise<{
-    state: string;
-    running: boolean;
-    pid: number | null;
-    port: number | null;
-    baseUrl: string;
-    mcpUrl: string;
-    lastError: string | null;
-    crashCount: number;
-    startedAt: number | null;
-    uptimeMs: number | null;
-    reason: string | null;
-  }> => ipcRenderer.invoke("moo-tasks-sidecar-status"),
-  mooTasksSidecarStart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => ipcRenderer.invoke("moo-tasks-sidecar-start", options),
-  mooTasksSidecarStop: () => ipcRenderer.invoke("moo-tasks-sidecar-stop"),
-  mooTasksSidecarRestart: (options?: {
-    port?: number;
-    host?: string;
-    projectDir?: string;
-  }) => ipcRenderer.invoke("moo-tasks-sidecar-restart", options),
-  mooTasksSidecarLogTail: (): Promise<{
-    lines: string[];
-    totalBytes: number;
-  }> => ipcRenderer.invoke("moo-tasks-sidecar-log-tail"),
-  mooTasksSidecarClearLogs: () =>
-    ipcRenderer.invoke("moo-tasks-sidecar-clear-logs"),
 
   // MCP servers
   listMcpServers: (
@@ -2815,6 +2828,8 @@ const hermesAPI = {
     ipcRenderer.invoke("plans-delete", id, profile),
   plansDispatch: (id: string, profile?: string) =>
     ipcRenderer.invoke("plans-dispatch", id, profile),
+  plansTaskStatus: (id: string, profile?: string) =>
+    ipcRenderer.invoke("plans-task-status", id, profile),
 
   // Careful (Step 9 of the V2 rollout, ported from gstack's
   // /careful). Verdict is `safe | warn | block`; the renderer can

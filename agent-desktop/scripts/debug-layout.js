@@ -20,12 +20,14 @@ child.stderr.on("data", (d) => process.stderr.write(`[gateway] ${d}`));
       await page.waitForTimeout(800);
     }
     const html = await page.content();
-    const sidebarCount = await page.locator(".sidebar").count();
-    const sidebarNavCount = await page.locator(".sidebar-nav").count();
+    const sidebarCount = await page.locator(".cc-sidenav, .sidebar").count();
+    const sidebarNavCount = await page
+      .locator(".cc-sidenav, .sidebar-nav")
+      .count();
     const layoutCount = await page.locator(".layout").count();
     const buttons = await page.locator("button").count();
     const navItems = await page
-      .locator(".sidebar-nav button, .sidebar button, .welcome-remote-card button")
+      .locator(".cc-sidenav button, .sidebar-nav button, .sidebar button, .welcome-remote-card button")
       .allTextContents();
     const title = await page.title();
     const url = page.url();

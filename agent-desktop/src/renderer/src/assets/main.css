@@ -2211,6 +2211,19 @@ select:focus-visible {
   color: var(--text-primary);
 }
 
+.chat-header-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .chat-header-actions {
   display: flex;
   align-items: center;
@@ -2558,6 +2571,20 @@ select:focus-visible {
   text-align: center;
   line-height: 1.5;
 }
+
+.chat-operator-posture {
+  margin-top: 2px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  max-width: 520px;
+}
+
 
 .chat-empty-suggestions {
   display: flex;
@@ -13548,6 +13575,22 @@ select:focus-visible {
   word-break: break-all;
 }
 
+.foundry-ontology-name {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.foundry-ontology-version {
+  color: var(--text-muted);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+}
+
+.foundry-ontology-goal {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .foundry-kind-list {
   display: flex;
   flex-wrap: wrap;
@@ -14415,6 +14458,75 @@ select:focus-visible {
   gap: var(--space-1);
 }
 
+.cc-sidenav-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.cc-sidenav-history-head,
+.cc-sidenav-approvals,
+.cc-sidenav-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.cc-sidenav-history-head:hover,
+.cc-sidenav-approvals:hover,
+.cc-sidenav-session:hover {
+  color: var(--text-primary);
+}
+
+.cc-sidenav-history-head.active {
+  color: var(--text-primary);
+}
+
+.cc-sidenav-history-count {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+}
+
+.cc-sidenav-history-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.cc-sidenav-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-sidenav-session {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.cc-sidenav-session.active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.cc-sidenav-approvals {
+  color: var(--warning);
+}
+
 .cc-sidenav-footer {
   display: flex;
   flex-direction: column;
@@ -14838,3 +14950,134 @@ select:focus-visible {
 .home-composer-send {
   flex-shrink: 0;
 }
+
+
+/* ── Kanban board (restored) ─────────────────────────────── */
+.plans-kanban {
+  border-top: 1px solid var(--border, #2a2a2a);
+  padding-top: 16px;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plans-kanban-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.plans-kanban-tabs {
+  display: flex;
+  gap: 4px;
+}
+.plans-kanban-tab {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border, #2a2a2a);
+  background: transparent;
+  color: var(--text-muted, #888);
+  cursor: pointer;
+}
+.plans-kanban-tab.active {
+  color: var(--text, #eee);
+  border-color: var(--accent, #4a9eff);
+}
+.plans-kanban-boards {
+  font-size: 11px;
+  color: var(--text-muted, #888);
+  margin: 0;
+}
+.plans-kanban-compose {
+  display: flex;
+  gap: 8px;
+}
+.plans-kanban-tasks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plans-kanban-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #2a2a2a);
+  border-radius: 6px;
+}
+.plans-kanban-task-title {
+  flex: 1;
+  font-size: 13px;
+}
+.plans-kanban-task-meta {
+  font-size: 11px;
+  color: var(--text-muted, #888);
+}
+.plans-kanban-task-actions {
+  display: flex;
+  gap: 4px;
+}
+.plans-kanban-task-actions button {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border, #2a2a2a);
+  background: transparent;
+  color: var(--text-muted, #888);
+  cursor: pointer;
+}
+
+
+/* Plan step → live Kanban task status */
+.plans-step-status {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border, #2a2a2a);
+  color: var(--text-muted, #888);
+  text-transform: uppercase;
+}
+.plans-step-status--running { color: var(--accent, #4a9eff); border-color: var(--accent, #4a9eff); }
+.plans-step-status--done { color: var(--success, #3fb950); border-color: var(--success, #3fb950); }
+.plans-step-status--blocked, .plans-step-status--failed { color: var(--danger, #f85149); border-color: var(--danger, #f85149); }
+
+
+/* ACP pairing editor */
+.settings-acp-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-acp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, #2a2a2a);
+  border-radius: 6px;
+}
+.settings-acp-name { font-size: 13px; font-weight: 600; }
+.settings-acp-command {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-muted, #888);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-acp-add {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.settings-acp-add .input { flex: 1; }
+.settings-acp-readonly { margin-top: 10px; opacity: 0.85; }

@@ -135,10 +135,12 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} はインストール済みで、Cubecloud Foundry の既定ランタイムのままです。", summaryMissing: "{{runtime}} は既定のランタイムです。オンボーディングからローカルにインストールできます。" },
     raven: {
-      summaryAttached: "{{runtime}} は現在ヘッドレスゲートウェイ経由で接続されています（ヘルスのみ可視。WebSocket RPC で OpenAI /v1 サーフェスはありません）。",
+      summaryAttached: "{{runtime}} は現在ヘッドレスゲートウェイ経由で接続されています（WebSocket RPC — デスクトップは /rpc を直接利用し、OpenAI /v1 サーフェスはありません）。",
       summaryDetected: "{{runtime}} CLI が現在の PATH で検出されました。ウェルカム画面のゲートウェイ手順から接続してください。",
       summaryOptional: "{{runtime}} は任意です。自己進化するメモリが必要なときに外部でインストールしてください。ゲートウェイ経路は配線済みです。",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} はワークスペースのセッションサーバーに接続され、ターンを処理できます。", summaryMissing: "{{runtime}} は任意です。cubecloud-agent サーバー（既定ポート 6767）を起動すると実行レーンとして使えます。" },
+    acp: { summaryInstalled: "{{runtime}} の準備ができました。ACP エージェントが設定されペアリングされています。", summaryMissing: "{{runtime}} は任意です。config.yaml の acp.agents にエージェントを追加するとペアリングできます。" },
   },
   localModel: {
     title: "ローカルモデルエンドポイント",
@@ -327,5 +329,15 @@ export default {
       remoteHint: "Raven ゲートウェイのベース URL を指定します。認証が有効な場合は、そのリモートゲートウェイのトークンを入力します。",
       sshSecretHint: "トンネル経由のリクエストにトークンを要求する場合を除き、SSH では任意です。",
     },
+  },
+
+  acpPairing: {
+    title: "ACP ペアリング",
+    hint: "デスクトップが Agent Client Protocol で駆動するエージェント。エージェントのコマンド（例: raven acp）を追加し、ACP agent 実行レーンを選択します。",
+    namePlaceholder: "エージェント名",
+    commandPlaceholder: "コマンド（例: raven acp）",
+    add: "エージェントを追加",
+    remove: "削除",
+    cubecloudHint: "cubecloud-agent でもペアリング — 設定を書き換えるのではなく、専用 CLI（cubecloud-agent acp-agent）で編集します:",
   },
 } as const;

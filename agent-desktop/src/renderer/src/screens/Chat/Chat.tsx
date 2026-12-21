@@ -13,6 +13,7 @@ import { useModelConfig } from "./hooks/useModelConfig";
 import { useFastMode } from "./hooks/useFastMode";
 import { useLocalCommands } from "./hooks/useLocalCommands";
 import { useI18n } from "../../components/useI18n";
+import type { ApprovalInboxEntry } from "../../hooks/useApprovalInbox";
 import { buildChatTranscript } from "./transcriptUtils";
 import type { Attachment } from "../../../../shared/attachments";
 import type { ChatMessage, UsageState } from "./types";
@@ -28,12 +29,18 @@ interface ChatProps {
   messages: ChatMessage[];
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
   sessionId: string | null;
+  sessionTitle?: string | null;
   profile?: string;
   composerPrefill?: {
     nonce: string;
     text: string;
     attachments: Attachment[];
   } | null;
+  approvalEntries?: ApprovalInboxEntry[];
+  pendingApprovals?: number;
+  onRefreshApprovals?: () => Promise<ApprovalInboxEntry[] | null>;
+  /** Incremented by the shell to request opening the approval dialog. */
+  openApprovalRequest?: number;
   onSessionStarted?: () => void;
   onNewChat?: () => void;
 }
@@ -42,8 +49,13 @@ function Chat({
   messages,
   setMessages,
   sessionId,
+  sessionTitle,
   profile,
   composerPrefill,
+  approvalEntries = [],
+  pendingApprovals = 0,
+  onRefreshApprovals,
+  openApprovalRequest,
   onSessionStarted,
   onNewChat,
 }: ChatProps): React.JSX.Element {
@@ -59,22 +71,6 @@ function Chat({
   const [contextFolder, setContextFolder] = useState<string | null>(null);
   // Whether the worktree panel is visible (only applies when contextFolder is set)
   const [worktreeVisible, setWorktreeVisible] = useState<boolean>(true);
-  // Pending approval count for the chat header badge (P8)
-  const [pendingApprovals, setPendingApprovals] = useState(0);
-  // Pending approval entries + dialog visibility (P8 approval loop)
-  const [approvalEntries, setApprovalEntries] = useState<
-    Array<{
-      id: string;
-      sessionId: string;
-      toolName: string;
-      command: string;
-      reason: string;
-      status: string;
-      createdAt: number;
-      resolvedAt: number | null;
-      timeoutMs?: number;
-    }>
-  >([]);
   const [showApprovalDialog, setShowApprovalDialog] = useState(false);
   const dragCounter = useRef(0);
   const chatInputRef = useRef<ChatInputHandle>(null);
@@ -92,40 +88,16 @@ function Chat({
     };
   }, []);
 
-  // Poll for pending approvals (P8) — every 2s while chat is active.
-  // Fetches the full entry list so the approval dialog can render them.
-  useEffect(() => {
-    let cancelled = false;
-    const poll = async (): Promise<void> => {
-      try {
-        const entries = await window.hermesAPI.approvalList(false);
-        if (!cancelled) {
-          setApprovalEntries(entries);
-          setPendingApprovals(entries.length);
-        }
-      } catch {
-        // IPC not available — silently skip
-      }
-    };
-    void poll();
-    const interval = setInterval(() => void poll(), 2000);
-    return (): void => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
-
-  // Re-fetch approval entries after a decision resolves.
+  // Re-fetch approval entries after a decision resolves. Close only when the
+  // refreshed list is genuinely empty; other approvals may still be waiting.
   const refreshApprovals = useCallback(async (): Promise<void> => {
-    try {
-      const entries = await window.hermesAPI.approvalList(false);
-      setApprovalEntries(entries);
-      setPendingApprovals(entries.length);
-      if (entries.length === 0) setShowApprovalDialog(false);
-    } catch {
-      // IPC not available — silently skip
-    }
-  }, []);
+    const refreshed = await onRefreshApprovals?.();
+    if (refreshed && refreshed.length === 0) setShowApprovalDialog(false);
+  }, [onRefreshApprovals]);
+
+  useEffect(() => {
+    if (openApprovalRequest) setShowApprovalDialog(true);
+  }, [openApprovalRequest]);
 
   const { containerRef, bottomRef } = useChatScroll(messages);
   const modelConfig = useModelConfig(profile);
@@ -372,6 +344,7 @@ function Chat({
     >
       <ChatHeader
         sessionId={sessionId}
+        sessionTitle={sessionTitle}
         usage={usage}
         fastMode={fastMode}
         hasMessages={messages.length > 0}
@@ -391,7 +364,10 @@ function Chat({
       <div className="chat-body">
         <div className="chat-messages" ref={containerRef}>
           {messages.length === 0 ? (
-            <ChatEmptyState onSelectSuggestion={handleSuggestion} />
+            <ChatEmptyState
+              onSelectSuggestion={handleSuggestion}
+              profile={profile}
+            />
           ) : (
             <MessageList
               messages={messages}

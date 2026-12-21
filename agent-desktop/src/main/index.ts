@@ -200,16 +200,6 @@ import {
 } from "./renderer-file-read";
 import { hermesRendererCredentialPaths } from "./renderer-file-read-policy";
 import {
-  clearMooTasksSidecarLogs,
-  getMooTasksSidecarLogTail,
-  getMooTasksSidecarStatus,
-  restartMooTasksSidecar,
-  startMooTasksSidecar,
-  stopMooTasksSidecar,
-  stopAllMooTasksSidecars,
-  type MooTasksSidecarStartOptions,
-} from "./moo-tasks-sidecar";
-import {
   clearHeadroomSidecarLogs,
   getHeadroomSidecarLogTail,
   getHeadroomSidecarStatus,
@@ -233,6 +223,10 @@ import {
   startHelixFoundryMcpServer,
 } from "./mcp/helix-foundry-mcp-server";
 import {
+  closeConsoleMcpServer,
+  startConsoleMcpServer,
+} from "./mcp/console-mcp-server";
+import {
   compressMessages,
   getHeadroomStats,
   loadHeadroomConfig,
@@ -255,6 +249,13 @@ import {
   type HeadroomLearnProposal,
 } from "./headroom-learn";
 import { listRuntimeProviders } from "./runtime-registry";
+import {
+  readAcpAgents,
+  readCubecloudAcpAgents,
+  writeAcpAgents,
+  readCubecloudAcpAgentsViaCli,
+  mutateCubecloudAcpAgentsViaCli,
+} from "./harnesses/acp-harness";
 import { probeGbrain, type GbrainProbeResult } from "./gbrain-probe";
 import { transcribeAudio, type VoiceTranscriptionResult } from "./voice-stt";
 import { synthesizeSpeech, type VoiceTtsResult } from "./voice-tts";
@@ -321,6 +322,7 @@ import {
   ensureSshTunnelIfNeeded,
   setSshRemoteApiKey,
   getProfileAuthHeader,
+  getHarnessRegistry,
 } from "./hermes";
 import type { GatewayRuntimePresetId } from "../shared/gateway-runtime-presets";
 import {
@@ -522,7 +524,22 @@ import {
   triggerCronJob,
 } from "./cronjobs";
 import {
+  listBoards as kanbanListBoards,
+  currentBoard as kanbanCurrentBoard,
+  switchBoard as kanbanSwitchBoard,
+  createBoard as kanbanCreateBoard,
+  removeBoard as kanbanRemoveBoard,
+  listTasks as kanbanListTasks,
+  getTask as kanbanGetTask,
   createTask as kanbanCreateTask,
+  assignTask as kanbanAssignTask,
+  completeTask as kanbanCompleteTask,
+  blockTask as kanbanBlockTask,
+  unblockTask as kanbanUnblockTask,
+  archiveTask as kanbanArchiveTask,
+  specifyTask as kanbanSpecifyTask,
+  reclaimTask as kanbanReclaimTask,
+  commentTask as kanbanCommentTask,
   dispatchOnce as kanbanDispatchOnce,
   CreateTaskInput,
 } from "./kanban";
@@ -1400,21 +1417,10 @@ function setupIPC(): void {
   let _swarmManager: SwarmManager | null = null;
   function getSwarmManager(): SwarmManager {
     if (!_swarmManager) {
-      // Lazy-init: create a minimal harness router for the swarm.
-      // In production, this should use the same registry as the
-      // middleware chain. For now, a simple stub.
-      const stubRouter = {
-        async *runTurn(_sessionId: string, input: { message: string }) {
-          yield {
-            type: "text" as const,
-            content: `subagent result: ${input.message}`,
-          };
-          yield { type: "done" as const, sessionId: _sessionId };
-        },
-        getActiveProvider: () => "hermes",
-        async close() {},
-      };
-      _swarmManager = createSwarmManager(stubRouter);
+      // The swarm dispatches through the SAME harness registry as chat.
+      // Previously it used a stub that never called a runtime, so every Swarm
+      // subagent reported a fabricated summary.
+      _swarmManager = createSwarmManager(getHarnessRegistry().router);
     }
     return _swarmManager;
   }
@@ -1499,6 +1505,30 @@ function setupIPC(): void {
   ipcMain.handle("approval-has-pending", () => approvalIpc.hasPending());
 
   ipcMain.handle("list-runtime-providers", () => listRuntimeProviders());
+
+  // ACP pairing: the desktop-owned list is editable; the cubecloud-agent list
+  // is shown read-only (the workspace owns its config.yaml — coordination §3.1).
+  ipcMain.handle("list-acp-agents", (_event, profile?: string) => ({
+    desktop: readAcpAgents(profile),
+    // Prefer cubecloud-agent's own CLI list (it is the single writer); fall
+    // back to reading its file when the CLI is not on PATH.
+    cubecloud: readCubecloudAcpAgentsViaCli() ?? readCubecloudAcpAgents(),
+  }));
+  ipcMain.handle(
+    "save-acp-agents",
+    (_event, agents: Array<{ name: string; command: string }>, profile?: string) =>
+      writeAcpAgents(agents ?? [], profile),
+  );
+
+  // cubecloud-agent side: through its OWN CLI verb, never by writing its config.
+  ipcMain.handle(
+    "mutate-cubecloud-acp-agent",
+    (
+      _event,
+      action: "add" | "remove",
+      agent: { name: string; command?: string },
+    ) => mutateCubecloudAcpAgentsViaCli(action, agent),
+  );
 
   ipcMain.handle(
     "run-runtime-provider-action",
@@ -2656,6 +2686,53 @@ function setupIPC(): void {
     (_event, input: CreateTaskInput, profile?: string) =>
       kanbanCreateTask(input, profile),
   );
+
+  // Kanban board surface (restored — the hermes kanban CLI is the backend).
+  ipcMain.handle("kanban-list-boards", (_e, includeArchived?: boolean, profile?: string) =>
+    kanbanListBoards(includeArchived, profile),
+  );
+  ipcMain.handle("kanban-current-board", (_e, profile?: string) =>
+    kanbanCurrentBoard(profile),
+  );
+  ipcMain.handle("kanban-switch-board", (_e, slug: string, profile?: string) =>
+    kanbanSwitchBoard(slug, profile),
+  );
+  ipcMain.handle("kanban-create-board", (_e, slug: string, name?: string, switchAfter?: boolean, profile?: string) =>
+    kanbanCreateBoard(slug, name, switchAfter, profile),
+  );
+  ipcMain.handle("kanban-remove-board", (_e, slug: string, hardDelete?: boolean, profile?: string) =>
+    kanbanRemoveBoard(slug, hardDelete, profile),
+  );
+  ipcMain.handle("kanban-list-tasks", (_e, opts?: { status?: string; assignee?: string; tenant?: string; includeArchived?: boolean; profile?: string }) =>
+    kanbanListTasks(opts ?? {}),
+  );
+  ipcMain.handle("kanban-get-task", (_e, taskId: string, profile?: string) =>
+    kanbanGetTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-assign-task", (_e, taskId: string, assignee: string | null, profile?: string) =>
+    kanbanAssignTask(taskId, assignee, profile),
+  );
+  ipcMain.handle("kanban-complete-task", (_e, taskId: string, result?: string, profile?: string) =>
+    kanbanCompleteTask(taskId, result, profile),
+  );
+  ipcMain.handle("kanban-block-task", (_e, taskId: string, reason?: string, profile?: string) =>
+    kanbanBlockTask(taskId, reason, profile),
+  );
+  ipcMain.handle("kanban-unblock-task", (_e, taskId: string, profile?: string) =>
+    kanbanUnblockTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-archive-task", (_e, taskId: string, profile?: string) =>
+    kanbanArchiveTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-specify-task", (_e, taskId: string, profile?: string) =>
+    kanbanSpecifyTask(taskId, profile),
+  );
+  ipcMain.handle("kanban-reclaim-task", (_e, taskId: string, reason?: string, profile?: string) =>
+    kanbanReclaimTask(taskId, reason, profile),
+  );
+  ipcMain.handle("kanban-comment-task", (_e, taskId: string, body: string, profile?: string) =>
+    kanbanCommentTask(taskId, body, profile),
+  );
   // Plans / Orchestrator surface (Step 7 of the harvest rollout).
   // Ingest a markdown plan or RFC, decompose it into ordered steps,
   // persist to <profile>/plans/<id>/plan.json, and dispatch every step
@@ -2679,6 +2756,37 @@ function setupIPC(): void {
   ipcMain.handle(
     "plans-get",
     (_event, id: string, profile?: string): Plan => getStoredPlan(id, profile),
+  );
+
+  // Live Kanban status for a dispatched plan's tasks.
+  ipcMain.handle(
+    "plans-task-status",
+    async (
+      _event,
+      id: string,
+      profile?: string,
+    ): Promise<Record<string, string>> => {
+      try {
+        const plan = getStoredPlan(id, profile);
+        const taskIds = plan.taskIds ?? {};
+        const ids = Object.values(taskIds);
+        if (ids.length === 0) return {};
+        const res = await kanbanListTasks({ profile });
+        if (!res.success || !Array.isArray(res.data)) return {};
+        const statusById = new Map<string, string>();
+        for (const t of res.data) {
+          if (t && typeof t.id === "string") statusById.set(t.id, String(t.status ?? ""));
+        }
+        const out: Record<string, string> = {};
+        for (const [stepId, taskId] of Object.entries(taskIds)) {
+          const status = statusById.get(taskId);
+          if (status) out[stepId] = status;
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    },
   );
   ipcMain.handle(
     "plans-delete",
@@ -4264,30 +4372,6 @@ function setupIPC(): void {
   );
   ipcMain.handle("discover-last30days", () => discoverLast30Days());
 
-  // Moo Tasks sidecar (agent-native kanban board with MCP server).
-  // The desktop spawns the Nuxt server as a child process and
-  // manages its lifecycle. The MCP endpoint at /mcp is added
-  // to config.yaml via the MCP registry so Hermes can use the
-  // 14 task tools (list-tasks, create-task, accept-task, etc.).
-  ipcMain.handle("moo-tasks-sidecar-status", () => getMooTasksSidecarStatus());
-  ipcMain.handle("moo-tasks-sidecar-log-tail", () =>
-    getMooTasksSidecarLogTail(),
-  );
-  ipcMain.handle("moo-tasks-sidecar-clear-logs", () => {
-    clearMooTasksSidecarLogs();
-    return { success: true };
-  });
-  ipcMain.handle(
-    "moo-tasks-sidecar-start",
-    (_event, options?: MooTasksSidecarStartOptions) =>
-      startMooTasksSidecar(options ?? {}),
-  );
-  ipcMain.handle("moo-tasks-sidecar-stop", () => stopMooTasksSidecar());
-  ipcMain.handle(
-    "moo-tasks-sidecar-restart",
-    (_event, options?: MooTasksSidecarStartOptions) =>
-      restartMooTasksSidecar(options ?? {}),
-  );
 
   // Log viewer
   ipcMain.handle("read-logs", (_event, logFile?: string, lines?: number) => {
@@ -4546,6 +4630,22 @@ app.whenReady().then(() => {
     );
   });
 
+  // Read-only console control-plane broker — the operator assistant's tool
+  // surface over the console's own state. Same loopback/persisted-token shape
+  // as the Helix broker. Disable with CONSOLE_MCP_PORT=0.
+  const consoleMcpPort = Number(process.env.CONSOLE_MCP_PORT ?? 6788);
+  if (Number.isInteger(consoleMcpPort) && consoleMcpPort !== 0) {
+    void startConsoleMcpServer({
+      host: "127.0.0.1",
+      port: consoleMcpPort,
+    }).catch((err) => {
+      console.error(
+        "[console-mcp] broker failed to start:",
+        err instanceof Error ? err.message : String(err),
+      );
+    });
+  }
+
   // Pre-populate default MCP servers on first run so the MCP screen
   // shows pre-installed servers instead of an empty list.
   try {
@@ -4606,6 +4706,12 @@ app.on("before-quit", () => {
       err instanceof Error ? err.message : String(err),
     );
   });
+  void closeConsoleMcpServer().catch((err) => {
+    console.error(
+      "[console-mcp] close on shutdown failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+  });
   // Release any open CodeGraph runtime SQLite handles so the
   // OS can drop the DB locks before the process exits. Best-effort
   // — `close()` is idempotent for the wrapper but the SDK throws
@@ -4657,10 +4763,4 @@ app.on("before-quit", () => {
     console.error("[headroom-mcp] stop on shutdown failed:", err);
   }
 
-  // Ask the Moo Tasks sidecar to stop. Same best-effort pattern.
-  try {
-    stopAllMooTasksSidecars();
-  } catch (err) {
-    console.error("[moo-tasks-sidecar] stop on shutdown failed:", err);
-  }
 });

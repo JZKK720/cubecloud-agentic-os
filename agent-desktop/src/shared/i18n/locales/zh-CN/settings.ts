@@ -267,10 +267,12 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} 已安装，仍是 Cubecloud Foundry 的默认运行时。", summaryMissing: "{{runtime}} 是默认运行时，可在引导流程中本地安装。" },
     raven: {
-      summaryAttached: "{{runtime}} 当前已通过其无头网关接入（仅健康可见；WebSocket RPC，无 OpenAI /v1 接口）。",
+      summaryAttached: "{{runtime}} 当前已通过其无头网关接入（WebSocket RPC——桌面直接通过 /rpc 驱动，而非 OpenAI /v1 接口）。",
       summaryDetected: "已在当前 PATH 中检测到 {{runtime}} CLI；请通过欢迎界面的网关流程接入。",
       summaryOptional: "{{runtime}} 为可选组件。需要自演化记忆时可在外部安装；网关通道已就绪。",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} 已连接到工作区会话服务器，可以处理回合。", summaryMissing: "{{runtime}} 为可选项。启动 cubecloud-agent 服务器（默认端口 6767）即可将其用作运行时通道。" },
+    acp: { summaryInstalled: "{{runtime}} 已就绪：已配置并配对了一个 ACP 代理。", summaryMissing: "{{runtime}} 为可选项。在 config.yaml 的 acp.agents 中添加代理即可配对。" },
   },
   carefulAlternatives: {
       "rm-recursive": "改用 `rm -i`（交互式确认），或把目录移到回收站。",
@@ -320,5 +322,15 @@ export default {
       remoteHint: "填写 Raven 网关的基础地址。若已启用认证，请提供该远端网关的令牌。",
       sshSecretHint: "SSH 方式下可选，除非远端 Raven 网关要求隧道请求携带令牌。",
     },
+  },
+
+  acpPairing: {
+    title: "ACP 配对",
+    hint: "桌面通过 Agent Client Protocol 驱动的代理。添加代理命令（例如 raven acp），然后选择 ACP 代理运行时通道。",
+    namePlaceholder: "代理名称",
+    commandPlaceholder: "命令（例如 raven acp）",
+    add: "添加代理",
+    remove: "移除",
+    cubecloudHint: "同时也在 cubecloud-agent 中配对——通过其自身 CLI（cubecloud-agent acp-agent）编辑，绝不直接写入其配置：",
   },
 } as const;

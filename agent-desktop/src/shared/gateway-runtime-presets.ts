@@ -52,11 +52,10 @@ export const GATEWAY_RUNTIME_PRESETS: Record<
     sshSupported: true,
   },
   // V2.10.76 — Raven is EverMind's self-improving agent harness
-  // built on EverOS. V2.10.84 — corrected against the shipped raven
-  // 0.2.8 wheel: the headless gateway is WebSocket RPC on 18792 and
+  // built on EverOS. Its headless gateway is WebSocket RPC on 18792 and
   // exposes NO OpenAI-compatible /v1 surface. /health answers
-  // {"ok":true,"service":"raven-serve",...}. The 18793 WebUI is the
-  // interactive surface; the desktop attaches for health/visibility.
+  // {"ok":true,"service":"raven-serve",...}. The desktop's Raven harness
+  // adapter drives /rpc directly; the 18793 WebUI is a separate surface.
   raven: {
     id: "raven",
     displayName: "Raven (EverMind)",
@@ -67,7 +66,7 @@ export const GATEWAY_RUNTIME_PRESETS: Record<
     remoteSecretHint:
       "Leave this empty if the Raven gateway accepts unauthenticated requests.",
     remoteHint:
-      "Use the Raven gateway base URL (default port 18792). Raven is EverMind's self-improving agent harness with EverOS memory, SkillForge skills, and Sentinel proactivity. Its gateway is WebSocket RPC, so attach for health/visibility; the WebUI on 18793 is the interactive surface.",
+      "Use the Raven gateway base URL (default port 18792). Raven is EverMind's self-improving agent harness with EverOS memory, SkillForge skills, and Sentinel proactivity. Its gateway is WebSocket RPC (/rpc), which the desktop's Raven harness drives directly; the WebUI on 18793 is a separate interactive surface.",
     sshRemotePort: RAVEN_DEFAULT_PORT,
     sshSecretLabel: "Bearer token (optional)",
     sshSecretHint:

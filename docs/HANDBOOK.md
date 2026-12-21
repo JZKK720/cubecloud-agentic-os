@@ -24,7 +24,7 @@ It is the **front door** to:
 
 - a local install of an agent runtime (Hermes is the current default; the V2.6 + V2.7 wave adds OpenClaw and IronClaw as optional runtimes),
 - a local model endpoint (Ollama, vLLM, llama.cpp on loopback) **or** a remote provider (any OpenAI-compatible API),
-- a chat surface, session history, profiles, persona editor, skills, memory, tools, schedules, and 16 messaging gateways,
+- an operator assistant (the Chat surface), which configures and drives the console's runtime lanes, workspaces, plans, swarm subagents, MCP servers and approvals — not a general chat room; the harness lanes (Hermes, Raven, cubecloud-agent, DeepSeek) carry the general chat purposes themselves — plus session history, profiles, persona editor, skills, memory, tools, schedules, and 16 messaging gateways,
 - an optional **CodeGraph** semantic code-intelligence surface (MCP) and an optional **EverOS** sidecar (HTTP, memory and harness),
 - a **skills layer** of 35 first-class open-source skills (the `.agents/skills/` tree), which makes the desktop a *good* place to develop, not just to run.
 

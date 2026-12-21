@@ -278,10 +278,12 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} está instalado y sigue siendo el entorno de ejecución predeterminado de Cubecloud Foundry.", summaryMissing: "{{runtime}} es el entorno de ejecución predeterminado y puede instalarse localmente desde la incorporación." },
     raven: {
-      summaryAttached: "{{runtime}} está conectado actualmente a través de su puerta de enlace sin interfaz (visible por salud; RPC WebSocket, sin superficie OpenAI /v1).",
+      summaryAttached: "{{runtime}} está conectado actualmente a través de su puerta de enlace sin interfaz (RPC WebSocket: el escritorio usa /rpc directamente, sin superficie OpenAI /v1).",
       summaryDetected: "Se detectó la CLI de {{runtime}} en el PATH actual; conéctala desde el flujo de puerta de enlace de la pantalla de bienvenida.",
       summaryOptional: "{{runtime}} es opcional. Instálalo externamente cuando quieras memoria auto-evolutiva; la vía de puerta de enlace ya está cableada.",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} está conectado a un servidor de sesiones y puede atender turnos.", summaryMissing: "{{runtime}} es opcional. Inicia un servidor cubecloud-agent (puerto 6767) para usarlo como carril de ejecución." },
+    acp: { summaryInstalled: "{{runtime}} está listo: hay un agente ACP configurado y emparejado.", summaryMissing: "{{runtime}} es opcional. Añade un agente en acp.agents de config.yaml para emparejarlo." },
   },
   carefulAlternatives: {
       "rm-recursive": "Usa `rm -i` (interactivo) o mueve el directorio a la papelera.",
@@ -331,5 +333,15 @@ export default {
       remoteHint: "Usa la URL base de la puerta de enlace de Raven. Si la autenticación está activada, proporciona el token de esa puerta de enlace remota.",
       sshSecretHint: "Opcional para SSH salvo que la puerta de enlace remota de Raven exija un token en las solicitudes tunelizadas.",
     },
+  },
+
+  acpPairing: {
+    title: "Emparejamiento ACP",
+    hint: "Agentes que el escritorio controla mediante el Agent Client Protocol. Añade un comando de agente (por ejemplo raven acp) y selecciona el carril de ejecución ACP.",
+    namePlaceholder: "Nombre del agente",
+    commandPlaceholder: "Comando (p. ej. raven acp)",
+    add: "Añadir agente",
+    remove: "Quitar",
+    cubecloudHint: "También emparejados en cubecloud-agent — se editan mediante su propia CLI (cubecloud-agent acp-agent), nunca escribiendo su configuración:",
   },
 } as const;

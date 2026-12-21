@@ -131,10 +131,12 @@ export default {
   runtimeProviders: {
     hermes: { summaryInstalled: "{{runtime}} 已安裝，仍是 Cubecloud Foundry 的預設執行環境。", summaryMissing: "{{runtime}} 是預設執行環境，可在引導流程中本機安裝。" },
     raven: {
-      summaryAttached: "{{runtime}} 目前已透過其無頭閘道接入（僅健康可見；WebSocket RPC，無 OpenAI /v1 介面）。",
+      summaryAttached: "{{runtime}} 目前已透過其無頭閘道接入（WebSocket RPC——桌面直接透過 /rpc 驅動，而非 OpenAI /v1 介面）。",
       summaryDetected: "已在目前 PATH 中偵測到 {{runtime}} CLI；請透過歡迎畫面的閘道流程接入。",
       summaryOptional: "{{runtime}} 為選用元件。需要自演化記憶時可在外部安裝；閘道通道已就緒。",
     },
+    "cubecloud-agent": { summaryInstalled: "{{runtime}} 已連線到工作區工作階段伺服器，可處理回合。", summaryMissing: "{{runtime}} 為可選項。啟動 cubecloud-agent 伺服器（預設連接埠 6767）即可將其用作執行環境通道。" },
+    acp: { summaryInstalled: "{{runtime}} 已就緒：已設定並配對了一個 ACP 代理。", summaryMissing: "{{runtime}} 為可選項。在 config.yaml 的 acp.agents 中新增代理即可配對。" },
   },
   localModel: {
     title: "本機模型端點",
@@ -322,5 +324,15 @@ export default {
       remoteHint: "填寫 Raven 閘道的基礎位址。若已啟用驗證，請提供該遠端閘道的權杖。",
       sshSecretHint: "SSH 方式下可選，除非遠端 Raven 閘道要求通道請求攜帶權杖。",
     },
+  },
+
+  acpPairing: {
+    title: "ACP 配對",
+    hint: "桌面透過 Agent Client Protocol 驅動的代理。新增代理指令（例如 raven acp），然後選擇 ACP 代理執行環境通道。",
+    namePlaceholder: "代理名稱",
+    commandPlaceholder: "指令（例如 raven acp）",
+    add: "新增代理",
+    remove: "移除",
+    cubecloudHint: "同時也在 cubecloud-agent 中配對——透過其自身 CLI（cubecloud-agent acp-agent）編輯，絕不直接寫入其設定：",
   },
 } as const;

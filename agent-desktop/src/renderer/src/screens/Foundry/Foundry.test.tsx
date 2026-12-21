@@ -204,7 +204,8 @@ describe("Foundry operator pane", () => {
     expect(screen.getByText("http://127.0.0.1:18081")).toBeInTheDocument();
     expect(screen.getByText("Pinned")).toBeInTheDocument();
     expect(await screen.findByText("workspace-1")).toBeInTheDocument();
-    expect(await screen.findByText('{"name":"Orders"}')).toBeInTheDocument();
+    expect(await screen.findByText("Orders")).toBeInTheDocument();
+    expect(screen.queryByText('{"name":"Orders"}')).not.toBeInTheDocument();
     expect(await screen.findByText("postgres")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Open UI" }));
