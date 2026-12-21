@@ -27,7 +27,7 @@ const MAIN_SHELL_SELECTOR = ".cc-sidenav, .sidebar-nav, .sidebar";
 // Primary labels in sidebar order, resolved from
 // src/shared/i18n/locales/en/navigation.ts against Layout.tsx's NAV_ITEMS.
 const PRIMARY_RAIL_VIEWS = [
-  "Chat",
+  "Foundry Assistant",
   "Plans",
   "Runtime",
   "Settings",

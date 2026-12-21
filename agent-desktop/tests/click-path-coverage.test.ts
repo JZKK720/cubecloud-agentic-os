@@ -80,7 +80,7 @@ function clickPathPage(failures: Record<string, number> = {}): {
   textLookups: Array<{ scope: string; label: string; exact: boolean }>;
 } {
   const primary = new Set([
-    "Chat",
+    "Foundry Assistant",
     "Plans",
     "Runtime",
     "Settings",
@@ -297,12 +297,12 @@ describe("click-path navigation", () => {
   );
 
   it("retries a stale primary-rail locator three times", async () => {
-    const key = `${MAIN_SHELL_SELECTOR}|Chat`;
+    const key = `${MAIN_SHELL_SELECTOR}|Foundry Assistant`;
     const { page, events, roleLookups, textLookups } = clickPathPage({
       [key]: 3,
     });
 
-    expect(await clickTab(page, "Chat")).toBe(false);
+    expect(await clickTab(page, "Foundry Assistant")).toBe(false);
     expect(events.filter((event) => event === `click:${key}`)).toHaveLength(3);
     expect(roleLookups).toHaveLength(3);
     expect(textLookups).toEqual([]);

@@ -223,6 +223,10 @@ import {
   startHelixFoundryMcpServer,
 } from "./mcp/helix-foundry-mcp-server";
 import {
+  closeConsoleMcpServer,
+  startConsoleMcpServer,
+} from "./mcp/console-mcp-server";
+import {
   compressMessages,
   getHeadroomStats,
   loadHeadroomConfig,
@@ -4626,6 +4630,22 @@ app.whenReady().then(() => {
     );
   });
 
+  // Read-only console control-plane broker — the operator assistant's tool
+  // surface over the console's own state. Same loopback/persisted-token shape
+  // as the Helix broker. Disable with CONSOLE_MCP_PORT=0.
+  const consoleMcpPort = Number(process.env.CONSOLE_MCP_PORT ?? 6788);
+  if (Number.isInteger(consoleMcpPort) && consoleMcpPort !== 0) {
+    void startConsoleMcpServer({
+      host: "127.0.0.1",
+      port: consoleMcpPort,
+    }).catch((err) => {
+      console.error(
+        "[console-mcp] broker failed to start:",
+        err instanceof Error ? err.message : String(err),
+      );
+    });
+  }
+
   // Pre-populate default MCP servers on first run so the MCP screen
   // shows pre-installed servers instead of an empty list.
   try {
@@ -4683,6 +4703,12 @@ app.on("before-quit", () => {
   void closeHelixFoundryMcpServer().catch((err) => {
     console.error(
       "[helix-foundry-mcp] close on shutdown failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+  });
+  void closeConsoleMcpServer().catch((err) => {
+    console.error(
+      "[console-mcp] close on shutdown failed:",
       err instanceof Error ? err.message : String(err),
     );
   });

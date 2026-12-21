@@ -114,6 +114,10 @@ services:
       # process) publishes its own loopback port; disable with
       # OPENVIKING_MCP_PORT=0 on a lane with no OpenViking.
       - "127.0.0.1:${OPENVIKING_MCP_HOST_PORT:-6787}:6787"
+      # Read-only console control-plane MCP broker — the operator assistant's
+      # tool surface over the console's own state (runtime lanes, plans, MCP
+      # inventory, kanban, approvals). Disable with CONSOLE_MCP_PORT=0.
+      - "127.0.0.1:${CONSOLE_MCP_HOST_PORT:-6788}:6788"
     extra_hosts:
       - "host.docker.internal:host-gateway"
       # Containers that borrow this netns get no DNS entry of their own
@@ -295,6 +299,12 @@ services:
       OPENVIKING_MCP_HOST: ${OPENVIKING_MCP_HOST:-0.0.0.0}
       OPENVIKING_MCP_PORT: "${OPENVIKING_MCP_PORT:-6787}"
       OPENVIKING_MCP_HOST_PORT: "${OPENVIKING_MCP_HOST_PORT:-6787}"
+      # Read-only console control-plane broker. Same shape as the Helix and
+      # OpenViking brokers; CONSOLE_MCP_PORT=0 disables it on a lane that does
+      # not want it.
+      CONSOLE_MCP_PORT: "${CONSOLE_MCP_PORT:-6788}"
+      CONSOLE_MCP_HOST_PORT: "${CONSOLE_MCP_HOST_PORT:-6788}"
+      CONSOLE_MCP_ADVERTISED_HOST: "${CONSOLE_MCP_ADVERTISED_HOST:-host.docker.internal}"
       OPENVIKING_MCP_ADVERTISED_HOST: ${OPENVIKING_MCP_ADVERTISED_HOST:-host.docker.internal}
       # Exact external browser origin, using the host port published by pod.
       CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-http://127.0.0.1:${CONSOLE_PORT:-6770}}

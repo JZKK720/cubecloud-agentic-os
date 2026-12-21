@@ -7,7 +7,7 @@ const rootDir = path.resolve(__dirname, "..");
 const previewsDir = path.join(rootDir, "previews");
 
 const tabScreens = [
-  ["chat.png", "Chat"],
+  ["chat.png", "Foundry Assistant"],
   ["sessions.png", "Sessions"],
   ["agents.png", "Profiles"],
   ["persona.png", "Persona"],
