@@ -13575,6 +13575,22 @@ select:focus-visible {
   word-break: break-all;
 }
 
+.foundry-ontology-name {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.foundry-ontology-version {
+  color: var(--text-muted);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+}
+
+.foundry-ontology-goal {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .foundry-kind-list {
   display: flex;
   flex-wrap: wrap;
