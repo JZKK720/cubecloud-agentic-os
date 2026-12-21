@@ -19,14 +19,32 @@ export default {
   speechUnavailable: "Speech unavailable",
   custom: "Custom",
   typeModelName: "Type model name...",
-  emptyTitle: "How can I help you today?",
-  emptyHint: "Ask me to write code, answer questions, search the web, and more",
-  suggestionSearch: "Search the web",
-  suggestionReminder: "Set a reminder",
-  suggestionEmail: "Summarize emails",
-  suggestionScript: "Write a script",
-  suggestionSchedule: "Schedule a cron job",
-  suggestionAnalyze: "Analyze data",
+  operatorTitle: "Configure and tune this Foundry",
+  operatorHint:
+    "This is the Foundry operator assistant: it works on the console's runtime lanes, workspaces, plans, swarm subagents, MCP servers and approvals — not general chat. Pick a surface or ask for one.",
+  operatorRole: "Foundry operator",
+  operatorPosture:
+    "{{runtimes}}/{{runtimesTotal}} runtime(s) available · {{plans}} plan(s) dispatched · {{swarm}} swarm subagent(s) active · {{mcp}} MCP server(s) enabled · {{approvals}} approval(s) waiting",
+  operatorBrief: {
+    runtime: "Runtime lanes",
+    runtimePrompt:
+      "Which runtime lanes are available right now and what should I fix in the runtime configuration?",
+    workspaces: "Workspaces",
+    workspacesPrompt:
+      "Show me the Foundry workspaces this console can see and open the one that needs attention.",
+    plans: "Plans",
+    plansPrompt:
+      "List my plans, show which are dispatched, and tell me what to run next.",
+    swarm: "Swarm subagents",
+    swarmPrompt:
+      "Show the swarm subagents and their status, and help me plan the next delegation.",
+    mcp: "MCP servers",
+    mcpPrompt:
+      "List the MCP servers enrolled for this profile and which ones are enabled or need fixing.",
+    approvals: "Approvals",
+    approvalsPrompt:
+      "Show the tool approvals waiting for a decision and explain what each one would do.",
+  },
   approve: "Approve",
   deny: "Deny",
   thinking: "Thinking",
@@ -68,6 +86,7 @@ export default {
   fastModeInactive:
     "Enable priority processing for lower latency on OpenAI and Anthropic models.",
   availableCommands: "Available Commands",
+  categoryOperator: "Operator",
   categoryChat: "Chat",
   categoryAgent: "Agent",
   categoryTools: "Tools",

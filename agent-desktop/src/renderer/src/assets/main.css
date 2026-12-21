@@ -2211,6 +2211,19 @@ select:focus-visible {
   color: var(--text-primary);
 }
 
+.chat-header-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .chat-header-actions {
   display: flex;
   align-items: center;
@@ -2558,6 +2571,20 @@ select:focus-visible {
   text-align: center;
   line-height: 1.5;
 }
+
+.chat-operator-posture {
+  margin-top: 2px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  max-width: 520px;
+}
+
 
 .chat-empty-suggestions {
   display: flex;

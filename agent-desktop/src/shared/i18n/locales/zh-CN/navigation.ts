@@ -1,5 +1,5 @@
 export default {
-  chat: "聊天",
+  chat: "Foundry 助手",
   sessions: "会话",
   agents: "档案",
   office: "工作区",

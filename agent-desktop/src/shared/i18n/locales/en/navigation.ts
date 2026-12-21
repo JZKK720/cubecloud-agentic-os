@@ -1,5 +1,5 @@
 export default {
-  chat: "Chat",
+  chat: "Foundry Assistant",
   sessions: "Sessions",
   agents: "Profiles",
   office: "Office",
